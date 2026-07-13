@@ -523,13 +523,13 @@ SkipToWireframeTest:
 	CALL	WTKEY
 
 ; === TEST animated rotation (rotation milestone, phase 2): RotateOrient
-;     applies a small fixed per-frame turn (AngleLR/AngleDU) to ObjOrient's
+;     applies a small fixed per-frame turn (AngleLR/AngleDU) to ObjSlot_Orient's
 ;     V1/V2 in place, once per frame, before re-deriving the matrix and
 ;     redrawing -- this is the actual "incremental rotation" that produces
 ;     animation, as opposed to phase 1's one-shot fixed-angle test (now
 ;     retired; phase 1's CalcMatrixRotate/RotateCrdN math was already
 ;     confirmed correct via hand-checked printed numbers).
-;     ObjOrient starts NOT at the exact axis-aligned identity (V1=Z,V2=Y),
+;     ObjSlot_Orient starts NOT at the exact axis-aligned identity (V1=Z,V2=Y),
 ;     but at phase 1's already-validated orientation (V1=Z unchanged, V2
 ;     tilted 45 degrees toward X) -- the true axis-aligned identity is a
 ;     degenerate case for this matrix layout: CalcMatrixRotate's X-output
@@ -542,12 +542,12 @@ SkipToWireframeTest:
 ;     Press any key to advance one frame; the tetrahedron should visibly
 ;     spin a little further each time, same topology throughout, for
 ;     AnimFrameCount frames. ===
-	MOVB	#0, ObjOrient+0		; V1 = (0,0,+0177) -- Z axis, unchanged
-	MOVB	#0, ObjOrient+1
-	MOVB	#177, ObjOrient+2
-	MOVB	#132, ObjOrient+3	; V2 = (+0132,+0132,0) -- Y axis tilted 45d
-	MOVB	#132, ObjOrient+4
-	MOVB	#0, ObjOrient+5
+	MOVB	#0, ObjSlot_Orient+0		; V1 = (0,0,+0177) -- Z axis, unchanged
+	MOVB	#0, ObjSlot_Orient+1
+	MOVB	#177, ObjSlot_Orient+2
+	MOVB	#132, ObjSlot_Orient+3	; V2 = (+0132,+0132,0) -- Y axis tilted 45d
+	MOVB	#132, ObjSlot_Orient+4
+	MOVB	#0, ObjSlot_Orient+5
 	MOV	#8., AnimFrameCount
 40$:	CALL	CLS
 	CALL	CalcMatrixRotate
@@ -562,9 +562,9 @@ SkipToWireframeTest:
 	CALL	WTKEY
 	CALL	RotateOrient		; advance orientation for the next frame
 	CALL	CorrOrthogonalizeV2	; renormalization: keep V1/V2 from
-	MOV	#ObjOrient+0, R3	; drifting non-orthogonal/non-unit
+	MOV	#ObjSlot_Orient+0, R3	; drifting non-orthogonal/non-unit
 	CALL	CorrAxisVector		; over many frames
-	MOV	#ObjOrient+3, R3
+	MOV	#ObjSlot_Orient+3, R3
 	CALL	CorrAxisVector
 	DEC	AnimFrameCount
 	BNE	40$
@@ -6519,17 +6519,52 @@ TestShapeNormals:
 ; Normal3: face(V1,V2,V3), opposite V0 -> (-90,-90,-90)
 	.BYTE	90., 90., 90., <VTXFLG_SIGNX+VTXFLG_SIGNY+VTXFLG_SIGNZ+VTXFLG_CULL_ALWAYS>, 0, 0
 
+;==============================================================================
+; ObjSlot -- the one per-instance object slot, port of the Z80 object-slot
+; concept (docs/spectrum-elite/Object-Slots-Spectrum.md): a small mutable
+; struct, separate from a ship's static blueprint data (ELSHIP.MAC), that
+; holds everything about a specific object currently being rendered.
+;
+; Z80's real slot is 31 bytes and includes plenty of gameplay state we don't
+; need yet (energy, speed, launch flags, explosion radius, ...). This is
+; deliberately just the rendering-relevant subset: orientation, world
+; position, a pointer back to the active blueprint, and the distance value
+; PrintObject's edge loop needs for LOD culling. Only one instance exists
+; for now (matching SetShip4Intro's single fixed slot, not the general
+; 8-slot in-flight array) -- extending to an array of slots later is a
+; matter of indexing this same struct shape, not redesigning it.
+;
+; Fields:
+;   Orient        9 bytes, packed sign+mag (V1,V2,V3) -- same format/layout
+;                 CalcMatrixRotate/RotateOrient already read and write.
+;   PosX/Y/Z      sign(byte)+magnitude(word) pairs -- same format
+;                 CalcWorldCrdVertex/AddNormalCrd already consume. Matches
+;                 the doc's "2-byte magnitude plus separate 1-byte sign"
+;                 description of the real slot's position fields.
+;   BlueprintPtr  word -- absolute address of the active Ship_* header
+;                 (this port's equivalent of the real slot's blueprint
+;                 pointer at +0x23/+0x24, just absolute instead of
+;                 needing a separate lookup through AdrDataShips).
+;   DistanceToObj word -- for PrintObject's per-edge cull-byte comparison.
+;==============================================================================
+ObjSlot_Orient:
+	.BLKB	9.			; V1,V2,V3 -- filled in by whatever
+					; inits the slot (see the animation
+					; test's ObjSlot_Orient+0.. writes)
+	.EVEN
 ; Object world position (sign+word-magnitude per axis) -- placed down the Z
 ; axis so the perspective divide never sees a near-zero denominator.
-ObjPosX_sign: .BYTE 0
+ObjSlot_PosX_sign: .BYTE 0
 	.EVEN
-ObjPosX_mag: .WORD 0
-ObjPosY_sign: .BYTE 0
+ObjSlot_PosX_mag: .WORD 0
+ObjSlot_PosY_sign: .BYTE 0
 	.EVEN
-ObjPosY_mag: .WORD 0
-ObjPosZ_sign: .BYTE 0
+ObjSlot_PosY_mag: .WORD 0
+ObjSlot_PosZ_sign: .BYTE 0
 	.EVEN
-ObjPosZ_mag: .WORD 400.
+ObjSlot_PosZ_mag: .WORD 400.
+ObjSlot_BlueprintPtr: .WORD 0
+ObjSlot_DistanceToObj: .WORD 0
 
 ;------------------------------------------------------------------------------
 ; AddSignCrdVertex -- sign+magnitude add of two word values. Port of Z80
@@ -6596,8 +6631,8 @@ CalcWorldCrdVertex:
 	BEQ	1$
 	MOV	#CRDSIGN_NEG, R0
 1$:	CLR	R2
-	BISB	ObjPosX_sign, R2
-	MOV	ObjPosX_mag, R3
+	BISB	ObjSlot_PosX_sign, R2
+	MOV	ObjSlot_PosX_mag, R3
 	CALL	AddSignCrdVertex
 	MOV	WVDstPtr, R4
 	MOV	R0, (R4)
@@ -6611,8 +6646,8 @@ CalcWorldCrdVertex:
 	BEQ	2$
 	MOV	#CRDSIGN_NEG, R0
 2$:	CLR	R2
-	BISB	ObjPosY_sign, R2
-	MOV	ObjPosY_mag, R3
+	BISB	ObjSlot_PosY_sign, R2
+	MOV	ObjSlot_PosY_mag, R3
 	CALL	AddSignCrdVertex
 	MOV	WVDstPtr, R4
 	MOV	R0, 4(R4)
@@ -6626,8 +6661,8 @@ CalcWorldCrdVertex:
 	BEQ	3$
 	MOV	#CRDSIGN_NEG, R0
 3$:	CLR	R2
-	BISB	ObjPosZ_sign, R2
-	MOV	ObjPosZ_mag, R3
+	BISB	ObjSlot_PosZ_sign, R2
+	MOV	ObjSlot_PosZ_mag, R3
 	CALL	AddSignCrdVertex
 	MOV	WVDstPtr, R4
 	MOV	R0, 10(R4)		; offset 8 decimal = 10 octal
@@ -6850,7 +6885,7 @@ PWPoint2: .WORD 0
 ;------------------------------------------------------------------------------
 ; UnpackSignMag / PackSignMag / SignXor -- conversion between the packed
 ; sign+magnitude byte format (bit7=sign, bits6-0=magnitude) used by
-; ObjOrient/MatrixRotate, and the separate sign-word+magnitude-word working
+; ObjSlot_Orient/MatrixRotate, and the separate sign-word+magnitude-word working
 ; format used by AddSignCrdVertex/MultMagByte/MultMagWord.
 ;------------------------------------------------------------------------------
 UnpackSignMag:
@@ -7102,7 +7137,7 @@ CAT_Term2Mag: .WORD 0
 
 ;------------------------------------------------------------------------------
 ; CalcMatrixRotate -- port of Z80 CalcMatrixRotate (elite.asm:26778): builds
-; MatrixRotate (9 packed sign+mag bytes = 3 rows of 3) from ObjOrient's V1,V2
+; MatrixRotate (9 packed sign+mag bytes = 3 rows of 3) from ObjSlot_Orient's V1,V2
 ; -- V3 is re-derived every call as the cross product V1xV2, per the
 ; original (never trusted from storage), so phase 2's incremental rotation
 ; (which only ever updates V1/V2) can call this unchanged.
@@ -7113,7 +7148,7 @@ CAT_Term2Mag: .WORD 0
 ; and RotateCrdN's term1/term2/term3 multiply against vertex X/Y/Z
 ; respectively -- so newAxis = X*V3.axis + Y*V2.axis + Z*V1.axis.
 ;
-; In: ObjOrient (9 bytes: V1X,V1Y,V1Z,V2X,V2Y,V2Z,V3X,V3Y,V3Z -- V3 slots
+; In: ObjSlot_Orient (9 bytes: V1X,V1Y,V1Z,V2X,V2Y,V2Z,V3X,V3Y,V3Z -- V3 slots
 ;     overwritten by this call)
 ; Out: MatrixRotate (9 bytes)
 ; Destroys: R0-R5
@@ -7121,88 +7156,88 @@ CAT_Term2Mag: .WORD 0
 CalcMatrixRotate:
 ; ---- Row0 (X output): V3.X = V1.Y*V2.Z - V1.Z*V2.Y ----
 	CLR	R0
-	BISB	ObjOrient+1, R0		; V1.Y
+	BISB	ObjSlot_Orient+1, R0		; V1.Y
 	CALL	UnpackSignMag
 	MOV	R0, CMR_SB
 	MOV	R1, CMR_MB
 	CLR	R0
-	BISB	ObjOrient+5, R0		; V2.Z
+	BISB	ObjSlot_Orient+5, R0		; V2.Z
 	CALL	UnpackSignMag
 	MOV	R0, CMR_SC
 	MOV	R1, CMR_MC
 	CLR	R0
-	BISB	ObjOrient+2, R0		; V1.Z
+	BISB	ObjSlot_Orient+2, R0		; V1.Z
 	CALL	UnpackSignMag
 	MOV	R0, CMR_SD
 	MOV	R1, CMR_MD
 	CLR	R0
-	BISB	ObjOrient+4, R0		; V2.Y
+	BISB	ObjSlot_Orient+4, R0		; V2.Y
 	CALL	UnpackSignMag
 	MOV	R0, CMR_SE
 	MOV	R1, CMR_ME
 	CALL	CrossAxisTerm
 	MOVB	R0, MatrixRotate+0
-	MOVB	R0, ObjOrient+6			; V3.X (also stored back into
-						; ObjOrient -- RotateOrientAxis
+	MOVB	R0, ObjSlot_Orient+6			; V3.X (also stored back into
+						; ObjSlot_Orient -- RotateOrientAxis
 						; reads V3 as a live value, not
 						; a recomputed placeholder)
-	MOVB	ObjOrient+3, MatrixRotate+1	; V2.X (raw copy)
-	MOVB	ObjOrient+0, MatrixRotate+2	; V1.X (raw copy)
+	MOVB	ObjSlot_Orient+3, MatrixRotate+1	; V2.X (raw copy)
+	MOVB	ObjSlot_Orient+0, MatrixRotate+2	; V1.X (raw copy)
 
 ; ---- Row1 (Y output): V3.Y = V1.Z*V2.X - V1.X*V2.Z ----
 	CLR	R0
-	BISB	ObjOrient+2, R0		; V1.Z
+	BISB	ObjSlot_Orient+2, R0		; V1.Z
 	CALL	UnpackSignMag
 	MOV	R0, CMR_SB
 	MOV	R1, CMR_MB
 	CLR	R0
-	BISB	ObjOrient+3, R0		; V2.X
+	BISB	ObjSlot_Orient+3, R0		; V2.X
 	CALL	UnpackSignMag
 	MOV	R0, CMR_SC
 	MOV	R1, CMR_MC
 	CLR	R0
-	BISB	ObjOrient+0, R0		; V1.X
+	BISB	ObjSlot_Orient+0, R0		; V1.X
 	CALL	UnpackSignMag
 	MOV	R0, CMR_SD
 	MOV	R1, CMR_MD
 	CLR	R0
-	BISB	ObjOrient+5, R0		; V2.Z
+	BISB	ObjSlot_Orient+5, R0		; V2.Z
 	CALL	UnpackSignMag
 	MOV	R0, CMR_SE
 	MOV	R1, CMR_ME
 	CALL	CrossAxisTerm
 	MOVB	R0, MatrixRotate+3
-	MOVB	R0, ObjOrient+7			; V3.Y (see V3.X note above)
-	MOVB	ObjOrient+4, MatrixRotate+4	; V2.Y
-	MOVB	ObjOrient+1, MatrixRotate+5	; V1.Y
+	MOVB	R0, ObjSlot_Orient+7			; V3.Y (see V3.X note above)
+	MOVB	ObjSlot_Orient+4, MatrixRotate+4	; V2.Y
+	MOVB	ObjSlot_Orient+1, MatrixRotate+5	; V1.Y
 
 ; ---- Row2 (Z output): V3.Z = V1.X*V2.Y - V1.Y*V2.X ----
 	CLR	R0
-	BISB	ObjOrient+0, R0		; V1.X
+	BISB	ObjSlot_Orient+0, R0		; V1.X
 	CALL	UnpackSignMag
 	MOV	R0, CMR_SB
 	MOV	R1, CMR_MB
 	CLR	R0
-	BISB	ObjOrient+4, R0		; V2.Y
+	BISB	ObjSlot_Orient+4, R0		; V2.Y
 	CALL	UnpackSignMag
 	MOV	R0, CMR_SC
 	MOV	R1, CMR_MC
 	CLR	R0
-	BISB	ObjOrient+1, R0		; V1.Y
+	BISB	ObjSlot_Orient+1, R0		; V1.Y
 	CALL	UnpackSignMag
 	MOV	R0, CMR_SD
 	MOV	R1, CMR_MD
 	CLR	R0
-	BISB	ObjOrient+3, R0		; V2.X
+	BISB	ObjSlot_Orient+3, R0		; V2.X
 	CALL	UnpackSignMag
 	MOV	R0, CMR_SE
 	MOV	R1, CMR_ME
 	CALL	CrossAxisTerm
 	MOVB	R0, MatrixRotate+6
-	MOVB	R0, ObjOrient+10		; V3.Z (offset 8 decimal = 10 octal;
+	MOVB	R0, ObjSlot_Orient+10		; V3.Z (offset 8 decimal = 10 octal;
 						; see V3.X note above)
-	MOVB	ObjOrient+5, MatrixRotate+7	; V2.Z
-	MOVB	ObjOrient+2, MatrixRotate+10	; V1.Z (offset 8 decimal = 10 octal)
+	MOVB	ObjSlot_Orient+5, MatrixRotate+7	; V2.Z
+	MOVB	ObjSlot_Orient+2, MatrixRotate+10	; V1.Z (offset 8 decimal = 10 octal)
 	RETURN
 
 CMR_SB: .WORD 0
@@ -7214,16 +7249,13 @@ CMR_MD: .WORD 0
 CMR_SE: .WORD 0
 CMR_ME: .WORD 0
 
-; Object orientation, phase 1 fixed test angle: 45 degrees about the
-; forward (Z/V1) axis. V1 unchanged (still points along Z); V2 (was the
-; Y-axis) tilted 45 degrees toward X; V3 slots are placeholders, overwritten
-; by CalcMatrixRotate's cross-product re-derivation on every call.
-ObjOrient:
-	.BYTE	0, 0, 177		; V1 = (0,0,+0177) -- Z axis, unchanged
-	.BYTE	132, 132, 0		; V2 = (+0132,+0132,0) -- Y axis rotated 45d toward X
-	.BYTE	0, 0, 0			; V3 (placeholder, recomputed)
+; ObjSlot_Orient itself is declared as part of the ObjSlot struct above
+; (V3's bytes are placeholders there too, overwritten by CalcMatrixRotate's
+; cross-product re-derivation on every call). The animation test below
+; writes its own fixed starting values into it before the first frame.
 
 MatrixRotate: .BLKB 9.			; 3 rows x 3 packed sign+mag bytes
+	.EVEN
 
 ;------------------------------------------------------------------------------
 ; RotateCrdVertex -- port of Z80 RotateCrdVertex (elite.asm:25990), minus
@@ -7380,8 +7412,8 @@ AddNormalCrd:
 	BEQ	1$
 	MOV	#CRDSIGN_NEG, R0
 1$:	CLR	R2
-	BISB	ObjPosX_sign, R2
-	MOV	ObjPosX_mag, R3
+	BISB	ObjSlot_PosX_sign, R2
+	MOV	ObjSlot_PosX_mag, R3
 	CALL	AddSignCrdVertex
 	MOV	ANDstPtr, R4
 	MOV	R0, (R4)
@@ -7395,8 +7427,8 @@ AddNormalCrd:
 	BEQ	2$
 	MOV	#CRDSIGN_NEG, R0
 2$:	CLR	R2
-	BISB	ObjPosY_sign, R2
-	MOV	ObjPosY_mag, R3
+	BISB	ObjSlot_PosY_sign, R2
+	MOV	ObjSlot_PosY_mag, R3
 	CALL	AddSignCrdVertex
 	MOV	ANDstPtr, R4
 	MOV	R0, 4(R4)
@@ -7410,8 +7442,8 @@ AddNormalCrd:
 	BEQ	3$
 	MOV	#CRDSIGN_NEG, R0
 3$:	CLR	R2
-	BISB	ObjPosZ_sign, R2
-	MOV	ObjPosZ_mag, R3
+	BISB	ObjSlot_PosZ_sign, R2
+	MOV	ObjSlot_PosZ_mag, R3
 	CALL	AddSignCrdVertex
 	MOV	ANDstPtr, R4
 	MOV	R0, 10(R4)		; offset 8 decimal = 10 octal
@@ -7613,7 +7645,7 @@ TestVergesVisible:
 
 ;==============================================================================
 ; Incremental per-frame rotation (phase 2). Port of Z80 RotateCrdNSCO /
-; CalcNewCrdNAxis (elite.asm:24592-24700): each frame, ObjOrient's V1/V2 are
+; CalcNewCrdNAxis (elite.asm:24592-24700): each frame, ObjSlot_Orient's V1/V2 are
 ; updated in place from a small fixed turn angle -- V3 is never stored here,
 ; it's always re-derived fresh by CalcMatrixRotate (see that routine).
 ;
@@ -7681,8 +7713,8 @@ CNA_ProdMag: .WORD 0
 ; exact dependency order the original uses (call3 reads call2's fresh V3,
 ; call4 reads call3's fresh V2 and call1's fresh V1).
 ;
-; In: R3 = &ObjOrient[axis] (V1's byte for this axis; V2 is at R3+3, V3 at
-;     R3+6 -- our ObjOrient is grouped by vector then axis, unlike Z80's
+; In: R3 = &ObjSlot_Orient[axis] (V1's byte for this axis; V2 is at R3+3, V3 at
+;     R3+6 -- our ObjSlot_Orient is grouped by vector then axis, unlike Z80's
 ;     interleaved layout, so the stride differs but the algorithm doesn't)
 ; Destroys: R0-R5
 ;------------------------------------------------------------------------------
@@ -7725,14 +7757,14 @@ ROA_AxisPtr: .WORD 0
 
 ;------------------------------------------------------------------------------
 ; RotateOrient -- calls RotateOrientAxis for X, Y, Z. One call = one frame's
-; worth of incremental turn applied to ObjOrient.
+; worth of incremental turn applied to ObjSlot_Orient.
 ;------------------------------------------------------------------------------
 RotateOrient:
-	MOV	#ObjOrient+0, R3	; X axis
+	MOV	#ObjSlot_Orient+0, R3	; X axis
 	CALL	RotateOrientAxis
-	MOV	#ObjOrient+1, R3	; Y axis
+	MOV	#ObjSlot_Orient+1, R3	; Y axis
 	CALL	RotateOrientAxis
-	MOV	#ObjOrient+2, R3	; Z axis
+	MOV	#ObjSlot_Orient+2, R3	; Z axis
 	CALL	RotateOrientAxis
 	RETURN
 
@@ -7991,8 +8023,8 @@ SMA_T3Mag: .WORD 0
 ; -- reused directly rather than re-implemented.
 ;------------------------------------------------------------------------------
 CorrOrthogonalizeV2:
-	MOV	#ObjOrient+0, R3	; V1
-	MOV	#ObjOrient+3, R4	; V2
+	MOV	#ObjSlot_Orient+0, R3	; V1
+	MOV	#ObjSlot_Orient+3, R4	; V2
 	CALL	ScalarMultAxis		; R0=sign, R1=mag of dot(V1,V2)
 	BIT	#CRDSIGN_NEG, R0
 	BEQ	1$
@@ -8002,32 +8034,32 @@ CorrOrthogonalizeV2:
 2$:	MOV	R0, CAY_NegDotSign	; negate the dot's sign (for subtraction)
 	MOV	R1, CAY_NegDotMag
 
-	MOVB	ObjOrient+3, CNA_D	; V2.X
-	MOVB	ObjOrient+0, CNA_B	; V1.X
+	MOVB	ObjSlot_Orient+3, CNA_D	; V2.X
+	MOVB	ObjSlot_Orient+0, CNA_B	; V1.X
 	MOV	CAY_NegDotSign, R0
 	MOV	CAY_NegDotMag, R1
 	CALL	PackSignMag
 	MOVB	R0, CNA_Angle
 	CALL	CalcNewCrdAxis
-	MOVB	R0, ObjOrient+3
+	MOVB	R0, ObjSlot_Orient+3
 
-	MOVB	ObjOrient+4, CNA_D	; V2.Y
-	MOVB	ObjOrient+1, CNA_B	; V1.Y
+	MOVB	ObjSlot_Orient+4, CNA_D	; V2.Y
+	MOVB	ObjSlot_Orient+1, CNA_B	; V1.Y
 	MOV	CAY_NegDotSign, R0
 	MOV	CAY_NegDotMag, R1
 	CALL	PackSignMag
 	MOVB	R0, CNA_Angle
 	CALL	CalcNewCrdAxis
-	MOVB	R0, ObjOrient+4
+	MOVB	R0, ObjSlot_Orient+4
 
-	MOVB	ObjOrient+5, CNA_D	; V2.Z
-	MOVB	ObjOrient+2, CNA_B	; V1.Z
+	MOVB	ObjSlot_Orient+5, CNA_D	; V2.Z
+	MOVB	ObjSlot_Orient+2, CNA_B	; V1.Z
 	MOV	CAY_NegDotSign, R0
 	MOV	CAY_NegDotMag, R1
 	CALL	PackSignMag
 	MOVB	R0, CNA_Angle
 	CALL	CalcNewCrdAxis
-	MOVB	R0, ObjOrient+5
+	MOVB	R0, ObjSlot_Orient+5
 	RETURN
 
 CAY_NegDotSign: .WORD 0
