@@ -435,22 +435,22 @@ GameMain:
 	CMP	R1, #9.
 	BHIS	50$			; screen >= 9 (not a map): just search
 ; Global or Local map - process keys
-	CMP	R0, #15501		; arrow UP
+	CMP	R0, #123		; S = UP
 	BNE	30$
 	CALL	MoveCursorUp
 	BR	GameMain
 30$:
-	CMP	R0, #15502		; arrow DOWN
+	CMP	R0, #130		; X = DOWN
 	BNE	32$
 	CALL	MoveCursorDown
 	BR	GameMain
 32$:
-	CMP	R0, #15504		; arrow LEFT
+	CMP	R0, #116		; N = LEFT
 	BNE	34$
 	CALL	MoveCursorLeft
 	BR	GameMain
 34$:
-	CMP	R0, #15503		; arrow RIGHT
+	CMP	R0, #115		; M = RIGHT
 	BNE	36$
 	CALL	MoveCursorRight
 	BR	GameMain
@@ -1039,10 +1039,10 @@ PrintSymbol8x8:
 	ASL	R0
 	ADD	R0, R3			; R3 = cell address
 ; Draw 8 scan-lines
-	;MOV	R3, @#176640		; set UKNC indirect address
 	MOV	#8., R2			; scan-line counter
 10$:	CLR	R0
 	BISB	(R1)+, R0		; R0 = glyph scan-row, 8 pixels (plane 0)
+	ASL	R0			; *2: PXCONV holds one WORD per byte value
 	MOV	PXCONV(R0), R0
 	TSTB	TextHi
 	BEQ	11$
@@ -1131,7 +1131,7 @@ ClsAndPrintRamk:
 	CALL	CLS			; clear the screen
 ;	fall through into PrintRamk
 PrintRamk:
-	MMODE5				; �������� ����� ������ 5
+	MMODE5				; О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫ О©╫О©╫О©╫О©╫О©╫ О©╫О©╫О©╫О©╫О©╫О©╫ 5
 ; Top edge: scan-line 0, 32. columns, all 8 pixels
 ; Bottom edge: scan-line 191., 32. columns
 	MOV	#SCRTOP, R3
@@ -1151,7 +1151,7 @@ PrintRamk:
 	ADD	R5, R3			; next line
 	ADD	R5, R4			; next line
 	SOB	R2, 3$
-	MMODE1				; �������� �������� ����� ������
+	MMODE1				; О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫ О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫ О©╫О©╫О©╫О©╫О©╫ О©╫О©╫О©╫О©╫О©╫О©╫
 ; Cursor to X=0, Y=1
 	CLRB	CrdXPrnSymbol
 	MOVB	#1, CrdYPrnSymbol
@@ -1399,9 +1399,9 @@ NextPlanetData:
 	SOB	R1, 1$
 	RETURN
 
-; Plot one pixel, XOR-ed into plane 0.
+; Plot one pixel, XOR-ed (2-bit color word, Neon layout).
 ; In: R1 = Y (0..191), R2 = X (0..255).
-; word = SCRTOP + Y*80. + (X>>3); plane-0 bit = (X & 7).
+; word addr = SCRTOP + Y*SCRSTRD + (X>>3)*2; pixel mask = PixelWordMask(X&7).
 ; Preserves R1, R2, R4, R5; clobbers R0, R3.
 PlotPixel:
 	MOV	R1, -(SP)		; save Y
@@ -1412,36 +1412,41 @@ PlotPixel:
 	ASR	R0
 	ASR	R0
 	ASR	R0			; X >> 3 = column
+	ASL	R0			; column * 2 = word byte offset (addr+2 per 8px)
 	ADD	R0, R3			; R3 = screen address
 	MOV	R2, R0
-	BIC	#177770, R0		; 0..7 = offset
-	CLR	R1
-	BISB	PixelBytes(R0), R1	; byte to print
-	MOV	R3, @#176640		; set indirect address
-	XOR	R1, @#176642		; toggle the pixel (plane 0, low byte)
+	BIC	#177770, R0		; 0..7 = pixel offset within word
+	ASL	R0			; *2: byte offset into word-sized table
+	MOV	PixelWordMask(R0), R1	; word mask to toggle
+	MMODE5				; Set memory mode 5
+	XOR	R1, (R3)		; toggle the pixel (2-bit color word)
+	MMODE1				; Set primary memory mode
 	MOV	(SP)+, R1		; restore Y
 	RETURN
 
-PixelBytes:
-	.BYTE	001,002,004,010,020,040,100,200
+; 2-bit-color (Neon) per-pixel word masks, one set bit per pixel pair,
+; bit0=leftmost pixel of the 8-pixel word, low bit of each pair is used.
+; Used by PlotPixel (cursor) and PIXEL (circle drawing).
+PixelWordMask:
+	.WORD	000001,000004,000020,000100,000400,002000,010000,040000
 
-; Calculate screen address and byte to print for (X,Y) dot
+; Calculate screen address and word mask to print for (X,Y) dot
 ; In:	R0 = X
 ;	R1 = Y
-; Out:	R3 = screen address
-;	R0 = byte to print
+; Out:	R3 = screen address (word-aligned, Neon: addr+2 per 8 pixels)
+;	R0 = word mask to OR in (2-bit color, one bit set per pixel)
 ; Preserves R2, R4, R5
-PIXEL:	MOV	R1, R3
+PIXEL:	MOV	R1, R3			; Y
 	MUL	#SCRSTRD, R3
 	ADD	#SCRTOP, R3
 	MOV	R0, R1
+	BIC	#7, R1			; clear low 3 bits -> multiple of 8
 	ASR	R1
-	ASR	R1
-	ASR	R1			; X >> 3 = column
+	ASR	R1			; (X & ~7) >> 2 = column*2 = word byte offset
 	ADD	R1, R3			; R3 = screen address
-	BIC	#177770, R0		; 0..7 = offset
-	MOVB	PixelBytes(R0), R0	; byte to print (sign-extended)
-	BIC	#177400, R0		; clear sign-extension (needed for PixelBytes[7]=128)
+	BIC	#177770, R0		; 0..7 = pixel offset within word
+	ASL	R0			; *2: byte offset into word-sized table
+	MOV	PixelWordMask(R0), R0	; word mask to print
 	RETURN
 
 ;------------------------------------------------------------------------------
@@ -2012,10 +2017,12 @@ halfNoClipNoFill_1:
 
 ; Z80 loc_875C: plot both endpoints, then step Y
 halfNoClipNoFill_2:
-	MOV	R3, @#176640		; set screen address
-	BIS	R1, @#176642		; OR right pixel mask into screen
-	MOV	R2, @#176640
-	BIS	R4, @#176642		; OR left pixel mask into screen
+	MMODE5				; Set memory mode 5
+	;MOV	R3, @#176640		; set screen address
+	BIS	R1, (R3)		; OR right pixel mask into screen
+	;MOV	R2, @#176640
+	BIS	R4, (R2)		; OR left pixel mask into screen
+	MMODE1				; Set primary memory mode
 	TST	DirPrnCircle
 	BNE	halfNoClipNoFill_3
 	SUB	#SCRSTRD, R2		; UP: both addresses back one scanline
@@ -2032,7 +2039,7 @@ halfNoClipNoFill_3:
 	BLOS	halfNoClipNoFill_4	; DrawY <= bot: continue
 	JMP	halfNoClipNoFill_e	; DrawY > bot: exit (too far for branch)
 
-; Z80 loc_877B: Y Bresenham — R5 += e'; e'++; R5 += e'
+; Z80 loc_877B: Y Bresenham Б─■ R5 += e'; e'++; R5 += e'
 ; if R5 < 0: draw next row; if R5 >= 0: x-step needed
 halfNoClipNoFill_4:
 	ADD	NoClipE, R5
@@ -2042,30 +2049,39 @@ halfNoClipNoFill_4:
 	BMI	halfNoClipNoFill_2	; R5 < 0: next row, no x-step
 
 ; Z80 rrc b (left mask right) / rlc c (right mask left)
-; UKNC: left pixel moves right -> ASL (mask shifts toward bit7)
-;       right pixel moves left -> CLC+ROR (mask shifts toward bit0)
-	ASL	R4			; left mask left (16-bit); overflow if bit escapes low byte
-	BIT	#177400, R4		; any high bits set? (carry not reliable for byte-in-word)
-	BEQ	halfNoClipNoFill_5	; no high bits: still in same byte
+; Neon: 2 bits/pixel, 8 pixels/word (addr+2 per 8px), one bit set per pixel.
+; left pixel moves right -> mask shifts 2 bits toward MSB (ASL x2);
+; when the set bit falls off the top of the word (result = 0), advance to
+; the next word (addr+2) and reset to its leftmost pixel (bit0).
+; right pixel moves left -> mask shifts 2 bits toward LSB (ASR x2);
+; when it falls off the bottom (result = 0), move to the previous word
+; (addr-2) and reset to its rightmost pixel (bit14).
+	ASL	R4			; left mask: pixel step right (2 bits)
+	ASL	R4
+	BNE	halfNoClipNoFill_5	; still nonzero: still in same word
 	CMP	R2, R3
 	BHI	halfNoClipNoFill_e
-	INC	R2			; left crossed byte boundary
-	MOV	#1, R4			; reset to leftmost pixel of new byte
+	ADD	#2, R2			; left crossed into next word
+	MOV	#1, R4			; reset to leftmost pixel of new word
 halfNoClipNoFill_5:
 	CMP	R2, R3
 	BHI	halfNoClipNoFill_e
-	CLC
-	ROR	R1			; right mask right in byte; underflow -> prev byte
-	BCC	halfNoClipNoFill_6
+	MOV	R1, R0
+	ASR	R0			; right mask: pixel step left (2 bits)
+	ASR	R0
+	BNE	halfNoClipNoFill_5a	; still nonzero: still in same word
 	CMP	R2, R3
 	BHI	halfNoClipNoFill_e
-	DEC	R3			; right crossed byte boundary
-	MOV	#200, R1		; reset to rightmost pixel of new byte
+	SUB	#2, R3			; right crossed into previous word
+	MOV	#040000, R1		; reset to rightmost pixel of new word
+	BR	halfNoClipNoFill_6
+halfNoClipNoFill_5a:
+	MOV	R0, R1			; commit shifted mask
 halfNoClipNoFill_6:
 	CMP	R2, R3
 	BHI	halfNoClipNoFill_e
 
-; Z80 loc_878C: Bresenham X — R5 += bc'; c'++; if c'==0: done; R5 += bc'
+; Z80 loc_878C: Bresenham X Б─■ R5 += bc'; c'++; if c'==0: done; R5 += bc'
 ; if R5 < 0: back to main loop; if R5 >= 0: another x-step needed
 halfNoClipNoFill_7:
 	ADD	NoClipC, R5
@@ -2078,27 +2094,33 @@ halfNoClipNoFill_7:
 
 ; Z80 loc_87BB: plot at current row, x-step, X Bresenham, optional Y-step
 halfNoClipNoFill_8:
-	MOV	R3, @#176640
-	BIS	R1, @#176642
-	MOV	R2, @#176640
-	BIS	R4, @#176642
+	MMODE5				; Set memory mode 5
+	;MOV	R3, @#176640
+	BIS	R1, (R3)
+	;MOV	R2, @#176640
+	BIS	R4, (R2)
+	MMODE1				; Set primary memory mode
+	ASL	R4			; left mask: pixel step right (2 bits)
 	ASL	R4
-	BIT	#177400, R4		; high bits set? (byte overflowed into word high byte)
-	BEQ	halfNoClipNoFill_9
+	BNE	halfNoClipNoFill_9	; still nonzero: still in same word
 	CMP	R2, R3
 	BHI	halfNoClipNoFill_e
-	INC	R2
-	MOV	#1, R4
+	ADD	#2, R2			; left crossed into next word
+	MOV	#1, R4			; reset to leftmost pixel of new word
 halfNoClipNoFill_9:
 	CMP	R2, R3
 	BHI	halfNoClipNoFill_e
-	CLC
-	ROR	R1
-	BCC	halfNoClipNoFill_10
+	MOV	R1, R0
+	ASR	R0			; right mask: pixel step left (2 bits)
+	ASR	R0
+	BNE	halfNoClipNoFill_9a	; still nonzero: still in same word
 	CMP	R2, R3
 	BHI	halfNoClipNoFill_e
-	DEC	R3
-	MOV	#200, R1
+	SUB	#2, R3			; right crossed into previous word
+	MOV	#040000, R1		; reset to rightmost pixel of new word
+	BR	halfNoClipNoFill_10
+halfNoClipNoFill_9a:
+	MOV	R0, R1			; commit shifted mask
 halfNoClipNoFill_10:
 	CMP	R2, R3
 	BHI	halfNoClipNoFill_e
@@ -2310,35 +2332,38 @@ PrintStarOnLocalMap:
 	BIC	#177747, R2		; and $18 = star size bits?
 	ADD	#DataOfStars, R2	; now R2 = star symbol address
 	MOV	#8., R1
+	MMODE5				; Set memory mode 5 (whole sprite, all 8 rows)
 LAAAB:	PUSH	R1
 	CLR	R0
 	BISB	(R2)+, R0		; get star symbol byte
-	;SWAB	R0
 ; shift the pixels if needed
 LAAB5:	MOV	#000, R1		; !!MUT-ARG!! shift
 	BEQ	LAABD
 LAAB7:	ASL	R0
 	SOB	R1, LAAB7
 ; put pixels on the screen
-LAABD:	MOV	R3, @#176640
-	CLR	R5
+LAABD:	CLR	R5
 	BISB	R0, R5
-	XOR	R5, @#176642
-	INC	@#176640
+	ASL	R5			; *2: PXCONV holds one WORD per byte value
+	MOV	PXCONV(R5), R5
+	XOR	R5, (R3)+
 	SWAB	R0
 	BIC	#177400, R0
-	XOR	R0, @#176642
-	ADD	#120, R3		; next line
+	ASL	R0			; *2: PXCONV holds one WORD per byte value
+	MOV	PXCONV(R0), R0
+	XOR	R0, (R3)
+	ADD	#<SCRSTRD-2>, R3	; next line
 	POP	R1
 	SOB	R1, LAAAB		; continue the loop
+	MMODE1				; Set primary memory mode
 	RETURN
 
 ; Symbols 8x8 for stars on the local map (bits reversed from Spectrum: bit0=leftmost on UKNC)
 DataOfStars:
-	.BYTE	000,034,076,076,076,034,000,000
-	.BYTE	076,177,177,177,177,177,076,000
-	.BYTE	000,034,076,076,076,034,000,000
-	.BYTE	076,177,177,177,177,177,076,000
+	.BYTE	000,070,174,174,174,070,000,000
+	.BYTE	174,376,376,376,376,376,174,000
+	.BYTE	000,070,174,174,174,070,000,000
+	.BYTE	174,376,376,376,376,376,174,000
 
 ; Print one star system name on the local map
 PrintNameOnLocalMap:
@@ -2400,7 +2425,7 @@ CalcCrdAdrPrnStar:
 	SUB	R5, R0			; R0 = planet_X - centre_X
 	ASL	R0
 	ASL	R0			; scale delta by 4
-	ADD	#141-3, R0		; add base X offset - 3
+	ADD	#141-4, R0		; add base X offset - 4 (sprite col0 -> visual center col4)
 	MOV	R0, R1			; X
 ; calculate Y
 	CLR	R5
@@ -2416,9 +2441,9 @@ CalcCrdAdrPrnStar:
 	SUB	R2, R3			; 175. - Y
 	MUL	#SCRSTRD, R3		; Y * stride
 	MOV	R1, R0			; X
+	BIC	#7, R0			; clear low 3 bits -> multiple of 8
 	ASR	R0
-	ASR	R0
-	ASR	R0			; X / 8
+	ASR	R0			; (X & ~7) >> 2 = column*2 = word byte offset
 	ADD	R0, R3
 	ADD	#SCRTOP, R3		; now R3 = screen address
 	MOV	R1, R0
@@ -2599,17 +2624,17 @@ Clear2ZnkLine:
 	CALL	SetPrnCrdY		; text cursor Y = 21
 	CALL	SetZeroPrnCrdX		; X = 0
 	MOV	#21., R3
-	MOV	#640., R0
-	MUL	R0, R3			; R3 = 21 * 640 (row-21 byte offset)
-	ADD	#<SCRTOP+1>, R3		; R3 -> row-21, column 1 (skip left border)
+	MOV	#<SCRSTRD*8.>, R0
+	MUL	R0, R3			; R3 = row 21. byte offset)
+	ADD	#<SCRTOP+2>, R3		; R3 -> row 21., column 1 (skip left border)
 	MOV	#16., R2		; 16 scan-lines = two text rows
-1$:	MOV	R3, @#176640		; address register = scan-line start
-	MOV	#30., R1		; 30 columns (inside the frame)
-2$:	CLR	@#176642		; clear this screen word
-	INC	@#176640		; next column
+	MMODE5				; Set memory mode 5
+1$:	MOV	#30., R1		; 30. columns (inside the frame)
+2$:	CLR	(R3)+			; clear this screen word
 	SOB	R1, 2$
-	ADD	#SCRSTRD, R3		; next scan-line down
+	ADD	#<SCRSTRD-<30.*2>>, R3	; next scan-line down
 	SOB	R2, 1$
+	MMODE1				; Set primary memory mode
 	RETURN
 
 ; Audible cue after the D-key search.  Orig FX_Beep (Spectrum ROM beep at 3B5h).
