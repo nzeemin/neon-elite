@@ -6,6 +6,336 @@
 ;------------------------------------------------------------------------------
 
 START2:
+;
+; TESTS AREA
+
+	CALL	CLS			; start from a clean screen (no stale pixels
+					; from before this run)
+
+; Steps 1-4 (dispatch, CalcVars4Line, CalcFirstAdr4Line, triangle) are all
+; already verified -- skip straight to whatever's actively being tested,
+; to avoid clicking through every screen on each recompile. Remove this
+; JMP (and the SkipSteps1thru4 label below) to re-run the full suite.
+	JMP	SkipSteps1thru4
+
+; === TEST PrintCircleMap: circle at map center, no SMC patching ===
+	; MOV	#<SCRTOP+<23.*SCRSTRD>>, R3
+	; CALL	PrintHorLine
+	; MOV	#128., PrnCrdXCursor
+	; MOV	#128., PrnCrdYCursor
+	; MOVB	#120., RadiusCircleMap
+	; CALL	PrintCircleMap
+	; MOV	#128., PrnCrdXCursor
+	; MOV	#128., PrnCrdYCursor
+	; MOVB	#121., RadiusCircleMap
+	; CALL	PrintCircleMap
+; === END TEST ===
+
+; Two-column layout so the combined test output fits on screen without
+; wrapping/overwriting itself: column A (X=0) gets the dispatch test,
+; column B (X=20.) gets CalcVars4Line + CalcFirstAdr4Line, one below the
+; other. TestNextLine (used by the print helpers below instead of
+; PrnCrd_CRLF) advances Y but resets X to TestCol, not to 0.
+	CLRB	CrdYPrnSymbol
+	MOVB	#0, TestCol
+	MOVB	#0, CrdXPrnSymbol
+
+; === TEST PrnLineInBuf_clip dispatch (step 1: quadrant classify + 3-way
+;     dispatch only -- CalcVars4Line/CalcFirstAdr4Line/PrnLine_*Clip are
+;     stubs, so nothing is actually drawn yet; this just prints which
+;     dispatch path LineDebugMarker each test hit. Expected: 1,1,6,4,5,2,3
+;     (column A) ===
+	MOV	#LineTestMsg, R3
+	CALL	PrintMessageHL
+	CALL	TestNextLine
+
+	MOV	#<255.*256.+10.>, R3	; point1=(255,10)  point2=(20,255)
+	MOV	#<20.*256.+255.>, R2	; -> trivial reject (X1=Y2=0xFF)
+	CLR	R4
+	CALL	PrnLineInBuf_clip
+	CALL	PrnLineTestResult	; expect 1
+
+	MOV	#<10.*256.+255.>, R3	; point1=(10,255)  point2=(255,20)
+	MOV	#<255.*256.+20.>, R2	; -> trivial reject (Y1=X2=0xFF)
+	CLR	R4
+	CALL	PrnLineInBuf_clip
+	CALL	PrnLineTestResult	; expect 1
+
+	MOV	#<50.*256.+30.>, R3	; point1=(50,30)   point2=(60,40)
+	MOV	#<60.*256.+40.>, R2	; -> both on-screen
+	CLR	R4
+	CALL	PrnLineInBuf_clip
+	CALL	PrnLineTestResult	; expect 6
+
+	MOV	#<200.*256.+30.>, R3	; point1=(200,30)  off-screen (X)
+	MOV	#<50.*256.+20.>, R2	; point2=(50,20)   on-screen
+	CLR	R4
+	CALL	PrnLineInBuf_clip
+	CALL	PrnLineTestResult	; expect 4 (normal order)
+
+	MOV	#<50.*256.+30.>, R3	; point1=(50,30)   on-screen
+	MOV	#<200.*256.+30.>, R2	; point2=(200,30)  off-screen (X)
+	CLR	R4
+	CALL	PrnLineInBuf_clip
+	CALL	PrnLineTestResult	; expect 5 (swapped order)
+
+	MOV	#<200.*256.+100.>, R3	; point1=(200,100) off-screen (X and Y)
+	MOV	#<200.*256.+30.>, R2	; point2=(200,30)  off-screen (X only)
+	CLR	R4
+	CALL	PrnLineInBuf_clip
+	CALL	PrnLineTestResult	; expect 2 (both off, line can't cross)
+
+	MOV	#<200.*256.+30.>, R3	; point1=(200,30)  off-screen (X only)
+	MOV	#<200.*256.+100.>, R2	; point2=(200,100) off-screen (X and Y)
+	MOV	#8., R4			; hint: point2's 2-bit hint field = 2
+	CALL	PrnLineInBuf_clip
+	CALL	PrnLineTestResult	; expect 3 (both off, line may cross)
+; === END TEST ===
+
+; Test case 3 above ((50,30)-(60,40), both on-screen) reaches the now-real
+; PrnLine_BothOnScreen and actually draws a small diagonal line as a side
+; effect -- harmless (confirms the dispatch really does reach real drawing
+; code), but clear it before the text below so it doesn't look like a
+; rendering glitch.
+	CALL	CLS
+
+; switch to column B, restart at the top row
+	CLRB	CrdYPrnSymbol
+	MOVB	#20., TestCol
+	MOVB	#20., CrdXPrnSymbol
+
+; === TEST CalcVars4Line (step 2). Calls it directly (bypassing the
+;     dispatcher above) with two hand-traced cases. Prints, per case:
+;     dX, dY, B(flags), C(fractional increment), each on its own line.
+;     (column B)
+;     Case1 (50,30)-(80,30), hint=0: pure horizontal, expect dX=30 dY=0
+;       B=16 C=0 (dX>=dY so bit4 set; no sign/direction bits since both
+;       points are in the same "positive" half and X2 is right of X1).
+;     Case2 (200,30)-(50,100), hint=6: expect dX=250 dY=130 B=21
+;       (C not hand-verified -- division loop, just check it's 0..255
+;       and roughly dY*256/dX =~ 133) ===
+	MOV	#<50.*256.+30.>, R3	; point1=(50,30)
+	MOV	#<80.*256.+30.>, R2	; point2=(80,30)
+	CLR	R1			; input flags b = 0
+	CALL	CalcVars4Line
+	CALL	PrnCalcVarsResult
+
+	MOV	#<200.*256.+30.>, R3	; point1=(200,30)
+	MOV	#<50.*256.+100.>, R2	; point2=(50,100)
+	MOV	#6, R1			; input flags b = 6 (signX1=1, signY2=1)
+	CALL	CalcVars4Line
+	CALL	PrnCalcVarsResult
+; === END TEST ===
+
+; === TEST CalcFirstAdr4Line (step 3). Self-consistency check: for each
+;     case, first call PIXEL directly on the by-hand-reconstructed
+;     (X_screen,Y_screen), printing (address,mask,marker); then call
+;     CalcFirstAdr4Line with the original point2/flags and the SAME
+;     marker in R4, printing (address,mask,marker) again. Since we don't
+;     know SCRTOP's exact value from here, the check is: each pair of
+;     blocks must print IDENTICAL numbers (matching address, matching
+;     mask, and the marker read back unchanged through R4). (column B,
+;     continues below the CalcVars4Line results above)
+;     Case1: X2=50,Y2=20, flags=0 (both signs clear)
+;       -> X_screen = 0x7F+50 = 177 (bit1 clear->add), Y_screen = 0x3F-20 = 43
+;          (bit0 clear->SUB here -- Z80's Y-branch takes `jr z` to the SUB
+;          case, opposite sense from the X-branch's `jr nz`; don't assume
+;          "clear" always means the same operation on both axes)
+;     Case2: X2=200,Y2=100, flags=3 (both signs set)
+;       -> X_screen = 0x7F-200 = 183 (mod 256) (bit1 set->sub),
+;          Y_screen = 0x3F+100 = 163 (bit0 set->ADD, opposite of case1) ===
+	MOV	#177., R0		; X_screen (case1, by hand)
+	MOV	#43., R1		; Y_screen (case1, by hand)
+	MOV	#55., R4		; marker (arbitrary, just checking passthrough)
+	CALL	PIXEL
+	CALL	PrnAddrMaskC		; reference
+
+	MOV	#<50.*256.+20.>, R2	; point2 = (50,20)
+	CLR	R1			; flags: signX2=0, signY2=0
+	MOV	#55., R4		; same marker
+	CALL	CalcFirstAdr4Line
+	CALL	PrnAddrMaskC		; should match the reference above
+
+	MOV	#183., R0		; X_screen (case2, by hand)
+	MOV	#163., R1		; Y_screen (case2, by hand)
+	MOV	#77., R4		; marker
+	CALL	PIXEL
+	CALL	PrnAddrMaskC		; reference
+
+	MOV	#<200.*256.+100.>, R2	; point2 = (200,100)
+	MOV	#3, R1			; flags: signX2=1, signY2=1
+	MOV	#77., R4		; same marker
+	CALL	CalcFirstAdr4Line
+	CALL	PrnAddrMaskC		; should match the reference above
+; === END TEST ===
+
+SkipSteps1thru4:
+	CALL	CLS
+	CLRB	CrdYPrnSymbol
+	MOVB	#0, TestCol
+	MOVB	#0, CrdXPrnSymbol
+
+; step5a (diagnostics + visual) already verified too -- skip to step5b,
+; the one actively being debugged. Remove this JMP (and the SkipStep5a
+; label below) to bring step5a's screens back.
+	JMP	SkipStep5a
+
+; === TEST OneCrdClip diagnostics (debug, step5a): print LineFlags and the
+;     actual computed clip length for each one-edge-clip coordinate pair,
+;     instead of inferring direction from pixels alone. Each pair prints
+;     2 lines: flags (bit4=X major, bit3=X2 left of X1, bit2=Y2 below Y1,
+;     bit1=signX2, bit0=signY2), then length. These also draw (side
+;     effect of the real pipeline), hence the CLS before the pixel test
+;     below.
+	MOV	#<200.*256.+20.>, R3	; test1: on=(50,20) R2, off=(200,20) R3
+	MOV	#<50.*256.+20.>, R2
+	CLR	R4
+	CALL	PrnLineInBuf_clip
+	CALL	PrnClipDebugResult
+
+	MOV	#<50.*256.+30.>, R3	; test2: on=(50,30) R3, off=(200,30) R2
+	MOV	#<200.*256.+30.>, R2
+	CLR	R4
+	CALL	PrnLineInBuf_clip
+	CALL	PrnClipDebugResult
+
+	MOV	#<30.*256.+10.>, R3	; test3: on=(30,10) R3, off=(30,200) R2
+	MOV	#<30.*256.+200.>, R2
+	CLR	R4
+	CALL	PrnLineInBuf_clip
+	CALL	PrnClipDebugResult
+; === END TEST ===
+; (Two further coordinate variants -- different magnitudes and R3/R2
+; roles, aiming for "opposite edge" cases -- were tried here and found to
+; produce numerically identical flags/length to test1-3: with hint=0, the
+; direction bits are determined by the sign combination alone (which is
+; fixed by our on-screen-vs-off-screen convention), not by magnitude or
+; which point is R3 vs R2. Getting a genuinely different direction needs
+; a non-zero hint; not pursued further, see conversation.)
+
+	CALL	WTKEY
+	CALL	CLS
+
+; === TEST PrnLineInBuf_clip full pipeline (step 4): draw an actual
+;     triangle via the real entry point (dispatch -> CalcVars4Line ->
+;     CalcFirstAdr4Line -> PrnLine_BothOnScreen -> stepping routines).
+;     All three points have X<128, Y<64 (hint=0), so every pair
+;     classifies as "both on-screen" (dispatch marker 6, per step 1) and
+;     reaches the real stepping code -- PrnLine_OneCrdClip/TwoCrdClip are
+;     still stubs, so this intentionally avoids exercising them. Expect
+;     a triangle with a horizontal base and two slanted sides, testing a
+;     vertical-ish edge, a shallow diagonal, and a steep diagonal. ===
+	MOV	#<10.*256.+50.>, R3	; point1 = (10,50)
+	MOV	#<60.*256.+50.>, R2	; point2 = (60,50)  -- horizontal base
+	CLR	R4
+	CALL	PrnLineInBuf_clip
+
+	MOV	#<10.*256.+50.>, R3	; point1 = (10,50)
+	MOV	#<35.*256.+10.>, R2	; point2 = (35,10)  -- left side, up-right
+	CLR	R4
+	CALL	PrnLineInBuf_clip
+
+	MOV	#<60.*256.+50.>, R3	; point1 = (60,50)
+	MOV	#<35.*256.+10.>, R2	; point2 = (35,10)  -- right side, up-left
+	CLR	R4
+	CALL	PrnLineInBuf_clip
+; === END TEST ===
+
+	CALL	WTKEY			; let the triangle be seen first
+	CALL	CLS
+
+; === TEST PrnLine_OneCrdClip (step 5a): one point on-screen, one off --
+;     the dispatch (step 1) already proved these coordinate patterns reach
+;     loc_EE8F/loc_EE77 (markers 4 and 5); now that PrnLine_OneCrdClip is
+;     real, each should draw a line that starts cleanly at the on-screen
+;     point and stops at the screen edge instead of continuing toward the
+;     (off-screen) other point or wrapping/garbling. ===
+	MOV	#<200.*256.+20.>, R3	; point1 = (200,20)  off-screen (X)
+	MOV	#<50.*256.+20.>, R2	; point2 = (50,20)   on-screen -- normal order
+					; (point2 raw-simple -> skips straight to loc_EE87,
+					; no swap; matches step1's test4/marker4 pattern)
+	CLR	R4
+	CALL	PrnLineInBuf_clip
+
+	MOV	#<50.*256.+30.>, R3	; point1 = (50,30)   on-screen
+	MOV	#<200.*256.+30.>, R2	; point2 = (200,30)  off-screen (X) -- swapped
+					; order (point1 raw-simple, point2 off ->
+					; triggers loc_EE77's swap; matches step1's
+					; test5/marker5 pattern)
+	CLR	R4
+	CALL	PrnLineInBuf_clip
+
+	MOV	#<30.*256.+10.>, R3	; point1 = (30,10)   on-screen
+	MOV	#<30.*256.+200.>, R2	; point2 = (30,200)  off-screen (Y)
+	CLR	R4
+	CALL	PrnLineInBuf_clip
+; === END TEST ===
+
+SkipStep5a:
+	CALL	CLS
+	CLRB	CrdYPrnSymbol
+	MOVB	#0, TestCol
+	MOVB	#0, CrdXPrnSymbol
+
+; === TEST PrnLine_TwoCrdClip (step 5b): both points off-screen, but the
+;     line may still cross the visible area. These exact coordinates were
+;     already proven (step 1) to reach the "both off, may cross" dispatch
+;     (marker 3, hint=8) -- now that PrnLine_TwoCrdClip is real instead of
+;     a stub, this should draw a line clipped at both ends instead of
+;     just returning. If loc_F040's refined veto fires instead (a real,
+;     valid outcome -- the cheap reject-table can false-positive), nothing
+;     will be drawn and nothing should crash. TwoClipDebugMarker (printed
+;     after) shows which exit path actually ran: 1=veto(nothing drawn),
+;     2=X-edge, 3=Y-edge. ===
+	CLR	TwoClipDebugMarker
+	MOV	#<200.*256.+30.>, R3	; point1 = (200,30)  off-screen (X only)
+	MOV	#<200.*256.+100.>, R2	; point2 = (200,100) off-screen (X and Y)
+	MOV	#8., R4			; hint: point2's 2-bit hint field = 2
+	CALL	PrnLineInBuf_clip
+	CLR	R0
+	BISB	TwoClipDebugMarker, R0
+	CALL	PrintNumber_A
+	CALL	PrnCrd_CRLF
+
+; Second attempt: off-screen via DIFFERENT axes per point (point1 off via
+; Y only, point2 off via X only), aiming for a line that more plausibly
+; sweeps through the visible center, to see if we get an actual draw
+; (marker 2 or 3) rather than always vetoing.
+	CLR	TwoClipDebugMarker
+	MOV	#<50.*256.+150.>, R3	; point1 = (50,150)  off-screen (Y only)
+	MOV	#<200.*256.+20.>, R2	; point2 = (200,20)  off-screen (X only)
+	CLR	R4
+	CALL	PrnLineInBuf_clip
+	CLR	R0
+	BISB	TwoClipDebugMarker, R0
+	CALL	PrintNumber_A
+	CALL	PrnCrd_CRLF
+
+; Third attempt: same coordinates as the second, but with a hint that
+; explicitly encodes the intended sign relationship (signY1=1, signX1=0,
+; signY2=0, signX2=1 -> hint=9). The FIRST two attempts used hint=0, but
+; the "real" CalcVars4Line call inside PrnLine_TwoCrdClip trusts the
+; hint's low byte directly as sign bits -- it does NOT re-derive them from
+; the raw coordinates -- so hint=0 made it treat both points as
+; "positive sign" regardless of their actual magnitude, which may not
+; represent the crossing geometry these coordinates were chosen for.
+	CLR	TwoClipDebugMarker
+	MOV	#<50.*256.+150.>, R3	; point1 = (50,150)
+	MOV	#<200.*256.+20.>, R2	; point2 = (200,20)
+	MOV	#9., R4			; hint: signY1=1, signX2=1
+	CALL	PrnLineInBuf_clip
+	CLR	R0
+	BISB	TwoClipDebugMarker, R0
+	CALL	PrintNumber_A
+; === END TEST ===
+
+	 CALL	WTKEY			; wait for any key
+	 JMP	EXIT
+
+; --- Title screen (unreachable while TESTS AREA above ends in JMP EXIT;
+;     to play the real game instead of testing, replace that JMP EXIT
+;     with `JMP TitleScreen`) ---
+TitleScreen:
 	;CALL	Draw_Saturn
 	;MOVB	#1, TextHi
 	MOV	#<<0*256.>+25>, CrdXPrnSymbol ; X=5 Y=0
@@ -33,26 +363,77 @@ TitleMessage3:
 	.ASCIZ	/AND IAN BELL/
 	.EVEN
 
-	;CALL	ClsAndPrintRamk
-	;MOV	#1, TextHi
-	;MOV	#276, R0		; 0xBE -> "SHORT RANGE CHART"
-	;CALL	PrintMessage1_A
+; Two-column test output: TestCol holds the current column's X (0 or 20.).
+; TestNextLine advances Y and resets X to TestCol -- unlike PrnCrd_CRLF,
+; which always resets X to 0 -- so column B's output doesn't drift back
+; to the left margin after every printed line.
+TestCol: .BYTE	0
+	.EVEN
+TestNextLine:
+	INCB	CrdYPrnSymbol
+	MOVB	TestCol, CrdXPrnSymbol
+	RETURN
 
-; === TEST PrintCircleMap: circle at map center, no SMC patching ===
-	; MOV	#<SCRTOP+<23.*SCRSTRD>>, R3
-	; CALL	PrintHorLine
-	; MOV	#128., PrnCrdXCursor
-	; MOV	#128., PrnCrdYCursor
-	; MOVB	#120., RadiusCircleMap
-	; CALL	PrintCircleMap
-	; MOV	#128., PrnCrdXCursor
-	; MOV	#128., PrnCrdYCursor
-	; MOVB	#121., RadiusCircleMap
-	; CALL	PrintCircleMap
-; === END TEST ===
+; Print LineDebugMarker as a decimal digit, then advance to the next test
+; line. Test-harness helper.
+PrnLineTestResult:
+	CLR	R0
+	BISB	LineDebugMarker, R0
+	CALL	PrintNumber_A
+	JMP	TestNextLine		; tail
 
-	 CALL	WTKEY			; wait for any key
-	 JMP	EXIT
+; Print CVL_DX, CVL_DY, R1(B), R4(C) each on their own line. Test-harness
+; helper for CalcVars4Line -- call right after it. PrintNumber_A/_HL only
+; clobber R0-R3 (per their own header), so R4(C) survives untouched; only
+; R1(B) needs saving across the calls.
+PrnCalcVarsResult:
+	MOV	R1, -(SP)		; save B
+	MOV	CVL_DX, R3
+	CALL	PrintNumber_HL
+	CALL	TestNextLine
+	MOV	CVL_DY, R3
+	CALL	PrintNumber_HL
+	CALL	TestNextLine
+	CLR	R0
+	BISB	R4, R0			; C
+	CALL	PrintNumber_A
+	CALL	TestNextLine
+	CLR	R0
+	MOV	(SP)+, R1		; restore B
+	BISB	R1, R0
+	CALL	PrintNumber_A
+	JMP	TestNextLine		; tail
+
+; Print R3(address), R0(mask), R4(marker) each on their own line.
+; Test-harness helper for CalcFirstAdr4Line/PIXEL -- call right after.
+PrnAddrMaskC:
+	MOV	R0, -(SP)		; save mask (R0 is in PrintNumber_HL's clobber range)
+	CALL	PrintNumber_HL		; address (R3)
+	CALL	TestNextLine
+	MOV	(SP)+, R3		; mask -> R3 for the next PrintNumber_HL
+	CALL	PrintNumber_HL
+	CALL	TestNextLine
+	CLR	R0
+	BISB	R4, R0			; marker (R4 untouched by PrintNumber_*)
+	CALL	PrintNumber_A
+	JMP	TestNextLine		; tail
+
+; Print ClipDebugFlags then ClipDebugLength, each on their own line.
+; Test-harness helper for the OneCrdClip diagnostics -- call right after
+; PrnLineInBuf_clip (both are snapshotted by ModifyAndPrnLineNeon).
+PrnClipDebugResult:
+	CLR	R0
+	BISB	ClipDebugFlags, R0
+	CALL	PrintNumber_A
+	CALL	TestNextLine
+	MOV	ClipDebugLength, R3
+	CALL	PrintNumber_HL
+	JMP	TestNextLine		; tail
+
+LineTestMsg:
+	.ASCIZ	/DISPATCH/		; kept short (8 chars) so it doesn't
+					; reach column B's X=20. and XOR with it
+	.EVEN
 
 ;------------------------------------------------------------------------------
 ; Variables
@@ -2638,7 +3019,7 @@ Clear2ZnkLine:
 	RETURN
 
 ; Audible cue after the D-key search.  Orig FX_Beep (Spectrum ROM beep at 3B5h).
-; [GROW] UKNC sound not implemented yet.
+; [GROW] Sound not implemented yet.
 FX_Beep:
 	RETURN
 
@@ -4383,5 +4764,1439 @@ PrnOneCargoItem:
 	RETURN
 9$:	CLR	R0
 	RETURN
+
+;==============================================================================
+; LINE DRAWING (port of Z80 x-elite-zx/elite.asm PrnLineInBuf_clip and family)
+;==============================================================================
+; See x-elite-zx/Line-Drawing-Spectrum.md for the full Z80-side description.
+;
+; Register roles (mapped from Z80, kept as separate PDP-11 registers rather
+; than packed byte-pairs -- see Z80-to-PDP11.md, "suggestion, not strict rule"):
+;   R3 = HL = point 1, packed: high byte = X1, low byte = Y1
+;   R2 = DE = point 2, packed: high byte = X2, low byte = Y2
+;   R1 = B  = quadrant/flags working register for point 2 (then re-used
+;             downstream by CalcVars4Line for the packed direction flags)
+;   R4 = C  = quadrant/flags working register for point 1, and (on entry)
+;             the incoming 4-bit quadrant hint: bits 0-1 = point1, bits 2-3 = point2
+;   R0 = A  = scratch/accumulator
+;   R5      = extra scratch (Z80 has no equivalent free register here; used
+;             the same way the EX DE,HL trick in Z80-to-PDP11.md uses R5)
+;
+; Coordinates are "printed coordinates" (see Line-Drawing-Spectrum.md #2):
+; X < 0200 is one horizontal half, X >= 0200 the other; Y < 0100 is one
+; vertical half, Y >= 0100 the other. This is unrelated to Neon's screen
+; format and is ported unchanged.
+;------------------------------------------------------------------------------
+
+; Quadrant/clip-region lookup table (verbatim from elite.asm TablQuadrant).
+; Rows 0-3 (first 16 bytes): classify one point's hint+sign bits (0-15) into
+; a clip-region code. Rows 4-19 (next 64 bytes, based at TablQuadrant+7):
+; indexed by (pointB_code*8 + pointC_code) when BOTH points are off-screen,
+; decides whether the line can possibly still cross the screen.
+TablQuadrant:
+	.BYTE	0, 4, 2, 3
+	.BYTE	0, 4, 6, 5
+	.BYTE	0, 8., 2, 1
+	.BYTE	0, 8., 6, 7
+	.BYTE	0, 0, 0, 2
+	.BYTE	1, 2, 0, 0
+	.BYTE	0, 0, 0, 2
+	.BYTE	2, 1, 2, 2
+	.BYTE	0, 0, 0, 0
+	.BYTE	0, 2, 1, 2
+	.BYTE	2, 2, 0, 0
+	.BYTE	0, 2, 2, 1
+	.BYTE	1, 2, 0, 0
+	.BYTE	0, 0, 0, 2
+	.BYTE	2, 1, 2, 2
+	.BYTE	0, 0, 0, 2
+	.BYTE	0, 2, 1, 2
+	.BYTE	0, 0, 0, 0
+	.BYTE	0, 2, 2, 1
+	.BYTE	2, 2, 0, 0
+	.EVEN
+
+; [TEST] marker set by the stub terminal routines below, so a test harness
+; can confirm which dispatch path PrnLineInBuf_clip took. [GROW: remove once
+; CalcVars4Line/CalcFirstAdr4Line/PrnLine_*Clip are real]
+LineDebugMarker: .WORD	0
+LDM_TRIVIAL_REJECT	= 1	; x1=y2=0xFF or y1=x2=0xFF
+LDM_BOTH_OFF_REJECT	= 2	; both points off-screen, line cannot cross
+LDM_BOTH_OFF_CLIP	= 3	; both points off-screen, line may cross -> PrnLine_TwoCrdClip
+LDM_ONE_OFF_CLIP	= 4	; one point off-screen (normal order)   -> PrnLine_OneCrdClip
+LDM_ONE_OFF_CLIP_SWAP	= 5	; one point off-screen (swapped order)  -> PrnLine_OneCrdClip
+LDM_BOTH_ON		= 6	; both points already on-screen        -> PrnLine_BothOnScreen
+
+; Print (X,Y) two points and hint, then draw the line -- entry point.
+; In:  R3 = point1 (X1 hi, Y1 lo), R2 = point2 (X2 hi, Y2 lo)
+;      R4 lo = quadrant hint (bits0-1 point1, bits2-3 point2)
+PrnLineInBuf_clip:
+; Trivial reject: (X1==0xFF and Y2==0xFF) or (Y1==0xFF and X2==0xFF).
+; Z80 does this via `ld a,h / and e / inc a / ret z` (AND-then-test-0xFF);
+; ported directly as two byte compares, which is equivalent and clearer here.
+	MOV	R3, R0
+	SWAB	R0
+	BIC	#177400, R0		; R0 = X1
+	MOV	R2, R5
+	BIC	#177400, R5		; R5 = Y2
+	CMP	R0, #377
+	BNE	10$
+	CMP	R5, #377
+	BNE	10$
+	JMP	PrnLineInBuf_clip_Reject	; X1=Y2=0xFF (JMP: target is far -- see note below)
+10$:
+	MOV	R3, R0
+	BIC	#177400, R0		; R0 = Y1
+	MOV	R2, R5
+	SWAB	R5
+	BIC	#177400, R5		; R5 = X2
+	CMP	R0, #377
+	BNE	20$
+	CMP	R5, #377
+	BNE	20$
+	JMP	PrnLineInBuf_clip_Reject	; Y1=X2=0xFF
+20$:
+; push de; push hl; push bc  (bc = R4, the incoming hint; only its low byte
+; matters -- matches Z80, where the incoming B half of BC is undefined too)
+	MOV	R2, -(SP)
+	MOV	R3, -(SP)
+	MOV	R4, -(SP)
+; B := (hint & 014) | signbits(X2,Y2);  C := ((hint & 3) << 2) | signbits(X1,Y1)
+	MOV	R4, R5
+	BIC	#177400, R5		; R5 = incoming hint byte (0..15)
+	MOV	R5, R1
+	BIC	#^C14, R1		; R1 = hint & 014  (point2's hint, bits2-3)
+	MOV	R2, R0
+	SWAB	R0
+	BIC	#177400, R0		; R0 = X2
+	CMP	R0, #200
+	BLO	30$
+	BIS	#1, R1			; bit0 of B: X2 >= 0200
+30$:	MOV	R2, R0
+	BIC	#177400, R0		; R0 = Y2
+	CMP	R0, #100
+	BLO	40$
+	BIS	#2, R1			; bit1 of B: Y2 >= 0100
+40$:
+	MOV	R5, R4
+	BIC	#177774, R4		; R4 = hint & 3  (point1's hint, low 2 bits)
+	ASL	R4
+	ASL	R4			; R4 = (hint&3) << 2  (into bits2-3)
+	MOV	R3, R0
+	SWAB	R0
+	BIC	#177400, R0		; R0 = X1
+	CMP	R0, #200
+	BLO	50$
+	BIS	#1, R4			; bit0 of C: X1 >= 0200
+50$:	MOV	R3, R0
+	BIC	#177400, R0		; R0 = Y1
+	CMP	R0, #100
+	BLO	60$
+	BIS	#2, R4			; bit1 of C: Y1 >= 0100
+60$:
+; loc_EE41: classify point2 (B) unless its raw sign bits are both 0
+	MOV	#TablQuadrant, R3
+	MOV	R1, R0
+	BIC	#177774, R0		; A = B & 3  (sign bits only)
+	BNE	65$
+	JMP	loc_EE87		; both clear -> point2 in-range, skip lookup (far: JMP)
+65$:	ADD	R1, R3			; HL = TablQuadrant + B
+	CLR	R0
+	BISB	(R3), R0
+	MOV	R0, R1			; B := TablQuadrant[B]
+; classify point1 (C) unless its raw sign bits are both 0
+	MOV	#TablQuadrant, R3
+	MOV	R4, R0
+	BIC	#177774, R0		; A = C & 3
+	BNE	68$
+	JMP	loc_EE77		; both clear -> point1 in-range: swap points (far: JMP)
+68$:	ADD	R4, R3			; HL = TablQuadrant + C
+	CLR	R0
+	BISB	(R3), R0
+	MOV	R0, R4			; C := TablQuadrant[C]
+; both points off-screen: look up TablQuadrant[7 + B*8 + C] to see whether
+; the line can possibly still cross the screen (PDP-11 has a flat address
+; space, so no Z80-style carry-into-high-byte dance is needed for this add)
+	MOV	R1, R0
+	ASL	R0
+	ASL	R0
+	ASL	R0			; A = B*8
+	ADD	R4, R0			; A = B*8 + C
+	ADD	#7, R0			; A += 7 (table's rows4-19 base offset)
+	MOV	#TablQuadrant, R3
+	ADD	R0, R3			; HL = TablQuadrant + A
+	CLR	R0
+	BISB	(R3), R0
+	BNE	70$
+; whole line is off-screen -- discard the 3 pushed words and return
+	MOV	#LDM_BOTH_OFF_REJECT, LineDebugMarker
+	MOV	(SP)+, R0
+	MOV	(SP)+, R0
+	MOV	(SP)+, R0
+	RETURN
+70$:	MOV	#LDM_BOTH_OFF_CLIP, LineDebugMarker
+; PrnLine_TwoCrdClip consumes the 3 pushed words itself (matches Z80: it's
+; entered with the stack still loaded, and pops/peeks them internally as
+; needed) -- do NOT pop here.
+	JMP	PrnLine_TwoCrdClip
+
+; loc_EE77: point1 in-range, point2 off-screen -- swap the points' roles.
+; Z80 restores via `pop bc / pop de / pop hl`, an intentionally mismatched
+; pop order (vs the push de/hl/bc order) that swaps hl<->de while popping;
+; ported literally the same way.
+loc_EE77:
+	MOV	(SP)+, R4		; pop bc -> restore original hint into C
+	MOV	(SP)+, R2		; pop de -> reads the pushed-hl slot: R2 = old point1
+	MOV	(SP)+, R3		; pop hl -> reads the pushed-de slot: R3 = old point2
+; swap the two 2-bit hint nibbles to match the swapped points
+	MOV	R4, R0
+	ASL	R0
+	ASL	R0			; A = hint << 2
+	MOV	R4, R5
+	ASR	R5
+	ASR	R5			; R5 = hint >> 2 (hint is 0..15, safe as logical shift)
+	BIS	R5, R0
+	BIC	#177760, R0		; A &= 017
+	MOV	R0, R4			; C := swapped hint
+	MOV	#LDM_ONE_OFF_CLIP_SWAP, LineDebugMarker
+	BR	loc_EE8F
+
+; loc_EE87: point2 in-range. Check point1's raw sign bits too.
+loc_EE87:
+	MOV	R4, R0
+	BIC	#177774, R0		; A = C & 3
+	BNE	80$
+	JMP	loc_EE99		; both in-range: nothing to clip
+80$:
+	MOV	(SP)+, R4		; pop bc -> restore original hint into C
+	MOV	(SP)+, R3		; pop hl -> R3 (normal order, no swap)
+	MOV	(SP)+, R2		; pop de -> R2
+	MOV	#LDM_ONE_OFF_CLIP, LineDebugMarker
+loc_EE8F:
+	MOV	R4, R1			; ld b,c
+	CALL	CalcVars4Line
+	MOV	R1, LineFlags		; CalcFirstAdr4Line clobbers R1; save flags first
+	CALL	CalcFirstAdr4Line
+	JMP	PrnLine_OneCrdClip	; [STUB]
+
+; loc_EE99: both points already on-screen -- no clipping needed at all.
+loc_EE99:
+	MOV	(SP)+, R4		; pop bc -> restore original hint into C
+	MOV	(SP)+, R3		; pop hl -> R3
+	MOV	(SP)+, R2		; pop de -> R2
+	MOV	R4, R1			; ld b,c
+	MOV	#LDM_BOTH_ON, LineDebugMarker
+	CALL	CalcVars4Line
+	MOV	R1, LineFlags		; CalcFirstAdr4Line clobbers R1; save flags first
+	CALL	CalcFirstAdr4Line
+	JMP	PrnLine_BothOnScreen
+
+PrnLineInBuf_clip_Reject:
+	MOV	#LDM_TRIVIAL_REJECT, LineDebugMarker
+	RETURN
+
+; Determine coordinate deltas and print direction (port of Z80 CalcVars4Line,
+; elite.asm:29326). See Line-Drawing-Spectrum.md #4.
+;
+; In:  R3 = HL = point1 (X1 hi, Y1 lo), R2 = DE = point2 (X2 hi, Y2 lo)
+;      R1 lo = B: bit0=signY1, bit1=signX1, bit2=signY2, bit3=signX2
+; Out: R1 = B: bit7=dX>255, bit6=dY>255, bit4=dX>=dY(X major), bit3=X2 left
+;             of X1, bit2=Y2 below Y1, bit1=signX2, bit0=signY2
+;      R4 = C = fractional per-major-step increment for the minor axis
+;      CVL_DX, CVL_DY = |dX|, |dY| (debug snapshot -- R3 itself gets
+;      reused as scratch inside CalcDeltaCrdLine2, so it can't be read
+;      back from R3 after this returns; see CalcFirstAdr4Line, [step 3],
+;      which recomputes what it needs from R2 fresh rather than from H/L)
+; Clobbers: R0, R2, R3, R5
+;
+; NOTE on porting Z80 flags across this routine: Z80 `ld r,r'` does not
+; affect flags, so code like `and 20h / ld a,d / jr z,...` relies on the
+; `and`'s zero flag surviving the intervening load. PDP-11 MOV DOES set
+; condition codes from the moved value, so at the two spots where Z80 does
+; this (here, and again for `bit 4,b / ld a,e / ...`), the flag is saved
+; explicitly into R5 as a 0/1 boolean before the load, and tested via
+; TST R5 after -- see Z80-to-PDP11.md for the general pattern this extends.
+CalcVars4Line:
+	MOV	R1, R0
+	ASR	R0
+	BIC	#177400, R0
+	ASR	R0
+	BIC	#177400, R0		; A = B >> 2 (srl a / srl a; B is small, ASR is safe)
+	XOR	R1, R0			; A ^= B
+	ASL	R0
+	ASL	R0
+	ASL	R0
+	ASL	R0
+	BIC	#177400, R0		; A <<= 4 (mod 256)
+	BIS	R1, R0			; A |= B
+	BIS	#3, R0			; A |= 3
+	MOV	R0, R1			; ld b,a
+	BIC	#40, R1			; res 5,b
+	MOV	R0, R5
+	BIC	#^C40, R5		; R5 = A & 040 (bit5 test, saved -- see NOTE above)
+	MOV	R2, R0
+	SWAB	R0
+	BIC	#177400, R0		; A := X2 (d)
+	TST	R5
+	BNE	1$
+	JMP	loc_F195
+1$:
+; "different X sign" path
+	BIT	#10, R1			; bit 3,b (signX2)
+	BNE	2$
+	JMP	loc_F190
+2$:	BIS	#40, R1			; set 5,b
+loc_F190:
+	MOV	R3, R5
+	SWAB	R5
+	BIC	#177400, R5		; R5 = H (X1)
+	ADD	R5, R0			; A = A + H
+	BIT	#177400, R0		; 8-bit overflow? (PDP-11's native carry can't be used
+					; here: A,H are both 0..255 in a 16-bit reg, so their
+					; sum never overflows 16 bits even when it overflows 8)
+	BEQ	3$
+	BIC	#177400, R0		; overflow -> mask to 8 bits (mod-256 wrap)
+	JMP	loc_F1AA
+3$:	JMP	loc_F1A8
+
+loc_F195:
+; "same X sign" path
+	MOV	R3, R5
+	SWAB	R5
+	BIC	#177400, R5		; R5 = H (X1)
+	SUB	R5, R0			; A -= H  (SUB's carry = borrow, matches Z80 directly)
+	BIC	#177400, R0		; keep low byte only, but test carry BEFORE this in real HW;
+					; here PDP-11 SUB's C flag already reflects the pre-mask
+					; borrow correctly since operands were both 0..255
+	BCS	loc_F1A0
+	BIT	#10, R1			; bit 3,b
+	BNE	4$
+	JMP	loc_F1A8
+4$:	BIS	#40, R1			; set 5,b
+	JMP	loc_F1A8
+
+loc_F1A0:
+	NEG	R0
+	BIC	#177400, R0		; neg (mod 256)
+	BIT	#10, R1			; bit 3,b
+	BEQ	5$
+	JMP	loc_F1A8
+5$:	BIS	#40, R1			; set 5,b
+	; fall through to loc_F1A8
+
+loc_F1A8:
+	BIC	#2, R1			; res 1,b
+loc_F1AA:
+	BIC	#177400, R3
+	MOV	R0, R5
+	SWAB	R5
+	BIC	#377, R5
+	BIS	R5, R3			; H := A (dX)                         [ld h,a]
+	MOV	R0, CVL_DX		; [debug snapshot -- R0 still holds dX unpacked]
+	BIT	#20, R1			; bit 4,b
+	BEQ	6$
+	MOV	#1, R5			; R5 = saved boolean (bit4 was set)
+	BR	7$
+6$:	CLR	R5			; R5 = saved boolean (bit4 was clear)
+7$:
+	MOV	R2, R0
+	BIC	#177400, R0		; A := Y2 (e)                         [ld a,e]
+	BIC	#20, R1			; res 4,b
+	TST	R5
+	BNE	8$
+	JMP	loc_F1BD
+8$:
+	BIT	#4, R1			; bit 2,b
+	BNE	9$
+	JMP	loc_F1B8
+9$:	BIS	#20, R1			; set 4,b
+loc_F1B8:
+	MOV	R3, R5
+	BIC	#177400, R5		; R5 = L (Y1)
+	ADD	R5, R0			; A = A + L
+	BIT	#177400, R0		; 8-bit overflow test (see note above at loc_F190)
+	BEQ	10$
+	BIC	#177400, R0
+	JMP	loc_F1D2
+10$:	JMP	loc_F1D0
+
+loc_F1BD:
+	MOV	R3, R5
+	BIC	#177400, R5		; R5 = L (Y1)
+	SUB	R5, R0			; A -= L
+	BCS	loc_F1C8
+	BIT	#4, R1			; bit 2,b
+	BNE	11$
+	JMP	loc_F1D0
+11$:	BIS	#20, R1			; set 4,b
+	JMP	loc_F1D0
+
+loc_F1C8:
+	NEG	R0
+	BIC	#177400, R0		; neg (mod 256)
+	BIT	#4, R1			; bit 2,b
+	BEQ	12$
+	JMP	loc_F1D0
+12$:	BIS	#20, R1			; set 4,b
+	; fall through to loc_F1D0
+
+loc_F1D0:
+	BIC	#1, R1			; res 0,b
+loc_F1D2:
+	BIC	#377, R3
+	BIS	R0, R3			; L := A (dY)                         [ld l,a]
+	MOV	R0, CVL_DY		; [debug snapshot -- R0 still holds dY unpacked]
+	MOV	R0, R4			; C := L (dY)                         [ld c,l]
+; rrc b (#1): carry_a = B's old bit0; B := rotate_right_circular(B,1)
+	MOV	R1, R5
+	BIC	#^C1, R5		; R5 = carry_a
+	ASR	R1
+	BIC	#177400, R1
+	TST	R5
+	BEQ	13$
+	BIS	#200, R1
+13$:
+; rr c: C := (C>>1) | (carry_a<<7)
+	ASR	R4
+	BIC	#177400, R4
+	TST	R5
+	BEQ	14$
+	BIS	#200, R4
+14$:
+	MOV	R3, R0
+	SWAB	R0
+	BIC	#177400, R0		; A := H (dX)                         [ld a,h]
+; rrc b (#2): carry_b = B's (current) old bit0; B := rotate_right_circular(B,1)
+	MOV	R1, R5
+	BIC	#^C1, R5		; R5 = carry_b
+	ASR	R1
+	BIC	#177400, R1
+	TST	R5
+	BEQ	15$
+	BIS	#200, R1
+15$:
+; rra: A := (A>>1) | (carry_b<<7)
+	ASR	R0
+	BIC	#177400, R0
+	TST	R5
+	BEQ	16$
+	BIS	#200, R0
+16$:
+	CMP	R0, R4			; cp c (unsigned)
+	BLO	loc_F1EA
+	BIS	#20, R1			; set 4,b
+	MOV	R1, -(SP)		; push bc
+	BIT	#200, R1		; bit 7,b
+	BEQ	17$
+	MOV	R0, R1			; ld b,a
+	MOV	R4, R0			; ld a,c
+	JMP	loc_F1FA
+17$:	JMP	loc_F1F4
+
+loc_F1EA:
+	BIC	#20, R1			; res 4,b
+	MOV	R1, -(SP)		; push bc
+	BIT	#100, R1		; bit 6,b
+	BEQ	18$
+	MOV	R4, R1			; ld b,c
+	JMP	loc_F1FA
+18$:	JMP	loc_F1F8
+
+loc_F1F4:
+	MOV	R3, R0
+	BIC	#177400, R0		; A := L (dY)                         [ld a,l]
+	MOV	R3, R1
+	SWAB	R1
+	BIC	#177400, R1		; B := H (dX)                         [ld b,h]
+	JMP	loc_F1FA
+
+loc_F1F8:
+	MOV	R3, R0
+	SWAB	R0
+	BIC	#177400, R0		; A := H (dX)                         [ld a,h]
+	MOV	R3, R1
+	BIC	#177400, R1		; B := L (dY)                         [ld b,l]
+
+loc_F1FA:
+	CALL	CalcDeltaCrdLine	; In: R0=minor(A), R1=major(B); Out: R4=C
+	MOV	R4, R0			; ld a,c
+	MOV	(SP)+, R1		; pop bc -- restores the saved flags-B
+	MOV	R0, R4			; ld c,a -- C := fractional result
+	RETURN
+
+CVL_DX:	.WORD	0
+CVL_DY:	.WORD	0
+
+; Compute the fractional per-step increment for the minor axis (port of
+; Z80 CalcDeltaCrdLine / CalcDeltaCrdLine2, elite.asm:29076/26234): a
+; non-restoring 8-bit binary division producing floor-ish(256*minor/major)
+; as an 8-bit fixed-point fraction, via repeated shift-compare-subtract.
+;
+; In:  R0 = A = minor delta, R1 = B = major delta
+; Out: R4 = C = fractional increment
+; Preserves: R2 (pushed/popped, matching Z80's `push de` -- CalcDeltaCrdLine2
+;            uses register E as pure scratch, always 0 in practice since
+;            nothing ever sets its bit0, but ported faithfully anyway)
+; Clobbers: R0, R3, R5
+CalcDeltaCrdLine:
+	MOV	#376, R4		; C := 0xFE
+	MOV	R2, -(SP)		; push de
+	CLR	R5			; E := 0
+	CALL	CalcDeltaCrdLine2
+	MOV	(SP)+, R2		; pop de
+	RETURN
+
+; In: R0=A(minor), R1=B(major), R4=C(0xFE), R5=E(0)
+; Out: R4=C (fractional increment); clobbers R0,R2,R3
+CalcDeltaCrdLine2:
+; sla e: carry_e(->R2) = old bit7 of E; E <<= 1 (mod 256)
+	BIT	#200, R5
+	BEQ	20$
+	MOV	#1, R2
+	BR	21$
+20$:	CLR	R2
+21$:	ASL	R5
+	BIC	#177400, R5
+; rla: carry_rla(->R3) = old bit7 of A (tested first); A := (A<<1)|carry_e
+	BIT	#200, R0
+	BEQ	22$
+	MOV	#1, R3
+	BR	23$
+22$:	CLR	R3
+23$:	ASL	R0
+	BIC	#177400, R0
+	TST	R2
+	BEQ	24$
+	BIS	#1, R0			; bring in carry_e as A's new bit0
+24$:
+	TST	R3
+	BEQ	25$
+	JMP	loc_E5C1		; jr c, loc_E5C1
+25$:
+	CMP	R0, R1			; cp b
+	BLO	26$			; A < B -> continue below (sla c / ret nc)
+	JMP	loc_E5C1		; A >= B ("nc") -> loc_E5C1
+26$:
+; sla c: carry_c(->R2) = old bit7 of C; C <<= 1 (mod 256)
+	BIT	#200, R4
+	BEQ	27$
+	MOV	#1, R2
+	BR	28$
+27$:	CLR	R2
+28$:	ASL	R4
+	BIC	#177400, R4
+	TST	R2
+	BNE	29$
+	RETURN				; ret nc
+29$:	JMP	CalcDeltaCrdLine2	; loop
+
+loc_E5C1:
+	SUB	R1, R0
+	BIC	#177400, R0		; A -= B (mod 256)
+; scf; rl c: C := (C<<1)|1; carry_out(->R2) = old bit7 of C
+	BIT	#200, R4
+	BEQ	30$
+	MOV	#1, R2
+	BR	31$
+30$:	CLR	R2
+31$:	ASL	R4
+	BIC	#177400, R4
+	BIS	#1, R4			; the forced (scf) carry-in becomes new bit0
+	TST	R2
+	BNE	32$
+	RETURN				; ret nc
+32$:	JMP	CalcDeltaCrdLine2	; loop
+
+; Compute the screen address and pixel mask for the line's first point
+; (port of Z80 CalcFirstAdr4Line, elite.asm:29114). See
+; Line-Drawing-Spectrum.md #5.
+;
+; In:  R2 = DE = point2 (X2 hi, Y2 lo) -- unchanged since PrnLineInBuf_clip,
+;           CalcVars4Line never touches it
+;      R1 = B (flags from CalcVars4Line): bit1=signX2, bit0=signY2
+;      R4 = C = fraction from CalcVars4Line
+; Out: R3 = screen address (PIXEL's word-aligned Neon address)
+;      R0 = pixel word mask (PIXEL's 2bpp mask)
+;      R1 = starting bit-index within the word (0..7, = X_screen & 7) --
+;           NOT a Z80 output; added for the [step4] stepping routines,
+;           which track a bit-index instead of rotating a mask register
+;      R4 = C, unchanged (passed through for the stepping routines, [step4])
+; Clobbers: R2, R5
+;
+; Z80 note: the original does an `exx`/shadow-register dance here purely to
+; get X2, Y2, the flags and the fraction into a second, fresh register set
+; without disturbing the caller's bc/de -- unneeded on PDP-11, which has no
+; shadow registers and where R2/R1/R4 already hold exactly those values,
+; untouched, courtesy of CalcVars4Line's calling convention.
+;
+; Bigger difference: Z80's back half (elite.asm loc_F0F5 onward) builds a
+; single-bit pixel mask via an `rrca`/`djnz` rotation loop, then hand-rolls
+; the Spectrum's third-interleaved screen address (third/char-row/pixel-row
+; bit shuffle) and a "rows remaining in this character cell" count used
+; only by the Spectrum stepping routines' every-8th-row boundary logic
+; (Line-Drawing-Spectrum.md #7). None of that exists on Neon: addressing is
+; flat (SCRTOP + Y*SCRSTRD + column*2, uniformly, every row), and the pixel
+; mask is a 2-bit-per-pixel word, not a single bit -- exactly what our
+; already-validated PIXEL routine computes. So the whole back half is
+; replaced by one PIXEL call; there is no Neon equivalent of the "row
+; count in first cell" output, and nothing downstream needs one.
+;
+; The front half -- reconstructing an actual screen coordinate from the
+; sign-coded point2 (X = 0x7F +/- X2, Y = 0x3F +/- Y2) -- is coordinate-
+; format-specific, not hardware-specific, and is ported unchanged, keeping
+; the original loc_F0E5/loc_F0E8/loc_F0F2 labels for cross-reference.
+CalcFirstAdr4Line:
+; X_screen = 0x7F +/- X2  (sign from flagsB bit1 = signX2)
+	MOV	R2, R5
+	SWAB	R5
+	BIC	#177400, R5		; R5 = X2
+	BIT	#2, R1			; bit 1,d
+	BNE	loc_F0E5		; Z80: `jr nz` here (X-branch), vs `jr z` for Y below --
+					; different senses, don't conflate the two
+	MOV	#177, R0
+	ADD	R5, R0			; A = 0x7F + X2
+	JMP	loc_F0E8
+loc_F0E5:
+	MOV	#177, R0
+	SUB	R5, R0			; A = 0x7F - X2
+loc_F0E8:
+	BIC	#177400, R0		; X_screen (mod 256)
+	MOV	R0, R3			; stash X_screen (R3 is free until the PIXEL call)
+
+; Y_screen = 0x3F +/- Y2  (sign from flagsB bit0 = signY2)
+	MOV	R2, R5
+	BIC	#177400, R5		; R5 = Y2
+	BIT	#1, R1			; bit 0,d
+	BEQ	loc_F0F2
+	MOV	#77, R0
+	ADD	R5, R0			; A = 0x3F + Y2
+	JMP	loc_F0F5
+loc_F0F2:
+	MOV	#77, R0
+	SUB	R5, R0			; A = 0x3F - Y2
+loc_F0F5:
+	BIC	#177400, R0		; Y_screen (mod 256)
+
+; PIXEL(X_screen, Y_screen) -- Neon-native replacement for the rest of the
+; Z80 routine (loc_F0F5 onward there): both the bitmask rotation loop and
+; the third-interleaved address shuffle. See note above.
+	MOV	R0, R1			; PIXEL wants Y in R1
+	MOV	R3, R0			; PIXEL wants X in R0
+	MOV	R0, R5			; stash X_screen again, for the bit-index below
+	CALL	PIXEL			; Out: R3 = address, R0 = word mask
+	MOV	R5, R1
+	BIC	#177770, R1		; R1 := X_screen & 7 (starting bit-index, [step4])
+	RETURN
+
+; Clip a line against one screen edge (port of Z80 PrnLine_OneCrdClip,
+; elite.asm:29222). See Line-Drawing-Spectrum.md #6.
+;
+; Called when exactly one point is off-screen; CalcFirstAdr4Line has
+; already computed the starting address/bit-index for the ON-SCREEN point
+; (R3/R1), since that's where drawing starts. This routine's whole job is
+; to compute a SHORTER length than the unclipped major-axis delta, so
+; drawing stops at the screen edge instead of continuing toward the real
+; (off-screen) other point -- it does not move the starting address at all.
+;
+; The trick (not a real line/rectangle intersection): run a second,
+; throwaway CalcVars4Line/CalcDeltaCrdLine pass between the screen-center
+; reference point (X=0x80,Y=0x40 -- the same constants CalcFirstAdr4Line
+; reconstructs coordinates around) and the off-screen point (still in R2,
+; untouched since PrnLineInBuf_clip). That pass's delta tells us how many
+; major-axis steps of the REAL line fit before crossing the boundary; a
+; comparison of fractions decides whether that's exact or needs one more
+; refinement pass through CalcDeltaCrdLine to get a sub-pixel-accurate
+; count. The result feeds into ModifyAndPrnLineNeon exactly like the
+; unclipped path does.
+;
+; In: R3=starting address, R1=starting bit-index, R4=original fraction(C)
+;     -- from CalcFirstAdr4Line/CalcVars4Line; R2=DE=off-screen point,
+;     unchanged; LineFlags(mem)=original B
+PrnLine_OneCrdClip:
+	MOV	R3, -(SP)		; save starting address
+	MOV	R1, -(SP)		; save starting bit-index
+	MOV	R4, -(SP)		; save original fraction (Z80's "C", via "push bc")
+; construct synthetic flags from the original B (Z80: rra;rra;and 3;
+; sla b;sla b;or b;xor 3;and 0Fh)
+	MOV	LineFlags, R5
+	MOV	R5, R0
+	ASR	R0
+	BIC	#177400, R0
+	ASR	R0
+	BIC	#177400, R0
+	BIC	#177774, R0		; R0 = (origB >> 2) & 3
+	MOV	R5, R1
+	ASL	R1
+	ASL	R1
+	BIC	#177400, R1		; R1 = (origB << 2) mod 256
+	BIS	R1, R0
+	MOV	#3, R1
+	XOR	R1, R0			; R0 ^= 3  (PDP-11 XOR needs a register source)
+	BIC	#177760, R0		; R0 &= 017
+	MOV	R0, R1			; R1 := synthetic flags (CalcVars4Line's B input)
+	MOV	#<128.*256.+64.>, R3	; HL := (0x80,0x40) screen-center reference
+	CALL	CalcVars4Line		; R2 (off-screen point, DE) unchanged;
+					; out: R1=B'(synthetic flags), R4=C'(synthetic
+					; fraction), CVL_DX/CVL_DY = |dX'|,|dY'|
+	MOV	(SP)+, R2		; R2 := original fraction (Z80's E, via "pop de")
+; if the synthetic call's major axis differs from the original, force the
+; synthetic fraction to the max (Z80: ld a,b / xor d / and 10h / ld c,0FFh)
+	MOV	R1, R0
+	MOV	LineFlags, R5
+	XOR	R5, R0
+	BIC	#^C20, R0		; keep bit4 only
+	BEQ	1$
+	MOV	#377, R4		; C' := 0xFF
+1$:
+; branch on the ORIGINAL major axis (LineFlags bit4)
+	MOV	LineFlags, R0
+	BIT	#20, R0
+	BEQ	YMajorClip
+XMajorClip:
+	CMP	R2, R4			; original fraction <= synthetic fraction?
+	BLOS	2$
+	MOV	CVL_DY, R0		; no: refine using dY'
+	JMP	OneCrdClipRefine
+2$:	MOV	CVL_DX, R0		; yes: length = dX' directly
+	JMP	OneCrdClipFinish
+YMajorClip:
+	CMP	R2, R4
+	BLOS	3$
+	MOV	CVL_DX, R0		; no: refine using dX'
+	JMP	OneCrdClipRefine
+3$:	MOV	CVL_DY, R0		; yes: length = dY' directly
+	JMP	OneCrdClipFinish
+
+; Sub-pixel refinement when the clean-crossing check above didn't hold.
+; Reuses CalcDeltaCrdLine as a generic 8-bit division (not in its usual
+; minor/major-line-delta role) to get an exact fractional length.
+; In: R0 = adjustment value (dY' or dX', from the caller)
+;     R2 = original fraction (still valid, untouched since the pop above)
+OneCrdClipRefine:
+	TST	R0
+	BEQ	4$
+	DEC	R0
+4$:	MOV	R2, R1			; B := original fraction (CalcDeltaCrdLine's "major")
+	CALL	CalcDeltaCrdLine	; In: R0=minor, R1=major; Out: R4=fraction
+	MOV	R4, R0			; A := C (the refined length)
+	; fall through to OneCrdClipFinish
+
+; In: R0 = final clipped length
+OneCrdClipFinish:
+	MOV	(SP)+, R1		; restore starting bit-index
+	MOV	(SP)+, R3		; restore starting address
+	MOV	R0, R2			; length -> R2, as ModifyAndPrnLineNeon expects
+	JMP	ModifyAndPrnLineNeon
+
+; Approximate multiply, port of Z80 Mult_HL_B_C + Mult_C_hiAmulCadd80
+; (elite.asm:25908, 29051). Computes B*C via the difference-of-squares
+; identity ((B+C)/2)^2 - ((B-C)/2)^2 = B*C, using INTEGER division at each
+; halving step -- an approximation, not the exact product (this is
+; intentional/original behaviour, not something to "fix" with a real
+; multiply instruction, since that would silently change the output).
+; Z80 has its own 128-entry square table at a fixed address; our existing
+; SqrTable/SqrDEA (built for the circle renderer) is the same data, just
+; indexed 0..255 instead of pre-halved -- since the inputs here are always
+; already halved to 0..127 before lookup, SqrDEA works unmodified.
+; In:  R0 = A (factor1), R4 = C (factor2)
+; Out: R4 = high_byte(A*C_approx + 128)  ["C := round(A*C/256)", roughly]
+; Clobbers: R0, R1, R5. Preserves R2, R3.
+Mult_C_hiAmulCadd80:
+	MOV	R0, R1			; B := A (factor1)
+	MOV	R1, R5
+	SUB	R4, R5
+	BPL	1$
+	NEG	R5
+1$:	ASR	R5			; R5 = |B-C| / 2
+	MOV	R5, R0
+	CALL	SqrDEA			; R0 := SqrTable[|B-C|/2]
+	MOV	R0, R5			; save
+	MOV	R1, R0
+	ADD	R4, R0
+	ASR	R0			; R0 = (B+C) / 2 (exact: no 8-bit overflow concern,
+					; PDP-11 registers are 16-bit, unlike Z80's A+carry)
+	CALL	SqrDEA			; R0 := SqrTable[(B+C)/2]
+	SUB	R5, R0			; R0 = SqrTable[(B+C)/2] - SqrTable[|B-C|/2] (approx B*C)
+	ADD	#200, R0		; + 0x80 rounding offset
+	SWAB	R0
+	BIC	#177400, R0		; R0 = high byte of (product + 128)
+	MOV	R0, R4			; C := result
+	RETURN
+
+; Clip a line against two screen edges (port of Z80 PrnLine_TwoCrdClip,
+; elite.asm:28582). See Line-Drawing-Spectrum.md #6 and the step5b
+; planning/trace discussion.
+;
+; Entered with A=1 or 2 (the reject-table value from step 1's
+; TablQuadrant rows 4-19, confirming the line MIGHT still cross the
+; screen), B=point2's classified quadrant code, C=point1's classified
+; quadrant code, and -- critically -- the stack STILL holding the 3 words
+; PrnLineInBuf_clip pushed ([DE,HL,BC] = [point2,point1,hint]), untouched.
+; Unlike PrnLine_OneCrdClip, this routine consumes that stack itself.
+;
+; A==1: one edge is actually relevant (despite the coarse 2-edge-ish
+; classification); either a single boundary-vs-point2 CalcVars4Line pass
+; decides directly (loc_EF96), or a fuller variant compares two passes'
+; fractions (mirroring PrnLine_OneCrdClip's "clean crossing" trick).
+; A==2: both edges may be relevant. A dense arithmetic decision tree
+; (loc_EFCC) -- add/xor/compare on the two quadrant codes, no simpler
+; closed form found, ported as pure mechanical arithmetic like
+; CalcVars4Line's bit tricks -- produces a 0..3 result folded into a
+; synthetic flags byte, feeding the same boundary-vs-real CalcVars4Line
+; pair, this time also consulting a second saved word (VarForClipLine2)
+; to pick between three further destinations, one of which (loc_F040) is
+; a bare early return: the refined check here can veto the cheap
+; reject-table's false positive and draw nothing at all.
+; Both branches converge on loc_F042/loc_F080 (X-edge/Y-edge), which
+; adjust the off-screen point's coordinate to the boundary (using
+; Mult_C_hiAmulCadd80 or CalcDeltaCrdLine depending on major axis), then
+; call CalcFirstAdr4Line -> PrnLine_OneCrdClip exactly like the one-edge
+; case does.
+;
+; In: R0=A(1 or 2), R1=B(point2 code), R4=C(point1 code), R2=DE=point2
+;     (still live); stack=[point2,point1,hint] pushed, not yet popped
+PrnLine_TwoCrdClip:
+	MOV	0(SP), R5		; peek the pushed hint (top of stack), no pop
+	BIC	#177400, R5
+	MOV	R5, TwoClip_HintLo	; save its low byte ("l") for whichever
+					; sub-path below needs it
+	DEC	R0
+	BEQ	TwoClip_A1
+	JMP	TwoClip_A2
+
+; --- A==1: one edge actually relevant -----------------------------------
+TwoClip_A1:
+	BIT	#1, R1			; bit0 of B
+	BNE	1$
+	JMP	TwoClip_A1_Simple	; bit0 clear -> loc_EF96
+1$:
+; bit0 set: build a synthetic B from the peeked hint low byte ("l")
+	MOV	TwoClip_HintLo, R0
+	BIC	#^C14, R0		; A = l & 014 (bits2,3)
+	MOV	TwoClip_HintLo, R1
+	ASR	R1
+	BIC	#177400, R1
+	ASR	R1
+	BIC	#177400, R1		; l >>= 2
+	BIS	R1, R0			; A |= l
+	MOV	R0, R1			; B := A (synthetic flags)
+	MOV	#<128.*256.+64.>, R3	; HL := (0x80,0x40) boundary reference
+	CALL	CalcVars4Line		; DE=R2(point2) unchanged
+; save (B,C) from the boundary call, packed high/low, to VarForClipLine1
+	MOV	R1, R5
+	SWAB	R5
+	BIC	#377, R5
+	MOV	R4, R0
+	BIC	#177400, R0
+	BIS	R0, R5
+	MOV	R5, VarForClipLine1
+; pop the real hint and point1; do the real CalcVars4Line call
+	MOV	(SP)+, R5		; pop hint (bc)
+	MOV	(SP)+, R3		; pop point1 (hl, real)
+	BIC	#177400, R5
+	MOV	R5, R1			; B := hint's low byte
+	CALL	CalcVars4Line		; DE=R2(point2, real) unchanged
+; compare major axis; force E to max if it differs from the boundary call
+	MOV	VarForClipLine1, R5
+	SWAB	R5
+	BIC	#177400, R5		; R5 = D (boundary call's B)
+	MOV	VarForClipLine1, R2	; R2 = E (boundary call's C) -- repurposed;
+	BIC	#177400, R2		; original point2 is safe on the stack (only
+					; the hint and point1 were popped above)
+	MOV	R1, R0
+	XOR	R5, R0
+	BIC	#^C20, R0
+	BEQ	2$
+	MOV	#377, R2		; force E := 0xFF
+2$:
+	BIT	#20, R1			; real flags' bit4
+	BEQ	3$
+	MOV	R4, R0			; A := C (real fraction)
+	SUB	R2, R0			; A -= E
+	BR	4$
+3$:	MOV	R2, R0			; A := E
+	SUB	R4, R0			; A -= C
+4$:	BCC	5$
+	JMP	TwoClip_ToF042
+5$:	JMP	TwoClip_ToF080
+
+TwoClip_A1_Simple:
+	MOV	(SP)+, R5		; pop hint
+	MOV	(SP)+, R3		; pop point1 (real)
+	BIC	#177400, R5
+	MOV	R5, R1			; B := hint's low byte
+	CALL	CalcVars4Line		; DE=R2(point2, real) unchanged
+	MOV	R2, R0
+	BIC	#177400, R0		; A = point2's raw Y
+	CMP	R0, #100
+	BHIS	6$
+	JMP	TwoClip_ToF080
+6$:	JMP	TwoClip_ToF042
+
+; --- A==2: both edges may be relevant ------------------------------------
+TwoClip_A2:
+; save (B,C) = (point2 code, point1 code) to VarForClipLine2, packed
+	MOV	R1, R5
+	SWAB	R5
+	BIC	#377, R5
+	MOV	R4, R0
+	BIC	#177400, R0
+	BIS	R0, R5
+	MOV	R5, VarForClipLine2
+	BIT	#1, R1			; bit0 of B
+	BNE	7$
+	JMP	TwoClip_EFCC		; bit0 clear -> straight to the decision tree
+7$:
+; bit0 set: reconstruct C (nibble-swap trick, mirrors loc_EE77's C-swap),
+; restore the popped stack, and save a byte-swapped copy of VarForClipLine2
+	MOV	(SP)+, R5		; pop hint (unused after the earlier peek)
+	MOV	(SP)+, R2		; pop point2
+	MOV	(SP)+, R3		; pop point1
+	MOV	R2, -(SP)		; push point2 back
+	MOV	R3, -(SP)		; push point1 back
+	MOV	R4, R0
+	BIC	#177400, R0
+	ASR	R0
+	BIC	#177400, R0
+	ASR	R0
+	BIC	#177400, R0		; A = C >> 2
+	MOV	R4, R5
+	ASL	R5
+	ASL	R5
+	BIC	#177400, R5		; C' = C << 2 (mod 256)
+	BIS	R5, R0			; A |= C'
+	BIC	#177760, R0		; A &= 017
+	MOV	R0, R4			; C := reconstructed value
+	MOV	R4, TwoClip_HintLo	; L := C (Z80 "ld l,c"; TwoClip_HintLo now
+					; holds this, not the original hint, for
+					; whichever path below reads "l")
+	MOV	R1, R5
+	SWAB	R5
+	BIC	#377, R5
+	MOV	R4, R0
+	BIC	#177400, R0
+	BIS	R0, R5
+	MOV	R5, -(SP)		; push packed (B,C) -- matches Z80's 1-word "push bc"
+	MOV	VarForClipLine2, R0
+	SWAB	R0			; swap the packed pair's two bytes in place
+	MOV	R0, VarForClipLine2
+
+; loc_EFCC: dense arithmetic decision tree on B(R1)/C(R4) -> H(R5), 0..3.
+; Pure mechanical translation (add/xor/and/compare), like CalcVars4Line's
+; bit tricks -- no simpler geometric form found; see the trace discussion.
+TwoClip_EFCC:
+	MOV	R1, R0
+	ADD	R4, R0			; A = B+C
+	CLR	R5			; H := 0
+	CMP	R0, #7
+	BHIS	1$
+	JMP	TwoClip_HDone		; A<7 -> H=0
+1$:	MOV	#3, R5			; H := 3
+	CMP	R0, #14.
+	BLO	2$
+	JMP	TwoClip_HDone		; A>=12 -> H=3
+2$:
+; 7<=A<12
+	MOV	R1, R0
+	XOR	R4, R0			; A = B^C
+	DEC	R5			; H := 2
+	CMP	R0, #10.
+	BLO	3$
+	JMP	TwoClip_HDone		; (B^C)>=8 -> H=2
+3$:	DEC	R5			; H := 1
+	CMP	R0, #4
+	BHIS	4$
+	JMP	TwoClip_HDone		; (B^C)<4 -> H=1
+4$:
+; 4<=(B^C)<8
+	CMP	R0, #5
+	BNE	5$
+	JMP	TwoClip_EFFA		; (B^C)==5 -> special case
+5$:
+	MOV	R1, R0
+	MOV	#6, R2
+	XOR	R2, R0			; A = B^6 (R2 free here: not repurposed to "E"
+					; until loc_F000/TwoClip_HDone runs)
+	MOV	#3, R5			; H := 3
+	MOV	R4, R2
+	COM	R2			; R2 = ~C
+	BIC	R2, R0			; A &= C  (A AND C, via A AND NOT(NOT C))
+	BNE	6$
+	JMP	TwoClip_HDone		; ((B^6)&C)==0 -> H=3
+6$:	MOV	R1, R0
+	MOV	#6, R2
+	XOR	R2, R0			; recompute A = B^6
+	CMP	R0, #6
+	BNE	7$
+	JMP	TwoClip_HDone		; (B^6)==6 -> H=3 (unchanged)
+7$:	CLR	R5			; else H := 0
+	JMP	TwoClip_HDone
+
+TwoClip_EFFA:
+	CMP	R1, #2
+	BEQ	9$
+	JMP	TwoClip_HDone		; B!=2 -> H stays at 1
+9$:	INC	R5			; B==2 -> H := 1+1 = 2
+
+; loc_F000: build a new synthetic B from (l&0x0C)|H, boundary-vs-point2
+; CalcVars4Line, then real point1-vs-point2 CalcVars4Line, converging via
+; VarForClipLine2 and a fraction comparison (same shape as PrnLine_OneCrdClip)
+TwoClip_HDone:
+	MOV	TwoClip_HintLo, R0
+	BIC	#^C14, R0		; A = l & 014
+	BIS	R5, R0			; A |= H
+	MOV	R0, R1			; B := A
+	MOV	#<128.*256.+64.>, R3	; HL := (0x80,0x40)
+	CALL	CalcVars4Line		; DE=R2(point2) unchanged
+	MOV	R1, R5
+	SWAB	R5
+	BIC	#377, R5
+	MOV	R4, R0
+	BIC	#177400, R0
+	BIS	R0, R5
+	MOV	R5, VarForClipLine1
+	MOV	(SP)+, R5		; pop hint
+	MOV	(SP)+, R3		; pop point1 (real)
+	BIC	#177400, R5
+	MOV	R5, R1			; B := hint's low byte
+	CALL	CalcVars4Line		; DE=R2(point2, real) unchanged
+	MOV	VarForClipLine1, R5
+	SWAB	R5
+	BIC	#177400, R5		; R5 = D (boundary call's B)
+	MOV	VarForClipLine1, R2	; R2 = E (boundary call's C) -- repurposed;
+	BIC	#177400, R2		; original point2 already consumed above
+	MOV	R1, R0
+	XOR	R5, R0
+	BIC	#^C20, R0
+	BEQ	10$
+	MOV	#377, R2		; force E := 0xFF
+10$:
+	MOV	VarForClipLine2, R5
+	SWAB	R5
+	BIC	#177400, R5		; R5 = H (kept alive through this section)
+	BIT	#20, R1			; bit4 of real B
+	BEQ	11$
+	BIT	#2, R5			; bit1 of H
+	BNE	TwoClip_Loc_F032
+	JMP	TwoClip_Loc_F03C
+11$:	BIT	#2, R5
+	BEQ	TwoClip_Loc_F032
+	JMP	TwoClip_Loc_F03C
+
+TwoClip_Loc_F032:
+	MOV	R2, R0			; A := E
+	SUB	R4, R0			; A -= C (real fraction)
+	BCC	TwoClip_Loc_F040	; no borrow -> loc_F040 (native carry, safe: no
+					; intervening instruction before this branch)
+TwoClip_Loc_F036:
+	BIT	#2, R5			; bit1 of H
+	BEQ	12$
+	JMP	TwoClip_ToF042
+12$:	JMP	TwoClip_ToF080
+
+TwoClip_Loc_F03C:
+	MOV	R4, R0			; A := C
+	SUB	R2, R0			; A -= E
+	BCS	TwoClip_Loc_F036
+	JMP	TwoClip_Loc_F040
+
+TwoClip_Loc_F040:
+	MOV	#1, TwoClipDebugMarker	; [TEST] 1 = refined check vetoed, nothing drawn
+	MOV	(SP)+, R3		; pop the one remaining stack word (point2);
+	RETURN				; nothing to draw -- refined check vetoed it
+
+; --- Converge: adjust the off-screen point's coordinate to the boundary,
+;     then CalcFirstAdr4Line -> PrnLine_OneCrdClip. loc_F042 = X edge.
+TwoClip_ToF042:
+	MOV	#2, TwoClipDebugMarker	; [TEST] 2 = X-edge convergence, drawing
+	MOV	(SP)+, R2		; pop point2 (de) -- matches Z80's "pop de"
+	MOV	R1, R5
+	SWAB	R5
+	BIC	#377, R5
+	MOV	R4, R0
+	BIC	#177400, R0
+	BIS	R0, R5
+	MOV	R5, -(SP)		; push bc (packed B,C)
+	MOV	R2, R0
+	BIC	#177400, R0		; A = E (point2's Y)
+	SUB	#100, R0		; A -= 0x40
+	BIC	#177400, R0
+	BIC	#377, R2
+	BIS	R0, R2			; E := new value
+	MOV	R1, R3
+	BIC	#177400, R3		; L := B (R3 as "L"; H no longer needed)
+	BIT	#20, R1			; bit4 of B
+	BNE	TwoClip_Loc_F052
+	MOV	R2, R0
+	BIC	#177400, R0		; A := E (still holds the value Mult wants)
+	CALL	Mult_C_hiAmulCadd80	; In: R0=A, R4=C; Out: R4 := result
+	JMP	TwoClip_Loc_F056
+TwoClip_Loc_F052:
+	MOV	R2, R0
+	BIC	#177400, R0		; A := E
+	MOV	R4, R1			; B := C
+	CALL	CalcDeltaCrdLine	; Out: R4 := fraction
+TwoClip_Loc_F056:
+; test (bit3 of L) XOR (bit1 of L) -- algebraically equivalent to Z80's
+; `rra;rra;xor l;and 2`: two RRAs move L's bit3 to bit1 (carry-in from
+; whatever preceded this is irrelevant, since carry only contaminates the
+; top 1-2 bits after 1-2 shifts, never bit1), then XOR with L and mask
+; bit1 gives (bit3 L) XOR (bit1 L) directly.
+	MOV	R3, R0
+	BIC	#177400, R0		; R0 = L
+	MOV	R0, R5
+	ASR	R5
+	ASR	R5			; R5 = L>>2 (bit1 = orig bit3)
+	XOR	R0, R5
+	BIT	#2, R5
+	BEQ	13$
+	JMP	TwoClip_Loc_F07A
+13$:
+	MOV	R2, R0
+	SWAB	R0
+	BIC	#177400, R0		; A := D (point2's X, high byte of R2)
+	SUB	R4, R0			; A -= C (fraction) -- sets carry (borrow)
+; BIC clears Carry unconditionally (Z80-to-PDP11.md pitfall), and we need
+; several BIC/SWAB ops before this borrow is tested, so save it as an
+; explicit boolean right now instead of relying on it surviving.
+	BCC	14$
+	MOV	#1, R5			; R5 := borrow-occurred boolean
+	BR	15$
+14$:	CLR	R5
+15$:	BIC	#177400, R0		; A mod 256
+	MOV	R0, R3			; save new D in R3 (L's old value no longer needed)
+	MOV	(SP)+, R1		; pop bc (packed) -- restore B; C is discarded
+	SWAB	R1
+	BIC	#177400, R1		; R1 := B (from the packed word's high byte)
+	TST	R5
+	BEQ	16$
+	NEG	R3
+	BIC	#177400, R3		; D := -A (mod 256)
+	MOV	#2, R0
+	XOR	R0, R1			; B ^= 2
+16$:	JMP	TwoClip_Loc_F06B
+TwoClip_Loc_F07A:
+	MOV	R2, R0
+	SWAB	R0
+	BIC	#177400, R0		; A := D
+	ADD	R4, R0			; A += C
+	BIC	#177400, R0
+	MOV	R0, R3			; new D
+	MOV	(SP)+, R1		; pop bc (packed) -- restore B
+	SWAB	R1
+	BIC	#177400, R1
+TwoClip_Loc_F06B:
+	BIC	#377, R2
+	MOV	R3, R0
+	SWAB	R0
+	BIC	#377, R0
+	BIS	R0, R2			; R2's high byte (D) := new value
+	BIS	#77, R2			; E := 0x3F (low byte)
+	MOV	R2, R0
+	SWAB	R0
+	BIC	#177400, R0		; A := D
+	CMP	R0, #200
+	BLO	TwoClip_Loc_F074
+	BIC	#377, R2
+	BIS	#177, R2		; D := 0x7F
+TwoClip_Loc_F074:
+	CALL	CalcFirstAdr4Line
+	JMP	PrnLine_OneCrdClip
+
+; loc_F080 = Y edge (mirrors loc_F042 with X/Y swapped: subtracts 0x80 from
+; D instead of 0x40 from E, tests bit0 of the rotated L instead of bit1,
+; adjusts E instead of D, fixes D=0x7F and clamps E against 0x40)
+TwoClip_ToF080:
+	MOV	#3, TwoClipDebugMarker	; [TEST] 3 = Y-edge convergence, drawing
+	MOV	(SP)+, R2		; pop point2 (de)
+	MOV	R1, R5
+	SWAB	R5
+	BIC	#377, R5
+	MOV	R4, R0
+	BIC	#177400, R0
+	BIS	R0, R5
+	MOV	R5, -(SP)		; push bc (packed B,C)
+	MOV	R2, R0
+	SWAB	R0
+	BIC	#177400, R0		; A = D (point2's X)
+	SUB	#200, R0		; A -= 0x80
+	BIC	#177400, R0
+	BIC	#377, R2
+	MOV	R0, R5
+	SWAB	R5
+	BIC	#377, R5
+	BIS	R5, R2			; D := new value
+	MOV	R1, R3
+	BIC	#177400, R3		; L := B
+	BIT	#20, R1			; bit4 of B
+	BEQ	TwoClip_Loc_F090
+	MOV	R2, R0
+	SWAB	R0
+	BIC	#177400, R0		; A := D (still holds the value Mult wants)
+	CALL	Mult_C_hiAmulCadd80
+	JMP	TwoClip_Loc_F094
+TwoClip_Loc_F090:
+	MOV	R2, R0
+	SWAB	R0
+	BIC	#177400, R0		; A := D
+	MOV	R4, R1			; B := C
+	CALL	CalcDeltaCrdLine
+TwoClip_Loc_F094:
+; test (bit2 of L) XOR (bit0 of L): two RRAs move bit2->bit0, xor+mask bit0
+	MOV	R3, R0
+	BIC	#177400, R0		; R0 = L
+	MOV	R0, R5
+	ASR	R5
+	ASR	R5			; R5 = L>>2 (bit0 = orig bit2)
+	XOR	R0, R5
+	BIT	#1, R5
+	BEQ	14$
+	JMP	TwoClip_Loc_F0B8
+14$:
+	MOV	R2, R0
+	BIC	#177400, R0		; A := E (point2's Y)
+	SUB	R4, R0			; A -= C -- sets carry (borrow)
+; save the borrow as an explicit boolean before it's clobbered by the
+; upcoming BIC ops -- same reasoning as the X-edge mirror above.
+	BCC	17$
+	MOV	#1, R5
+	BR	18$
+17$:	CLR	R5
+18$:	BIC	#177400, R0		; A mod 256
+	MOV	R0, R3			; save new E in R3 (L's old value no longer needed)
+	MOV	(SP)+, R1		; pop bc (packed) -- restore B
+	SWAB	R1
+	BIC	#177400, R1
+	TST	R5
+	BEQ	19$
+	NEG	R3
+	BIC	#177400, R3		; E := -A (mod 256)
+	MOV	#1, R0
+	XOR	R0, R1			; B ^= 1
+19$:	JMP	TwoClip_Loc_F0A9
+TwoClip_Loc_F0B8:
+	MOV	R2, R0
+	BIC	#177400, R0		; A := E
+	ADD	R4, R0			; A += C
+	BIC	#177400, R0
+	MOV	R0, R3			; new E
+	MOV	(SP)+, R1		; pop bc (packed) -- restore B
+	SWAB	R1
+	BIC	#177400, R1
+TwoClip_Loc_F0A9:
+	BIC	#377, R2
+	BIS	R3, R2			; R2's low byte (E) := new value
+	BIC	#177400, R2
+	BIS	#<177.*256.>, R2	; D := 0x7F (high byte)
+	MOV	R2, R0
+	BIC	#177400, R0		; A := E
+	CMP	R0, #100
+	BLO	TwoClip_Loc_F0B2
+	BIC	#377, R2
+	BIS	#77, R2			; E := 0x3F
+TwoClip_Loc_F0B2:
+	CALL	CalcFirstAdr4Line
+	JMP	PrnLine_OneCrdClip
+
+; Snapshot of CalcVars4Line's flags (B), taken right before CalcFirstAdr4Line
+; runs since that routine clobbers R1. See Line-Drawing-Spectrum.md #4 for
+; the bit layout (bit4=X major, bit3=X2 left of X1, bit2=Y2 below Y1).
+LineFlags: .WORD 0
+
+; PrnLine_TwoCrdClip scratch (port of Z80 VarForClipLine1/VarForClipLine2,
+; elite.asm:28177-28180): each holds a packed (B<<8)|C pair from an
+; intermediate CalcVars4Line call, and TwoClip_HintLo holds whichever
+; "l" value the current sub-path needs (the peeked hint's low byte, or
+; a reconstructed value -- see PrnLine_TwoCrdClip's comments).
+VarForClipLine1: .WORD 0
+VarForClipLine2: .WORD 0
+TwoClip_HintLo: .WORD 0
+
+; [TEST] diagnostics: snapshot of the length/flags ModifyAndPrnLineNeon
+; actually computed and dispatched on, for the step5a debug test.
+ClipDebugLength: .WORD 0
+ClipDebugFlags: .WORD 0
+
+; [TEST] which exit path PrnLine_TwoCrdClip actually took, for step5b debug:
+; 0=not run, 1=loc_F040 veto (nothing drawn), 2=X-edge, 3=Y-edge.
+TwoClipDebugMarker: .WORD 0
+
+;------------------------------------------------------------------------------
+; Pixel-by-pixel line stepping (port of Z80 PrnLineDown2Up_vert/_hor,
+; PrnLineUp2Down_vert/_hor, elite.asm:29464-29708). See
+; Line-Drawing-Spectrum.md #7.
+;
+; Z80 tracks the current pixel as a rotating single-bit mask (`rrc c`) and
+; picks between two SMC-patched opcodes (RLC/RRC, differing by one bit) to
+; choose the rotation direction, plus a patched inc/dec for the byte-column
+; crossing. PDP-11's ASL/ASR are unrelated opcodes with no such one-bit
+; relationship, and this codebase never patches opcodes -- only operands
+; (e.g. `MOV R0,LAAB5+2`, per the "!!MUT-ARG!!" convention). So instead of a
+; rotating mask, we track a plain bit-index 0..7 and look up PixelWordMask
+; from it (exactly like PIXEL does); "direction" becomes a pure operand
+; value (+1/-1 for the bit-index step, +2/-2 for the word-address step when
+; it crosses 0..7, and a 0/7 reset). PrnLine_BothOnScreen patches these
+; three operands once, before dispatch -- genuine runtime code-patching
+; (StepMinorAxis's own instruction stream changes), not a per-pixel branch,
+; which keeps the actual technique the Z80 used (avoid a hot-loop branch by
+; committing to a direction in the code itself) while using PDP-11's own
+; safe, already-established patching idiom instead of hand-computed opcode
+; words.
+;
+; Step the minor axis by one pixel: advance the bit-index; if it runs off
+; the current word's 0..7 range, move the address by one word and wrap the
+; bit-index to the other end.
+; In/out: R3 = address, R1 = bit-index (0..7)
+StepMinorAxis:
+StepBitDeltaOp:
+	ADD	#1, R1			; !!MUT-ARG!! patched: 1 (X increasing) or 177777 (X decreasing)
+	CMP	R1, #7
+	BLOS	StepMinorAxisDone	; still within 0..7: done
+StepAddrDeltaOp:
+	ADD	#2, R3			; !!MUT-ARG!! patched: 2 (X increasing) or 177776 (X decreasing)
+StepBitResetOp:
+	MOV	#0, R1			; !!MUT-ARG!! patched: 0 (X increasing) or 7 (X decreasing)
+StepMinorAxisDone:
+	RETURN
+
+; Y-major ("vert"): Y always steps once per plotted pixel; X (the minor
+; axis) steps only when the fractional accumulator overflows.
+; In: R3=address, R1=bit-index, R2=length(>=1), R4=frac-increment(C),
+;     R5=frac-accumulator (initialized by the caller)
+PrnLineDown2Up_vert:
+	MMODE5				; Set memory mode 5 (whole line, all pixels)
+10$:	MOV	R1, R0
+	ASL	R0
+	MOV	PixelWordMask(R0), R0
+	BIS	R0, (R3)		; plot (plain OR, matching Z80's `or c`)
+	DEC	R2
+	BEQ	99$
+	ADD	R4, R5
+	BIT	#177400, R5		; 8-bit overflow? (see CalcVars4Line's note on
+	BEQ	20$			; why native carry can't be used for this)
+	BIC	#177400, R5
+	CALL	StepMinorAxis
+20$:	SUB	#SCRSTRD, R3		; row-step every pixel (Down2Up: Y decreasing)
+	BR	10$
+99$:	MMODE1				; Set primary memory mode
+	RETURN
+
+PrnLineUp2Down_vert:
+	MMODE5
+10$:	MOV	R1, R0
+	ASL	R0
+	MOV	PixelWordMask(R0), R0
+	BIS	R0, (R3)
+	DEC	R2
+	BEQ	99$
+	ADD	R4, R5
+	BIT	#177400, R5
+	BEQ	20$
+	BIC	#177400, R5
+	CALL	StepMinorAxis
+20$:	ADD	#SCRSTRD, R3		; row-step every pixel (Up2Down: Y increasing)
+	BR	10$
+99$:	MMODE1
+	RETURN
+
+; X-major ("hor"): X always steps once per plotted pixel (via
+; StepMinorAxis, unconditionally); Y steps only when the fractional
+; accumulator overflows.
+PrnLineDown2Up_hor:
+	MMODE5
+10$:	MOV	R1, R0
+	ASL	R0
+	MOV	PixelWordMask(R0), R0
+	BIS	R0, (R3)
+	DEC	R2
+	BEQ	99$
+	ADD	R4, R5
+	BIT	#177400, R5
+	BEQ	20$
+	BIC	#177400, R5
+	SUB	#SCRSTRD, R3		; conditional row-step (Down2Up: Y decreasing)
+20$:	CALL	StepMinorAxis		; unconditional column-step (X major)
+	BR	10$
+99$:	MMODE1
+	RETURN
+
+PrnLineUp2Down_hor:
+	MMODE5
+10$:	MOV	R1, R0
+	ASL	R0
+	MOV	PixelWordMask(R0), R0
+	BIS	R0, (R3)
+	DEC	R2
+	BEQ	99$
+	ADD	R4, R5
+	BIT	#177400, R5
+	BEQ	20$
+	BIC	#177400, R5
+	ADD	#SCRSTRD, R3		; conditional row-step (Up2Down: Y increasing)
+20$:	CALL	StepMinorAxis
+	BR	10$
+99$:	MMODE1
+	RETURN
+
+; Set up length/fraction-accumulator, patch the minor-axis step direction,
+; and dispatch to the correct one of the four stepping routines above --
+; port of Z80's ModifyAndPrnLine dispatch (elite.asm:28422-28579), minus
+; the Spectrum-specific character-cell bookkeeping ([step3] already
+; explained why that has no Neon equivalent). Split into a caller-specific
+; length prologue (PrnLine_BothOnScreen here; PrnLine_OneCrdClip is the
+; other caller, [step5]) and a shared tail (ModifyAndPrnLineNeon) --
+; matching how Z80 itself shares ModifyAndPrnLine between loc_EE99's
+; unclipped path and PrnLine_OneCrdClip, clamp included in the shared part.
+; In: R3=address, R1=bit-index, R4=fraction(C) -- from CalcFirstAdr4Line
+;     LineFlags(mem)=B, CVL_DX/CVL_DY(mem)=|dX|,|dY| -- from CalcVars4Line
+PrnLine_BothOnScreen:
+	MOV	LineFlags, R0
+	BIT	#20, R0			; bit4: dX>=dY (X major)
+	BEQ	1$
+	MOV	CVL_DX, R2
+	BR	2$
+1$:	MOV	CVL_DY, R2
+2$:	JMP	ModifyAndPrnLineNeon
+
+; Shared tail: clamp length, patch the minor-axis step direction, seed the
+; fraction accumulator, and dispatch -- port of Z80's ModifyAndPrnLine
+; (elite.asm:28430-28579).
+; In: R2=length(candidate, may be 0), R3=address, R1=bit-index -- from
+;     CalcFirstAdr4Line; LineFlags(mem)=B, still valid
+; Out: dispatches (JMP) into one of the four stepping routines; does not return
+ModifyAndPrnLineNeon:
+; length = max(candidate, 1) -- matches Z80's loc_EEB3 clamp
+	TST	R2
+	BNE	3$
+	MOV	#1, R2			; degenerate (delta 0): still plot 1 point
+3$:
+	MOV	R2, ClipDebugLength	; [TEST] snapshot for diagnostics
+	MOV	LineFlags, ClipDebugFlags
+	MOV	LineFlags, R0
+; patch the minor-axis (X) step direction from bit3 (X2 left of X1: set
+; means X increases as we walk from point2, the start, towards point1)
+	BIT	#10, R0
+	BEQ	4$
+	MOV	#1, StepBitDeltaOp+2
+	MOV	#2, StepAddrDeltaOp+2
+	MOV	#0, StepBitResetOp+2
+	BR	5$
+4$:	MOV	#177777, StepBitDeltaOp+2
+	MOV	#177776, StepAddrDeltaOp+2
+	MOV	#7, StepBitResetOp+2
+5$:
+	MOV	#200, R5		; fraction accumulator starts at 0x80 (Bresenham
+					; symmetric-rounding start, matching Z80's `ld e,80h`)
+; dispatch: major axis (bit4) x row direction (bit2: Y2 below Y1 -> Down2Up)
+	BIT	#20, R0
+	BEQ	6$
+	BIT	#4, R0
+	BEQ	7$
+	JMP	PrnLineDown2Up_hor
+7$:	JMP	PrnLineUp2Down_hor
+6$:	BIT	#4, R0
+	BEQ	8$
+	JMP	PrnLineDown2Up_vert
+8$:	JMP	PrnLineUp2Down_vert
 
 ;==============================================================================
