@@ -46,7 +46,7 @@ echo ELCOD1 LINKED SUCCESSFULLY
 
 REM Get ELCOD1.SAV code size and cut off parts we don't need
 for /f "delims=" %%a in ('findstr /RC:"High limit = " ELCOD1.MAP') do set "codesizew=%%a"
-set "codesizew=%codesizew:~49,4%"
+set "codesizew=%codesizew:~49,5%"
 echo Code limit %codesizew% words
 set /a codesize="%codesizew% * 2"
 powershell gc ELCOD1.SAV -Encoding byte -TotalCount %codesize% ^| sc ELCODE.CO0 -Encoding byte

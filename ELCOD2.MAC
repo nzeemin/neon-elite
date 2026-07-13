@@ -12,11 +12,12 @@ START2:
 	CALL	CLS			; start from a clean screen (no stale pixels
 					; from before this run)
 
-; Steps 1-4 (dispatch, CalcVars4Line, CalcFirstAdr4Line, triangle) are all
-; already verified -- skip straight to whatever's actively being tested,
-; to avoid clicking through every screen on each recompile. Remove this
-; JMP (and the SkipSteps1thru4 label below) to re-run the full suite.
-	JMP	SkipSteps1thru4
+; Line-drawing steps 1-5b and wireframe-milestone steps 2-4 (AddSignCrdVertex,
+; CalcWorldCrdVertex, DivideSignMag) are all already verified -- skip
+; straight to the newest test (PrintTestObject, steps 5-6), to avoid
+; clicking through every screen on each recompile. Change this JMP target
+; back to SkipSteps1thru4 (or remove it) to re-run earlier screens.
+	JMP	SkipToWireframeTest
 
 ; === TEST PrintCircleMap: circle at map center, no SMC patching ===
 	; MOV	#<SCRTOP+<23.*SCRSTRD>>, R3
@@ -327,6 +328,246 @@ SkipStep5a:
 	CLR	R0
 	BISB	TwoClipDebugMarker, R0
 	CALL	PrintNumber_A
+; === END TEST ===
+	JMP	SkipStep5b
+
+SkipStep5b:
+	CALL	CLS
+	CLRB	CrdYPrnSymbol
+	MOVB	#0, TestCol
+	MOVB	#0, CrdXPrnSymbol
+
+; === TEST AddSignCrdVertex (wireframe milestone, step 2): sign+magnitude
+;     add of two word values. Prints, per case, "sign,magnitude" on one
+;     line (sign printed as 0 or 200 octal -- i.e. 0 or 128 decimal).
+;     Case1: (+50)+(+30) = +80        -> expect 0, 80
+;     Case2: (+50)+(-30) = +20        -> expect 0, 20
+;     Case3: (+20)+(-50) = -30        -> expect 128, 30
+	CLR	R0
+	MOV	#50., R1
+	CLR	R2
+	MOV	#30., R3
+	CALL	AddSignCrdVertex
+	MOV	R1, -(SP)		; save magnitude -- PrintNumber_HL destroys R0-R3
+	CLR	R3
+	BISB	R0, R3
+	CALL	PrintNumber_HL
+	CALL	PrnCrd_CRLF
+	MOV	(SP)+, R3
+	CALL	PrintNumber_HL
+	CALL	PrnCrd_CRLF
+
+	CLR	R0
+	MOV	#50., R1
+	MOV	#CRDSIGN_NEG, R2
+	MOV	#30., R3
+	CALL	AddSignCrdVertex
+	MOV	R1, -(SP)		; save magnitude -- PrintNumber_HL destroys R0-R3
+	CLR	R3
+	BISB	R0, R3
+	CALL	PrintNumber_HL
+	CALL	PrnCrd_CRLF
+	MOV	(SP)+, R3
+	CALL	PrintNumber_HL
+	CALL	PrnCrd_CRLF
+
+	CLR	R0
+	MOV	#20., R1
+	MOV	#CRDSIGN_NEG, R2
+	MOV	#50., R3
+	CALL	AddSignCrdVertex
+	MOV	R1, -(SP)		; save magnitude -- PrintNumber_HL destroys R0-R3
+	CLR	R3
+	BISB	R0, R3
+	CALL	PrintNumber_HL
+	CALL	PrnCrd_CRLF
+	MOV	(SP)+, R3
+	CALL	PrintNumber_HL
+; === END TEST ===
+	CALL	WTKEY
+
+; === TEST CalcWorldCrdVertex (wireframe milestone, step 3): world placement
+;     of the tetrahedron test shape (ObjPos = (0,0,400)). One screen per
+;     vertex: 6 lines -- sign, magnitude for X, then Y, then Z in turn.
+;     Expected (sign printed as 0 or 128 decimal):
+;       V0: X 0,30   Y 0,30   Z 0,430
+;       V1: X 128,30 Y 0,30   Z 0,370
+;       V2: X 0,30   Y 128,30 Z 0,370
+;       V3: X 128,30 Y 128,30 Z 0,430
+	MOV	#TestShapeVertices, R5
+	CALL	CalcWorldCrdVertex
+	MOV	#WorldVertexTable, WVSrcPtr
+	MOV	#TestVertexCount, WVCount
+20$:	CALL	CLS
+	CLRB	CrdYPrnSymbol
+	MOVB	#0, TestCol
+	MOVB	#0, CrdXPrnSymbol
+	MOV	WVSrcPtr, R5
+	MOV	(R5), R3		; SignX
+	CALL	PrintNumber_HL
+	CALL	PrnCrd_CRLF
+	MOV	WVSrcPtr, R5
+	MOV	2(R5), R3		; MagX
+	CALL	PrintNumber_HL
+	CALL	PrnCrd_CRLF
+	MOV	WVSrcPtr, R5
+	MOV	4(R5), R3		; SignY
+	CALL	PrintNumber_HL
+	CALL	PrnCrd_CRLF
+	MOV	WVSrcPtr, R5
+	MOV	6(R5), R3		; MagY
+	CALL	PrintNumber_HL
+	CALL	PrnCrd_CRLF
+	MOV	WVSrcPtr, R5
+	MOV	10(R5), R3		; SignZ (offset 8 decimal = 10 octal)
+	CALL	PrintNumber_HL
+	CALL	PrnCrd_CRLF
+	MOV	WVSrcPtr, R5
+	MOV	10.(R5), R3		; MagZ
+	CALL	PrintNumber_HL
+	CALL	WTKEY
+	MOV	WVSrcPtr, R5
+	ADD	#12., R5
+	MOV	R5, WVSrcPtr
+	DEC	WVCount
+	BNE	20$
+; === END TEST ===
+	CALL	WTKEY
+
+; === TEST DivideSignMag (wireframe milestone, step 4): sign+magnitude
+;     perspective divide. Prints "sign / magnitude" per case.
+;     Case1: (+100)/(+400) = +0.25  -> quotient 100.*256/400.=64  -> 0,64
+;     Case2: (+200)/(+400) = +0.5   -> quotient 128               -> 0,128
+;     Case3: (-100)/(+400), signs differ -> quotient 64, sign neg -> 128,64
+;     Case4: (+430)/(+400), numerator >= denominator -> saturate  -> 0,255
+	CALL	CLS
+	CLRB	CrdYPrnSymbol
+	MOVB	#0, TestCol
+	MOVB	#0, CrdXPrnSymbol
+
+	CLR	R0
+	MOV	#100., R1
+	CLR	R4
+	MOV	#400., R5
+	CALL	DivideSignMag
+	MOV	R1, -(SP)
+	CLR	R3
+	BISB	R0, R3
+	CALL	PrintNumber_HL
+	CALL	PrnCrd_CRLF
+	MOV	(SP)+, R3
+	CALL	PrintNumber_HL
+	CALL	PrnCrd_CRLF
+
+	CLR	R0
+	MOV	#200., R1
+	CLR	R4
+	MOV	#400., R5
+	CALL	DivideSignMag
+	MOV	R1, -(SP)
+	CLR	R3
+	BISB	R0, R3
+	CALL	PrintNumber_HL
+	CALL	PrnCrd_CRLF
+	MOV	(SP)+, R3
+	CALL	PrintNumber_HL
+	CALL	PrnCrd_CRLF
+
+	MOV	#CRDSIGN_NEG, R0
+	MOV	#100., R1
+	CLR	R4
+	MOV	#400., R5
+	CALL	DivideSignMag
+	MOV	R1, -(SP)
+	CLR	R3
+	BISB	R0, R3
+	CALL	PrintNumber_HL
+	CALL	PrnCrd_CRLF
+	MOV	(SP)+, R3
+	CALL	PrintNumber_HL
+	CALL	PrnCrd_CRLF
+
+	CLR	R0
+	MOV	#430., R1
+	CLR	R4
+	MOV	#400., R5
+	CALL	DivideSignMag
+	MOV	R1, -(SP)
+	CLR	R3
+	BISB	R0, R3
+	CALL	PrintNumber_HL
+	CALL	PrnCrd_CRLF
+	MOV	(SP)+, R3
+	CALL	PrintNumber_HL
+; === END TEST ===
+	CALL	WTKEY
+
+; === TEST PrintTestObject (wireframe milestone, steps 5-6): full pipeline
+;     end to end -- world placement + perspective divide + edge-walk draw,
+;     for the hand-authored tetrahedron. No rotation: every edge's face
+;     pair is forced "visible" here (VergesVisible set to all-1s) since
+;     PrintTestObject now always consults it -- this screen predates
+;     culling and is meant to show the plain, uncalled shape. Expect a
+;     small 4-vertex wireframe figure (tetrahedron outline) roughly
+;     centered around screen column 63, row 31. ===
+SkipToWireframeTest:
+	CALL	CLS
+	MOVB	#1, VergesVisible+0
+	MOVB	#1, VergesVisible+1
+	MOVB	#1, VergesVisible+2
+	MOVB	#1, VergesVisible+3
+	MOV	#TestShapeVertices, R5
+	CALL	CalcWorldCrdVertex
+	CALL	PrintTestObject
+; === END TEST ===
+	CALL	WTKEY
+
+; === TEST animated rotation (rotation milestone, phase 2): RotateOrient
+;     applies a small fixed per-frame turn (AngleLR/AngleDU) to ObjOrient's
+;     V1/V2 in place, once per frame, before re-deriving the matrix and
+;     redrawing -- this is the actual "incremental rotation" that produces
+;     animation, as opposed to phase 1's one-shot fixed-angle test (now
+;     retired; phase 1's CalcMatrixRotate/RotateCrdN math was already
+;     confirmed correct via hand-checked printed numbers).
+;     ObjOrient starts NOT at the exact axis-aligned identity (V1=Z,V2=Y),
+;     but at phase 1's already-validated orientation (V1=Z unchanged, V2
+;     tilted 45 degrees toward X) -- the true axis-aligned identity is a
+;     degenerate case for this matrix layout: CalcMatrixRotate's X-output
+;     row is [V3.X(cross), V2.X, V1.X], and with V1=Z/V2=Y exactly, both
+;     V2.X and V1.X are zero, so X depends entirely on the cross term,
+;     which for cross(Z,Y) is small and NEGATIVE (right-hand rule) --
+;     collapsing the shape to a near-2D sliver, not a rotation bug. Phase
+;     1's orientation avoids this (V2.X is nonzero), matching the
+;     already-hand-verified numeric results.
+;     Press any key to advance one frame; the tetrahedron should visibly
+;     spin a little further each time, same topology throughout, for
+;     AnimFrameCount frames. ===
+	MOVB	#0, ObjOrient+0		; V1 = (0,0,+0177) -- Z axis, unchanged
+	MOVB	#0, ObjOrient+1
+	MOVB	#177, ObjOrient+2
+	MOVB	#132, ObjOrient+3	; V2 = (+0132,+0132,0) -- Y axis tilted 45d
+	MOVB	#132, ObjOrient+4
+	MOVB	#0, ObjOrient+5
+	MOV	#8., AnimFrameCount
+40$:	CALL	CLS
+	CALL	CalcMatrixRotate
+	CALL	RotateAllTestVertices
+	MOV	#RotatedVertices, R5
+	CALL	CalcWorldCrdVertex
+	CALL	RotateAllTestNormals
+	MOV	#RotatedNormals, R5
+	CALL	AddNormalCrd
+	CALL	CalcVisibleVerges
+	CALL	PrintTestObject
+	CALL	WTKEY
+	CALL	RotateOrient		; advance orientation for the next frame
+	CALL	CorrOrthogonalizeV2	; renormalization: keep V1/V2 from
+	MOV	#ObjOrient+0, R3	; drifting non-orthogonal/non-unit
+	CALL	CorrAxisVector		; over many frames
+	MOV	#ObjOrient+3, R3
+	CALL	CorrAxisVector
+	DEC	AnimFrameCount
+	BNE	40$
 ; === END TEST ===
 
 	 CALL	WTKEY			; wait for any key
@@ -2565,6 +2806,7 @@ halfrClipFill:
 SqrDEA:
 	; mask R0 to 8 bits (0-255) to prevent out-of-bounds memory access
 	BIC	#177400, R0
+	ASL	R0			; word index: SqrTable is 2 bytes/entry
 	MOV	SqrTable(R0), R0	; fetch 16-bit square from table
 	RETURN
 SqrTable:
@@ -6198,5 +6440,1597 @@ ModifyAndPrnLineNeon:
 	BEQ	8$
 	JMP	PrnLineDown2Up_vert
 8$:	JMP	PrnLineUp2Down_vert
+
+;==============================================================================
+; Static wireframe object pipeline (milestone: 3D coordinate -> 2D screen
+; point -> line, no rotation, no culling). Port of Z80 AddSign_HL_DE /
+; AddCrdNobj_CrdNvertex / Div_C_DEc_HLa / PrintObject
+; (elite.asm:26997,26341,26411,26737 -- see conversation notes).
+;
+; Vertex record (6 bytes) -- forward-compatible with backface culling (step 5):
+;   +0  |X| magnitude (byte)
+;   +1  |Y| magnitude (byte)
+;   +2  |Z| magnitude (byte)
+;   +3  bits7-5: sign of X/Y/Z (1=negative); bits4-0: distance-cull threshold
+;       (0x1F = always compute this vertex -- unused for now, always 0x1F)
+;   +4  index of adjacent face #1 (placeholder, unused until step 5)
+;   +5  index of adjacent face #2 (placeholder, unused until step 5)
+;
+; Edge record (4 bytes):
+;   +0  distance-cull threshold (0x1F = always draw this edge -- unused for now)
+;   +1  vertex index 1
+;   +2  vertex index 2
+;   +3  face-pair nibbles (placeholder, unused until step 5)
+;==============================================================================
+
+; Sign bit within a vertex/object sign byte (bit7 of the AddSignCrdVertex
+; sign operand). Within a vertex record's flags byte (+3), the three axis
+; signs are additionally packed at bits 7/6/5 respectively, alongside the
+; distance-cull threshold in bits 4-0.
+CRDSIGN_NEG = 200
+VTXFLG_SIGNX = 200			; bit7
+VTXFLG_SIGNY = 100			; bit6
+VTXFLG_SIGNZ = 40			; bit5
+VTXFLG_CULL_ALWAYS = 37		; bits4-0 = 0x1F ("always compute this vertex")
+
+; --- Test shape: a tetrahedron (4 of a cube's 8 corners), local coordinates
+; small enough to stay well inside the viewport once projected. ---
+TestVertexCount = 4.
+TestEdgeCount = 6.
+
+TestShapeVertices:
+; V0 = (30,30,30)     all positive
+	.BYTE	30., 30., 30., VTXFLG_CULL_ALWAYS, 0, 0
+; V1 = (-30,30,-30)   X neg, Z neg
+	.BYTE	30., 30., 30., <VTXFLG_SIGNX+VTXFLG_SIGNZ+VTXFLG_CULL_ALWAYS>, 0, 0
+; V2 = (30,-30,-30)   Y neg, Z neg
+	.BYTE	30., 30., 30., <VTXFLG_SIGNY+VTXFLG_SIGNZ+VTXFLG_CULL_ALWAYS>, 0, 0
+; V3 = (-30,-30,30)   X neg, Y neg
+	.BYTE	30., 30., 30., <VTXFLG_SIGNX+VTXFLG_SIGNY+VTXFLG_CULL_ALWAYS>, 0, 0
+
+; Face-pair byte packing: high nibble = faceB index, low nibble = faceA
+; index (matches TestVergesVisible's srl-x4/and-0Fh split). Faces are
+; numbered to match TestShapeNormals below: 0=(V0,V1,V2) 1=(V0,V1,V3)
+; 2=(V0,V2,V3) 3=(V1,V2,V3). Each edge borders exactly the two faces that
+; both contain its two endpoints.
+TestShapeEdges:
+	.BYTE	37, 0, 1, 020		; V0-V1: faces 0,1
+	.BYTE	37, 0, 2, 040		; V0-V2: faces 0,2
+	.BYTE	37, 0, 3, 041		; V0-V3: faces 1,2
+	.BYTE	37, 1, 2, 060		; V1-V2: faces 0,3
+	.BYTE	37, 1, 3, 061		; V1-V3: faces 1,3
+	.BYTE	37, 2, 3, 062		; V2-V3: faces 2,3
+
+TestFaceCount = 4.
+
+; Face outward normals, computed by hand as centroid(face's 3 vertices)
+; minus the opposite (4th) vertex -- unambiguously outward for a
+; tetrahedron, unlike a raw edge cross-product (which needs a consistent
+; winding order per face to avoid manual sign-flipping). Same 6-byte
+; vertex-record layout as TestShapeVertices (magnitude bytes + sign/cull
+; flags byte); face-index bytes unused here too.
+TestShapeNormals:
+; Normal0: face(V0,V1,V2), opposite V3 -> (+90,+90,-90)
+	.BYTE	90., 90., 90., <VTXFLG_SIGNZ+VTXFLG_CULL_ALWAYS>, 0, 0
+; Normal1: face(V0,V1,V3), opposite V2 -> (-90,+90,+90)
+	.BYTE	90., 90., 90., <VTXFLG_SIGNX+VTXFLG_CULL_ALWAYS>, 0, 0
+; Normal2: face(V0,V2,V3), opposite V1 -> (+90,-90,+90)
+	.BYTE	90., 90., 90., <VTXFLG_SIGNY+VTXFLG_CULL_ALWAYS>, 0, 0
+; Normal3: face(V1,V2,V3), opposite V0 -> (-90,-90,-90)
+	.BYTE	90., 90., 90., <VTXFLG_SIGNX+VTXFLG_SIGNY+VTXFLG_SIGNZ+VTXFLG_CULL_ALWAYS>, 0, 0
+
+; Object world position (sign+word-magnitude per axis) -- placed down the Z
+; axis so the perspective divide never sees a near-zero denominator.
+ObjPosX_sign: .BYTE 0
+	.EVEN
+ObjPosX_mag: .WORD 0
+ObjPosY_sign: .BYTE 0
+	.EVEN
+ObjPosY_mag: .WORD 0
+ObjPosZ_sign: .BYTE 0
+	.EVEN
+ObjPosZ_mag: .WORD 400.
+
+;------------------------------------------------------------------------------
+; AddSignCrdVertex -- sign+magnitude add of two word values. Port of Z80
+; AddSign_HL_DE (elite.asm:26997), minus that routine's caller-specific
+; final >>1 (which belonged only to its one Z80 caller, ScalarMultVectors16_8).
+;
+; In:  R0 = sign of A (bit7, CRDSIGN_NEG), R1 = magnitude of A
+;      R2 = sign of B (bit7, CRDSIGN_NEG), R3 = magnitude of B
+; Out: R0 = sign of result, R1 = magnitude of result
+; Destroys: R4, R5
+;------------------------------------------------------------------------------
+AddSignCrdVertex:
+	MOV	R0, R4			; R4 = signA (saved)
+	MOV	R2, R5			; R5 = signB (saved)
+	BIT	#CRDSIGN_NEG, R4
+	BEQ	1$
+	BIT	#CRDSIGN_NEG, R5
+	BEQ	2$			; A neg, B pos -> signs differ
+	BR	3$			; both negative -> same sign
+1$:	BIT	#CRDSIGN_NEG, R5
+	BEQ	3$			; both positive -> same sign
+2$:	; signs differ: subtract magnitudes, larger operand's sign wins
+	CMP	R1, R3
+	BHIS	4$			; magA >= magB
+	MOV	R3, R0			; magB - magA
+	SUB	R1, R0
+	MOV	R0, R1
+	MOV	R5, R0			; result sign = signB
+	RETURN
+4$:	SUB	R3, R1			; magA - magB
+	MOV	R4, R0			; result sign = signA
+	RETURN
+3$:	; same sign: magnitudes add, sign unchanged
+	ADD	R3, R1
+	MOV	R4, R0
+	RETURN
+
+;------------------------------------------------------------------------------
+; CalcWorldCrdVertex -- world placement (step 3). Port of Z80
+; AddCrdNobj_CrdNvertex's role in RotateCrdVertex (elite.asm:26341-26391),
+; minus rotation: WorldCrd[axis] = ObjPos[axis] + Vertex[axis], via
+; AddSignCrdVertex, for every vertex in the source table.
+;
+; In:  R5 = source vertex table address (TestVertexCount records, 6 bytes
+;      each, TestShapeVertices layout -- either TestShapeVertices itself,
+;      or RotatedVertices once rotation (RotateAllTestVertices) is used)
+; Out: WorldVertexTable filled, one 12-byte record per vertex:
+;      SignX(.WORD) MagX(.WORD) SignY(.WORD) MagY(.WORD) SignZ(.WORD) MagZ(.WORD)
+;      (word-per-field, not packed, to sidestep alignment bookkeeping --
+;      revisit packing once real ship data makes table size matter)
+; Destroys: R0-R5
+;------------------------------------------------------------------------------
+CalcWorldCrdVertex:
+	MOV	R5, WVSrcPtr
+	MOV	#WorldVertexTable, WVDstPtr
+	MOV	#TestVertexCount, WVCount
+10$:
+	MOV	WVSrcPtr, R3
+; ---- X axis ----
+	CLR	R1
+	BISB	(R3), R1		; |X| magnitude, zero-extended
+	CLR	R0
+	BITB	#VTXFLG_SIGNX, 3(R3)
+	BEQ	1$
+	MOV	#CRDSIGN_NEG, R0
+1$:	CLR	R2
+	BISB	ObjPosX_sign, R2
+	MOV	ObjPosX_mag, R3
+	CALL	AddSignCrdVertex
+	MOV	WVDstPtr, R4
+	MOV	R0, (R4)
+	MOV	R1, 2(R4)
+; ---- Y axis ----
+	MOV	WVSrcPtr, R3
+	CLR	R1
+	BISB	1(R3), R1
+	CLR	R0
+	BITB	#VTXFLG_SIGNY, 3(R3)
+	BEQ	2$
+	MOV	#CRDSIGN_NEG, R0
+2$:	CLR	R2
+	BISB	ObjPosY_sign, R2
+	MOV	ObjPosY_mag, R3
+	CALL	AddSignCrdVertex
+	MOV	WVDstPtr, R4
+	MOV	R0, 4(R4)
+	MOV	R1, 6(R4)
+; ---- Z axis ----
+	MOV	WVSrcPtr, R3
+	CLR	R1
+	BISB	2(R3), R1
+	CLR	R0
+	BITB	#VTXFLG_SIGNZ, 3(R3)
+	BEQ	3$
+	MOV	#CRDSIGN_NEG, R0
+3$:	CLR	R2
+	BISB	ObjPosZ_sign, R2
+	MOV	ObjPosZ_mag, R3
+	CALL	AddSignCrdVertex
+	MOV	WVDstPtr, R4
+	MOV	R0, 10(R4)		; offset 8 decimal = 10 octal
+	MOV	R1, 10.(R4)
+; ---- advance to next vertex ----
+	MOV	WVSrcPtr, R3
+	ADD	#6, R3
+	MOV	R3, WVSrcPtr
+	MOV	WVDstPtr, R4
+	ADD	#12., R4
+	MOV	R4, WVDstPtr
+	DEC	WVCount
+	BNE	10$
+	RETURN
+
+WVSrcPtr: .WORD 0
+WVDstPtr: .WORD 0
+WVCount: .WORD 0
+WorldVertexTable: .BLKW <6.*TestVertexCount>
+
+;------------------------------------------------------------------------------
+; DivideSignMag -- perspective divide (step 4). Port of Z80 Div_C_DEc_HLa
+; (elite.asm:26150ish, see conversation notes): numerator/denominator as an
+; 8-bit fractional quotient, 0..255, saturating to 255 when numerator >=
+; denominator (matches Z80's "cde>ahl -> c=#FF" saturate case).
+;
+; Unlike Div_C_DEc_HLa's hand-rolled 9-iteration shift-and-subtract (needed
+; on the Z80 because it has no hardware divide, and because its dividend
+; carries an extra 17th bit of precision we don't need here), this uses the
+; PDP-11's native DIV instruction directly on a widened 32-bit dividend
+; (magA<<8). Manually porting the shift-subtract loop bit-for-bit would mean
+; reproducing a fragile 17-bit carry chain (the exact kind of thing that
+; already caused carry-clobbering bugs in PrnLine_TwoCrdClip) for no benefit
+; once a correct hardware divide is available -- correctness first, per the
+; milestone plan. CalcDeltaCrdLine2 (Line-Drawing-Spectrum.md #4) remains
+; the literal shift-and-subtract port where it mattered (both operands are
+; bytes there, keeping the Z80 algorithm directly applicable).
+;
+; In:  R0 = sign of numerator,   R1 = magnitude of numerator (word)
+;      R4 = sign of denominator, R5 = magnitude of denominator (word, > 0)
+; Out: R0 = sign of quotient (XOR of input signs)
+;      R1 = quotient magnitude, 0..255 (saturates if numerator >= denominator)
+; Destroys: R2, R3
+;
+; Precision note: assumes magA*256 fits a signed 32-bit dividend without
+; overflowing DIV's 16-bit quotient range -- true whenever magA < magB (the
+; saturate check below guarantees this) and magA fits comfortably under
+; 2^15 before the <<8 widening; revisit if world coordinates grow beyond
+; the scale used by this test shape.
+;------------------------------------------------------------------------------
+DivideSignMag:
+	CMP	R1, R5
+	BLO	1$			; magA < magB: real division
+	MOV	#377, R1		; saturate: quotient = 0xFF
+	BR	9$
+1$:	MOV	R1, R2
+	SWAB	R2
+	BIC	#177400, R2		; R2 = high word of (magA*256) = magA>>8
+	MOV	R1, R3
+	BIC	#177400, R3
+	SWAB	R3			; R3 = low word of (magA*256) = (magA&0xFF)<<8
+	DIV	R5, R2			; R2:R3 (32-bit) / magB -> quotient R2, remainder R3
+	BIC	#177400, R2		; clamp to a byte (guaranteed by magA<magB above)
+	MOV	R2, R1
+9$:	MOV	R0, R2
+	XOR	R4, R2			; sign of quotient = signA XOR signB
+	MOV	R2, R0
+	RETURN
+
+;------------------------------------------------------------------------------
+; ProjectVertex -- perspective projection of one world vertex into a screen
+; point (step 5, port of CalcPrnCrdVertex's projection half minus the
+; front/rear-vs-left/right formula choice, 3D-Rendering-Spectrum.md #5.3).
+;
+; screenX/Y = ScreenCenter +/- (magnitude/256 fraction of the X/Z or Y/Z
+; ratio). No general reconstruction of the Z80's 0x7F/0x3F-centered "printed
+; coordinate" bit-packing is attempted here -- this milestone's test shape
+; only ever projects to comfortably on-screen points (see PrintTestObject's
+; hint=0 note), so a plain screen-center offset is sufficient and avoids
+; re-deriving clipping-internal encoding details that PrnLineInBuf_clip's
+; already-validated dispatch doesn't need touched for this case.
+;
+; In:  R3 = pointer to a WorldVertexTable record (SignX,MagX,SignY,MagY,
+;      SignZ,MagZ -- 6 words, see CalcWorldCrdVertex)
+; Out: R0 = packed screen point, high byte = X, low byte = Y (matches
+;      PrnLineInBuf_clip's point convention, e.g. #<X.*256.+Y.>)
+; Destroys: R1-R5
+;------------------------------------------------------------------------------
+ScreenCenterX = 63.
+ScreenCenterY = 31.
+
+ProjectVertex:
+	MOV	R3, ProjVtxPtr
+; ---- X/Z ----
+	MOV	(R3), R0		; SignX
+	MOV	2(R3), R1		; MagX
+	MOV	10(R3), R4		; SignZ (offset 8 decimal = 10 octal)
+	MOV	10.(R3), R5		; MagZ
+	CALL	DivideSignMag
+	MOV	#ScreenCenterX, R2
+	BIT	#CRDSIGN_NEG, R0
+	BEQ	1$
+	SUB	R1, R2
+	BR	2$
+1$:	ADD	R1, R2
+2$:	MOV	R2, ProjTmpX
+; ---- Y/Z ----
+	MOV	ProjVtxPtr, R3
+	MOV	4(R3), R0		; SignY
+	MOV	6(R3), R1		; MagY
+	MOV	10(R3), R4		; SignZ
+	MOV	10.(R3), R5		; MagZ
+	CALL	DivideSignMag
+	MOV	#ScreenCenterY, R2
+	BIT	#CRDSIGN_NEG, R0
+	BEQ	3$
+	SUB	R1, R2
+	BR	4$
+3$:	ADD	R1, R2
+4$:
+; ---- pack (ScreenX<<8)|ScreenY ----
+	MOV	ProjTmpX, R0
+	BIC	#177400, R0
+	SWAB	R0
+	BIC	#177400, R2
+	BIS	R2, R0
+	RETURN
+
+ProjVtxPtr: .WORD 0
+ProjTmpX: .WORD 0
+
+;------------------------------------------------------------------------------
+; WorldVtxAddr -- index into WorldVertexTable (12 bytes/record).
+; In: R0 = vertex index (0..TestVertexCount-1)
+; Out: R3 = address of that vertex's record
+; Destroys: R0, R1
+;------------------------------------------------------------------------------
+WorldVtxAddr:
+	ASL	R0
+	ASL	R0			; R0 = idx*4
+	MOV	R0, R1
+	ASL	R1			; R1 = idx*8
+	ADD	R1, R0			; R0 = idx*12
+	MOV	#WorldVertexTable, R3
+	ADD	R0, R3
+	RETURN
+
+;------------------------------------------------------------------------------
+; PrintTestObject -- edge-walk draw loop (step 5/6, port of PrintObject,
+; 3D-Rendering-Spectrum.md #8). Walks TestShapeEdges, checks TestVergesVisible
+; against the edge's face-pair byte, and -- if at least one bordering face
+; is front-facing -- projects both endpoints and draws it. No distance cull
+; (still deferred; edges always carry the 0x1F "always draw" sentinel).
+;
+; Caller must run CalcVisibleVerges (fresh VergesVisible flags) before
+; calling this, same as CalcMatrixRotate must run before RotateAllTestVertices.
+;
+; hint=0 is safe here: this test shape's vertices, once projected via
+; ScreenCenterX/Y +/- a small ratio (see ProjectVertex), always land
+; comfortably inside PrnLineInBuf_clip's on-screen range (X<0200, Y<0100),
+; so every edge takes the "both points on-screen" dispatch path, which
+; (per Line-Drawing-Spectrum.md #3) never reads the hint bits at all -- only
+; the one/two-off-screen clip paths do. Revisit once real ship data can
+; project off-screen.
+;------------------------------------------------------------------------------
+PrintTestObject:
+	MOV	#TestShapeEdges, PWEdgePtr
+	MOV	#TestEdgeCount, PWCount
+10$:	MOV	PWEdgePtr, R5
+	CLR	R0
+	BISB	3(R5), R0		; edge's face-pair byte
+	CALL	TestVergesVisible
+	TST	R0
+	BEQ	20$			; neither face visible -- skip this edge
+
+	MOV	PWEdgePtr, R5
+	CLR	R0
+	BISB	1(R5), R0		; edge's vertex-index #1
+	CALL	WorldVtxAddr
+	CALL	ProjectVertex
+	MOV	R0, PWPoint1
+
+	MOV	PWEdgePtr, R5
+	CLR	R0
+	BISB	2(R5), R0		; edge's vertex-index #2
+	CALL	WorldVtxAddr
+	CALL	ProjectVertex
+	MOV	R0, PWPoint2
+
+	MOV	PWPoint1, R3
+	MOV	PWPoint2, R2
+	CLR	R4			; hint=0 -- see note above
+	CALL	PrnLineInBuf_clip
+
+20$:	MOV	PWEdgePtr, R5
+	ADD	#4, R5
+	MOV	R5, PWEdgePtr
+	DEC	PWCount
+	BNE	10$
+	RETURN
+
+PWEdgePtr: .WORD 0
+PWCount: .WORD 0
+PWPoint1: .WORD 0
+PWPoint2: .WORD 0
+
+;==============================================================================
+; Rotation matrix + per-vertex rotation (3D-Rendering-Spectrum.md #2, #4).
+; Phase 1: a single fixed rotation angle, no per-frame incremental update yet
+; (that's phase 2, deferred).
+;
+; Orientation vectors and the rotation matrix use the Z80's own packed
+; representation directly (one byte/component: bit7=sign, bits6-0=magnitude,
+; 0177=~"1.0") rather than WorldVertexTable's word-pair convention -- this
+; matches exactly what RotateCrdN/CalcMatrixRotate read/write in the
+; original, unlike the word-pair layout which was our own choice for the
+; add/divide plumbing.
+;==============================================================================
+
+;------------------------------------------------------------------------------
+; UnpackSignMag / PackSignMag / SignXor -- conversion between the packed
+; sign+magnitude byte format (bit7=sign, bits6-0=magnitude) used by
+; ObjOrient/MatrixRotate, and the separate sign-word+magnitude-word working
+; format used by AddSignCrdVertex/MultMagByte/MultMagWord.
+;------------------------------------------------------------------------------
+UnpackSignMag:
+; In: R0 = packed byte (0..377)
+; Out: R0 = sign (0 or CRDSIGN_NEG), R1 = magnitude (0..177)
+	MOV	R0, R1
+	BIC	#200, R1		; magnitude = clear bit7
+	BIC	#177, R0		; sign = clear bits6-0, keep bit7
+	RETURN
+
+PackSignMag:
+; In: R0 = sign (0 or CRDSIGN_NEG), R1 = magnitude (word, clamped to 0..177)
+; Out: R0 = packed byte
+	CMP	R1, #177
+	BLOS	1$
+	MOV	#177, R1
+1$:	BIC	#177400, R1
+	BIS	R1, R0
+	RETURN
+
+SignXor:
+; In: R0 = signA (0/CRDSIGN_NEG), R1 = signB (0/CRDSIGN_NEG)
+; Out: R0 = signA XOR signB (0 if same, CRDSIGN_NEG if different)
+	CMP	R0, R1
+	BEQ	1$
+	MOV	#CRDSIGN_NEG, R0
+	RETURN
+1$:	CLR	R0
+	RETURN
+
+;------------------------------------------------------------------------------
+; MultMagByte -- port of Z80 Mult_A_hiB_C (elite.asm:25851): unsigned
+; byte*byte approximate multiply via the squares-table difference identity
+; b*c = ((b+c)/2)^2 - ((b-c)/2)^2, returning just the high byte of the
+; product (matches the Z80 routine's own truncation). Reuses SqrTable/SqrDEA
+; (already built for line-drawing's Mult_C_hiAmulCadd80) -- confirmed
+; sufficient (256-entry, 0..255 domain), no new table needed.
+;
+; In: R0 = B (0..377), R1 = C (0..377)
+; Out: R0 = hi(B*C), 0..377
+; Destroys: R2-R5
+;------------------------------------------------------------------------------
+MultMagByte:
+	MOV	R0, R3
+	MOV	R1, R4
+	MOV	R3, R2
+	SUB	R4, R2
+	BPL	1$
+	NEG	R2
+1$:	ASR	R2			; R2 = |B-C|/2
+	MOV	R2, R0
+	CALL	SqrDEA			; R0 = sq(|B-C|/2)
+	SWAB	R0
+	BIC	#177400, R0
+	MOV	R0, R5			; R5 = hi(sq(|B-C|/2))
+	MOV	R3, R0
+	ADD	R4, R0			; R0 = B+C (fits a word, no overflow)
+	ASR	R0			; R0 = (B+C)/2
+	CALL	SqrDEA			; R0 = sq((B+C)/2)
+	SWAB	R0
+	BIC	#177400, R0
+	SUB	R5, R0			; R0 = hi(sq avg) - hi(sq diff) ~= hi(B*C)
+	RETURN
+
+;------------------------------------------------------------------------------
+; MultMagWord -- port of Z80 Mult_HL_B_C (elite.asm:25908): same identity,
+; full 16-bit product (no truncation to high byte). Used only by
+; CalcMatrixRotate's cross-product terms.
+;
+; In: R0 = B (0..377), R1 = C (0..377)
+; Out: R0 = B*C (word)
+; Destroys: R2-R5
+;------------------------------------------------------------------------------
+MultMagWord:
+	MOV	R0, R3
+	MOV	R1, R4
+	MOV	R3, R2
+	SUB	R4, R2
+	BPL	1$
+	NEG	R2
+1$:	ASR	R2
+	MOV	R2, R0
+	CALL	SqrDEA			; R0 = sq(|B-C|/2)
+	MOV	R0, R5
+	MOV	R3, R0
+	ADD	R4, R0
+	ASR	R0
+	CALL	SqrDEA			; R0 = sq((B+C)/2)
+	SUB	R5, R0
+	RETURN
+
+;------------------------------------------------------------------------------
+; RotateCrdN -- port of Z80 RotateCrdN (elite.asm:26120): one output axis =
+; row.dot(vertex) = Xmag*row[0] +/- Ymag*row[1] +/- Zmag*row[2], each term's
+; sign from XOR-ing the vertex axis sign with the row element's sign, summed
+; pairwise via AddSignCrdVertex (its word-magnitude add works fine here even
+; though these magnitudes stay byte-range).
+;
+; In:  R3 = vertex ptr (6-byte record: Xmag,Ymag,Zmag,flags,face1,face2 --
+;      TestShapeVertices layout)
+;      R4 = matrix row ptr (3 consecutive packed sign+mag bytes)
+; Out: R0 = sign, R1 = magnitude (0..377) of the rotated axis value
+; Destroys: R0-R5
+;------------------------------------------------------------------------------
+RotateCrdN:
+	MOV	R3, RCN_VtxPtr
+	MOV	R4, RCN_RowPtr
+; ---- term1 (X) ----
+	CLR	R0
+	BISB	(R4), R0
+	CALL	UnpackSignMag		; R0=rowSign, R1=rowMag
+	MOV	R1, R2			; save rowMag
+	MOV	R0, R1			; rowSign
+	CLR	R0
+	BITB	#VTXFLG_SIGNX, 3(R3)
+	BEQ	1$
+	MOV	#CRDSIGN_NEG, R0
+1$:	CALL	SignXor			; R0 = term1 sign
+	MOV	R0, RCN_T1Sign
+	CLR	R0
+	BISB	(R3), R0		; Xmag
+	MOV	R2, R1			; rowMag
+	CALL	MultMagByte
+	MOV	R0, RCN_T1Mag
+; ---- term2 (Y) ----
+	MOV	RCN_VtxPtr, R3
+	MOV	RCN_RowPtr, R4
+	CLR	R0
+	BISB	1(R4), R0
+	CALL	UnpackSignMag
+	MOV	R1, R2
+	MOV	R0, R1
+	CLR	R0
+	BITB	#VTXFLG_SIGNY, 3(R3)
+	BEQ	2$
+	MOV	#CRDSIGN_NEG, R0
+2$:	CALL	SignXor
+	MOV	R0, RCN_T2Sign
+	CLR	R0
+	BISB	1(R3), R0
+	MOV	R2, R1
+	CALL	MultMagByte
+	MOV	R0, RCN_T2Mag
+; ---- term3 (Z) ----
+	MOV	RCN_VtxPtr, R3
+	MOV	RCN_RowPtr, R4
+	CLR	R0
+	BISB	2(R4), R0
+	CALL	UnpackSignMag
+	MOV	R1, R2
+	MOV	R0, R1
+	CLR	R0
+	BITB	#VTXFLG_SIGNZ, 3(R3)
+	BEQ	3$
+	MOV	#CRDSIGN_NEG, R0
+3$:	CALL	SignXor
+	MOV	R0, RCN_T3Sign
+	CLR	R0
+	BISB	2(R3), R0
+	MOV	R2, R1
+	CALL	MultMagByte
+	MOV	R0, RCN_T3Mag
+; ---- sum: (term1+term2)+term3 ----
+	MOV	RCN_T1Sign, R0
+	MOV	RCN_T1Mag, R1
+	MOV	RCN_T2Sign, R2
+	MOV	RCN_T2Mag, R3
+	CALL	AddSignCrdVertex
+	MOV	R0, R2
+	MOV	R1, R3
+	MOV	RCN_T3Sign, R0
+	MOV	RCN_T3Mag, R1
+	CALL	AddSignCrdVertex
+	RETURN
+
+RCN_VtxPtr: .WORD 0
+RCN_RowPtr: .WORD 0
+RCN_T1Sign: .WORD 0
+RCN_T1Mag: .WORD 0
+RCN_T2Sign: .WORD 0
+RCN_T2Mag: .WORD 0
+RCN_T3Sign: .WORD 0
+RCN_T3Mag: .WORD 0
+
+;------------------------------------------------------------------------------
+; CrossAxisTerm -- one cross-product component B*C - D*E, port of the shared
+; Z80 helper at elite.asm loc_E849 (called 3x by CalcMatrixRotate, once per
+; output axis). Z80 combines the two signed word products via a plain
+; sign-magnitude add (second operand's sign pre-flipped, implementing the
+; subtraction), then packs the result down to a single byte via a 1-bit
+; rotate-through-the-sign-flag followed by keeping only the high byte --
+; equivalent to (rawSum >> 9) for the magnitude, sign in bit7. Ported as that
+; explicit shift rather than replicating the 17-bit rotate-through-carry
+; trick, which has no natural PDP-11 analogue (same rationale as
+; DivideSignMag using hardware DIV instead of Z80's shift-subtract loop).
+;
+; Precision note: this scales cross-product terms down more aggressively
+; than a naive reading of "0177 = 1.0" would suggest (see conversation
+; notes) -- acceptable for phase 1's goal (confirm the rotate mechanism
+; visibly transforms the shape), revisit if exact fixed-point fidelity to
+; original ship data ever matters.
+;
+; In (via CMR_S*/CMR_M* memory, set by the caller): B=(SB,MB), C=(SC,MC),
+;     D=(SD,MD), E=(SE,ME) -- each a sign(0/CRDSIGN_NEG)+magnitude(0..377) pair
+; Out: R0 = packed sign+magnitude byte, result of (B*C - D*E) >> 9
+; Destroys: R1-R5
+;------------------------------------------------------------------------------
+CrossAxisTerm:
+	MOV	CMR_MB, R0
+	MOV	CMR_MC, R1
+	CALL	MultMagWord		; R0 = |B*C|
+	MOV	R0, CAT_Term1Mag
+	MOV	CMR_SB, R0
+	MOV	CMR_SC, R1
+	CALL	SignXor
+	MOV	R0, CAT_Term1Sign
+
+	MOV	CMR_MD, R0
+	MOV	CMR_ME, R1
+	CALL	MultMagWord		; R0 = |D*E|
+	MOV	R0, CAT_Term2Mag
+	MOV	CMR_SD, R0
+	MOV	CMR_SE, R1
+	CALL	SignXor
+	BIT	#CRDSIGN_NEG, R0	; flip sign: this term is subtracted
+	BEQ	1$
+	CLR	R0
+	BR	2$
+1$:	MOV	#CRDSIGN_NEG, R0
+2$:	MOV	R0, CAT_Term2Sign
+
+	MOV	CAT_Term1Sign, R0
+	MOV	CAT_Term1Mag, R1
+	MOV	CAT_Term2Sign, R2
+	MOV	CAT_Term2Mag, R3
+	CALL	AddSignCrdVertex	; R0=sign, R1=magnitude of (B*C - D*E)
+	MOV	R1, R2
+	SWAB	R2
+	BIC	#177400, R2		; R2 = magnitude >> 8
+	ASR	R2			; R2 = magnitude >> 9
+	MOV	R2, R1
+	CALL	PackSignMag		; R0 = packed byte (clamped 0..177)
+	RETURN
+
+CAT_Term1Sign: .WORD 0
+CAT_Term1Mag: .WORD 0
+CAT_Term2Sign: .WORD 0
+CAT_Term2Mag: .WORD 0
+
+;------------------------------------------------------------------------------
+; CalcMatrixRotate -- port of Z80 CalcMatrixRotate (elite.asm:26778): builds
+; MatrixRotate (9 packed sign+mag bytes = 3 rows of 3) from ObjOrient's V1,V2
+; -- V3 is re-derived every call as the cross product V1xV2, per the
+; original (never trusted from storage), so phase 2's incremental rotation
+; (which only ever updates V1/V2) can call this unchanged.
+;
+; Row layout matches the Z80 disassembly's actual (non-obvious) element
+; order once decoded from its interleaved iy+1/iy+3/iy+5... stores: each
+; output axis's row is [V3.axis (cross term), V2.axis (raw), V1.axis (raw)],
+; and RotateCrdN's term1/term2/term3 multiply against vertex X/Y/Z
+; respectively -- so newAxis = X*V3.axis + Y*V2.axis + Z*V1.axis.
+;
+; In: ObjOrient (9 bytes: V1X,V1Y,V1Z,V2X,V2Y,V2Z,V3X,V3Y,V3Z -- V3 slots
+;     overwritten by this call)
+; Out: MatrixRotate (9 bytes)
+; Destroys: R0-R5
+;------------------------------------------------------------------------------
+CalcMatrixRotate:
+; ---- Row0 (X output): V3.X = V1.Y*V2.Z - V1.Z*V2.Y ----
+	CLR	R0
+	BISB	ObjOrient+1, R0		; V1.Y
+	CALL	UnpackSignMag
+	MOV	R0, CMR_SB
+	MOV	R1, CMR_MB
+	CLR	R0
+	BISB	ObjOrient+5, R0		; V2.Z
+	CALL	UnpackSignMag
+	MOV	R0, CMR_SC
+	MOV	R1, CMR_MC
+	CLR	R0
+	BISB	ObjOrient+2, R0		; V1.Z
+	CALL	UnpackSignMag
+	MOV	R0, CMR_SD
+	MOV	R1, CMR_MD
+	CLR	R0
+	BISB	ObjOrient+4, R0		; V2.Y
+	CALL	UnpackSignMag
+	MOV	R0, CMR_SE
+	MOV	R1, CMR_ME
+	CALL	CrossAxisTerm
+	MOVB	R0, MatrixRotate+0
+	MOVB	R0, ObjOrient+6			; V3.X (also stored back into
+						; ObjOrient -- RotateOrientAxis
+						; reads V3 as a live value, not
+						; a recomputed placeholder)
+	MOVB	ObjOrient+3, MatrixRotate+1	; V2.X (raw copy)
+	MOVB	ObjOrient+0, MatrixRotate+2	; V1.X (raw copy)
+
+; ---- Row1 (Y output): V3.Y = V1.Z*V2.X - V1.X*V2.Z ----
+	CLR	R0
+	BISB	ObjOrient+2, R0		; V1.Z
+	CALL	UnpackSignMag
+	MOV	R0, CMR_SB
+	MOV	R1, CMR_MB
+	CLR	R0
+	BISB	ObjOrient+3, R0		; V2.X
+	CALL	UnpackSignMag
+	MOV	R0, CMR_SC
+	MOV	R1, CMR_MC
+	CLR	R0
+	BISB	ObjOrient+0, R0		; V1.X
+	CALL	UnpackSignMag
+	MOV	R0, CMR_SD
+	MOV	R1, CMR_MD
+	CLR	R0
+	BISB	ObjOrient+5, R0		; V2.Z
+	CALL	UnpackSignMag
+	MOV	R0, CMR_SE
+	MOV	R1, CMR_ME
+	CALL	CrossAxisTerm
+	MOVB	R0, MatrixRotate+3
+	MOVB	R0, ObjOrient+7			; V3.Y (see V3.X note above)
+	MOVB	ObjOrient+4, MatrixRotate+4	; V2.Y
+	MOVB	ObjOrient+1, MatrixRotate+5	; V1.Y
+
+; ---- Row2 (Z output): V3.Z = V1.X*V2.Y - V1.Y*V2.X ----
+	CLR	R0
+	BISB	ObjOrient+0, R0		; V1.X
+	CALL	UnpackSignMag
+	MOV	R0, CMR_SB
+	MOV	R1, CMR_MB
+	CLR	R0
+	BISB	ObjOrient+4, R0		; V2.Y
+	CALL	UnpackSignMag
+	MOV	R0, CMR_SC
+	MOV	R1, CMR_MC
+	CLR	R0
+	BISB	ObjOrient+1, R0		; V1.Y
+	CALL	UnpackSignMag
+	MOV	R0, CMR_SD
+	MOV	R1, CMR_MD
+	CLR	R0
+	BISB	ObjOrient+3, R0		; V2.X
+	CALL	UnpackSignMag
+	MOV	R0, CMR_SE
+	MOV	R1, CMR_ME
+	CALL	CrossAxisTerm
+	MOVB	R0, MatrixRotate+6
+	MOVB	R0, ObjOrient+10		; V3.Z (offset 8 decimal = 10 octal;
+						; see V3.X note above)
+	MOVB	ObjOrient+5, MatrixRotate+7	; V2.Z
+	MOVB	ObjOrient+2, MatrixRotate+10	; V1.Z (offset 8 decimal = 10 octal)
+	RETURN
+
+CMR_SB: .WORD 0
+CMR_MB: .WORD 0
+CMR_SC: .WORD 0
+CMR_MC: .WORD 0
+CMR_SD: .WORD 0
+CMR_MD: .WORD 0
+CMR_SE: .WORD 0
+CMR_ME: .WORD 0
+
+; Object orientation, phase 1 fixed test angle: 45 degrees about the
+; forward (Z/V1) axis. V1 unchanged (still points along Z); V2 (was the
+; Y-axis) tilted 45 degrees toward X; V3 slots are placeholders, overwritten
+; by CalcMatrixRotate's cross-product re-derivation on every call.
+ObjOrient:
+	.BYTE	0, 0, 177		; V1 = (0,0,+0177) -- Z axis, unchanged
+	.BYTE	132, 132, 0		; V2 = (+0132,+0132,0) -- Y axis rotated 45d toward X
+	.BYTE	0, 0, 0			; V3 (placeholder, recomputed)
+
+MatrixRotate: .BLKB 9.			; 3 rows x 3 packed sign+mag bytes
+
+;------------------------------------------------------------------------------
+; RotateCrdVertex -- port of Z80 RotateCrdVertex (elite.asm:25990), minus
+; the VisiblePrevVertex/RotateCrdN_equ_Prev duplicate-vertex shortcut (pure
+; perf optimization, no behavioral requirement -- same call this port made
+; for TablCrdPrnVertex's per-vertex caching in the static-wireframe
+; milestone). Calls RotateCrdN three times, once per matrix row, and packs
+; the result back into TestShapeVertices' 6-byte record layout so it can
+; feed CalcWorldCrdVertex unchanged.
+;
+; In:  R3 = source vertex ptr, R4 = destination vertex ptr (6-byte record)
+; Destroys: R0-R5
+;------------------------------------------------------------------------------
+RotateCrdVertex:
+	MOV	R4, RCV_DstPtr
+	MOV	R3, RCV_SrcVtxPtr
+	MOV	RCV_SrcVtxPtr, R3
+	MOV	#MatrixRotate+0, R4
+	CALL	RotateCrdN
+	MOV	R0, RCV_XSign
+	MOV	R1, RCV_XMag
+	MOV	RCV_SrcVtxPtr, R3
+	MOV	#MatrixRotate+3, R4
+	CALL	RotateCrdN
+	MOV	R0, RCV_YSign
+	MOV	R1, RCV_YMag
+	MOV	RCV_SrcVtxPtr, R3
+	MOV	#MatrixRotate+6, R4
+	CALL	RotateCrdN
+	MOV	R0, RCV_ZSign
+	MOV	R1, RCV_ZMag
+
+	MOV	RCV_DstPtr, R5
+	MOVB	RCV_XMag, (R5)
+	MOVB	RCV_YMag, 1(R5)
+	MOVB	RCV_ZMag, 2(R5)
+	CLR	R0
+	BIT	#CRDSIGN_NEG, RCV_XSign
+	BEQ	1$
+	BIS	#VTXFLG_SIGNX, R0
+1$:	BIT	#CRDSIGN_NEG, RCV_YSign
+	BEQ	2$
+	BIS	#VTXFLG_SIGNY, R0
+2$:	BIT	#CRDSIGN_NEG, RCV_ZSign
+	BEQ	3$
+	BIS	#VTXFLG_SIGNZ, R0
+3$:	BIS	#VTXFLG_CULL_ALWAYS, R0
+	MOVB	R0, 3(R5)
+	CLRB	4(R5)			; face index placeholders
+	CLRB	5(R5)
+	RETURN
+
+RCV_DstPtr: .WORD 0
+RCV_SrcVtxPtr: .WORD 0
+RCV_XSign: .WORD 0
+RCV_XMag: .WORD 0
+RCV_YSign: .WORD 0
+RCV_YMag: .WORD 0
+RCV_ZSign: .WORD 0
+RCV_ZMag: .WORD 0
+
+;------------------------------------------------------------------------------
+; RotateAllTestVertices -- calls RotateCrdVertex for every vertex in
+; TestShapeVertices, writing results into RotatedVertices.
+;------------------------------------------------------------------------------
+RotateAllTestVertices:
+	MOV	#TestShapeVertices, RAV_Src
+	MOV	#RotatedVertices, RAV_Dst
+	MOV	#TestVertexCount, RAV_Count
+10$:	MOV	RAV_Src, R3
+	MOV	RAV_Dst, R4
+	CALL	RotateCrdVertex
+	MOV	RAV_Src, R3
+	ADD	#6, R3
+	MOV	R3, RAV_Src
+	MOV	RAV_Dst, R4
+	ADD	#6, R4
+	MOV	R4, RAV_Dst
+	DEC	RAV_Count
+	BNE	10$
+	RETURN
+
+RAV_Src: .WORD 0
+RAV_Dst: .WORD 0
+RAV_Count: .WORD 0
+RotatedVertices: .BLKB <6.*TestVertexCount>
+
+AnimFrameCount: .WORD 0
+
+;==============================================================================
+; Backface culling (3D-Rendering-Spectrum.md #3, #9). Port of Z80
+; CalcVisibleVerges / TestVergesVisible (elite.asm), minus the per-vertex
+; cheap-skip (pure perf optimization, no behavioral requirement -- same
+; call made for TablCrdPrnVertex's caching in the static-wireframe
+; milestone). Only the per-edge visibility test PrintTestObject needs is
+; ported.
+;
+; RotateCrdVertex is reused unchanged for normals (it's generic over any
+; 6-byte vertex-record source/dest -- TestShapeNormals uses that exact
+; layout, just leaving the face-index bytes unused).
+;==============================================================================
+
+;------------------------------------------------------------------------------
+; RotateAllTestNormals -- calls RotateCrdVertex for every normal in
+; TestShapeNormals, writing results into RotatedNormals. Mirrors
+; RotateAllTestVertices exactly.
+;------------------------------------------------------------------------------
+RotateAllTestNormals:
+	MOV	#TestShapeNormals, RAN_Src
+	MOV	#RotatedNormals, RAN_Dst
+	MOV	#TestFaceCount, RAN_Count
+10$:	MOV	RAN_Src, R3
+	MOV	RAN_Dst, R4
+	CALL	RotateCrdVertex
+	MOV	RAN_Src, R3
+	ADD	#6, R3
+	MOV	R3, RAN_Src
+	MOV	RAN_Dst, R4
+	ADD	#6, R4
+	MOV	R4, RAN_Dst
+	DEC	RAN_Count
+	BNE	10$
+	RETURN
+
+RAN_Src: .WORD 0
+RAN_Dst: .WORD 0
+RAN_Count: .WORD 0
+RotatedNormals: .BLKB <6.*TestFaceCount>
+
+;------------------------------------------------------------------------------
+; AddNormalCrd -- world-placement add for normals: AddNormalTable[face] =
+; ObjPos + RotatedNormals[face], per axis, via AddSignCrdVertex. Mirrors
+; CalcWorldCrdVertex's per-axis logic exactly, but targets its own
+; AddNormalTable (kept separate from WorldVertexTable so normal and vertex
+; world-placement don't have to be sequenced relative to each other).
+;
+; In: R5 = source normal table (TestFaceCount records, 6-byte
+;     TestShapeVertices-layout records -- i.e. RotatedNormals)
+; Out: AddNormalTable filled, one 12-byte record per face (word-pair
+;      SignX,MagX,SignY,MagY,SignZ,MagZ, same layout as WorldVertexTable)
+; Destroys: R0-R5
+;------------------------------------------------------------------------------
+AddNormalCrd:
+	MOV	R5, ANSrcPtr
+	MOV	#AddNormalTable, ANDstPtr
+	MOV	#TestFaceCount, ANCount
+10$:
+	MOV	ANSrcPtr, R3
+; ---- X axis ----
+	CLR	R1
+	BISB	(R3), R1
+	CLR	R0
+	BITB	#VTXFLG_SIGNX, 3(R3)
+	BEQ	1$
+	MOV	#CRDSIGN_NEG, R0
+1$:	CLR	R2
+	BISB	ObjPosX_sign, R2
+	MOV	ObjPosX_mag, R3
+	CALL	AddSignCrdVertex
+	MOV	ANDstPtr, R4
+	MOV	R0, (R4)
+	MOV	R1, 2(R4)
+; ---- Y axis ----
+	MOV	ANSrcPtr, R3
+	CLR	R1
+	BISB	1(R3), R1
+	CLR	R0
+	BITB	#VTXFLG_SIGNY, 3(R3)
+	BEQ	2$
+	MOV	#CRDSIGN_NEG, R0
+2$:	CLR	R2
+	BISB	ObjPosY_sign, R2
+	MOV	ObjPosY_mag, R3
+	CALL	AddSignCrdVertex
+	MOV	ANDstPtr, R4
+	MOV	R0, 4(R4)
+	MOV	R1, 6(R4)
+; ---- Z axis ----
+	MOV	ANSrcPtr, R3
+	CLR	R1
+	BISB	2(R3), R1
+	CLR	R0
+	BITB	#VTXFLG_SIGNZ, 3(R3)
+	BEQ	3$
+	MOV	#CRDSIGN_NEG, R0
+3$:	CLR	R2
+	BISB	ObjPosZ_sign, R2
+	MOV	ObjPosZ_mag, R3
+	CALL	AddSignCrdVertex
+	MOV	ANDstPtr, R4
+	MOV	R0, 10(R4)		; offset 8 decimal = 10 octal
+	MOV	R1, 10.(R4)
+; ---- advance to next face ----
+	MOV	ANSrcPtr, R3
+	ADD	#6, R3
+	MOV	R3, ANSrcPtr
+	MOV	ANDstPtr, R4
+	ADD	#12., R4
+	MOV	R4, ANDstPtr
+	DEC	ANCount
+	BNE	10$
+	RETURN
+
+ANSrcPtr: .WORD 0
+ANDstPtr: .WORD 0
+ANCount: .WORD 0
+AddNormalTable: .BLKW <6.*TestFaceCount>
+
+;------------------------------------------------------------------------------
+; DotProduct3 -- sign-magnitude 3-vector dot product: 3 signed terms via
+; MultMagWord+SignXor, summed pairwise via AddSignCrdVertex.
+;
+; In (memory): DP3_A{x,y,z}{Sign,Mag}, DP3_B{x,y,z}{Sign,Mag} -- the two
+;     vectors' 6 sign/magnitude word pairs, set by the caller
+; Out: R0 = sign, R1 = magnitude (word) of A.B
+; Destroys: R2-R5
+;------------------------------------------------------------------------------
+DotProduct3:
+	MOV	DP3_AxMag, R0
+	MOV	DP3_BxMag, R1
+	CALL	MultMagWord
+	MOV	R0, DP3_T1Mag
+	MOV	DP3_AxSign, R0
+	MOV	DP3_BxSign, R1
+	CALL	SignXor
+	MOV	R0, DP3_T1Sign
+
+	MOV	DP3_AyMag, R0
+	MOV	DP3_ByMag, R1
+	CALL	MultMagWord
+	MOV	R0, DP3_T2Mag
+	MOV	DP3_AySign, R0
+	MOV	DP3_BySign, R1
+	CALL	SignXor
+	MOV	R0, DP3_T2Sign
+
+	MOV	DP3_AzMag, R0
+	MOV	DP3_BzMag, R1
+	CALL	MultMagWord
+	MOV	R0, DP3_T3Mag
+	MOV	DP3_AzSign, R0
+	MOV	DP3_BzSign, R1
+	CALL	SignXor
+	MOV	R0, DP3_T3Sign
+
+	MOV	DP3_T1Sign, R0
+	MOV	DP3_T1Mag, R1
+	MOV	DP3_T2Sign, R2
+	MOV	DP3_T2Mag, R3
+	CALL	AddSignCrdVertex
+	MOV	R0, R2
+	MOV	R1, R3
+	MOV	DP3_T3Sign, R0
+	MOV	DP3_T3Mag, R1
+	CALL	AddSignCrdVertex
+	RETURN
+
+DP3_AxSign: .WORD 0
+DP3_AxMag: .WORD 0
+DP3_AySign: .WORD 0
+DP3_AyMag: .WORD 0
+DP3_AzSign: .WORD 0
+DP3_AzMag: .WORD 0
+DP3_BxSign: .WORD 0
+DP3_BxMag: .WORD 0
+DP3_BySign: .WORD 0
+DP3_ByMag: .WORD 0
+DP3_BzSign: .WORD 0
+DP3_BzMag: .WORD 0
+DP3_T1Sign: .WORD 0
+DP3_T1Mag: .WORD 0
+DP3_T2Sign: .WORD 0
+DP3_T2Mag: .WORD 0
+DP3_T3Sign: .WORD 0
+DP3_T3Mag: .WORD 0
+
+;------------------------------------------------------------------------------
+; CalcVisibleVerges -- port of Z80 CalcVisibleVerges: for every face, dot
+; the rotated normal against (rotated normal + object position), and
+; record visibility by the result's sign. Caller must run
+; RotateAllTestNormals and AddNormalCrd first (fresh per frame, same as
+; CalcMatrixRotate/RotateAllTestVertices).
+;
+; Sign convention: visible when the dot product is negative. Ported from
+; the Z80 comment ("if the top bit of the result is set... face visible")
+; under the sign-magnitude equivalent of that bit test; flip the BEQ/branch
+; below if faces turn out to cull backwards once checked visually.
+;
+; Out: VergesVisible[0..TestFaceCount-1], each 0 or 1
+; Destroys: R0-R5
+;------------------------------------------------------------------------------
+CalcVisibleVerges:
+	MOV	#RotatedNormals, CVV_NormPtr
+	MOV	#AddNormalTable, CVV_AddPtr
+	MOV	#VergesVisible, CVV_VisPtr
+	MOV	#TestFaceCount, CVV_Count
+10$:
+; ---- A = AddNormalTable[face] (word-pair format) ----
+	MOV	CVV_AddPtr, R5
+	MOV	(R5), DP3_AxSign
+	MOV	2(R5), DP3_AxMag
+	MOV	4(R5), DP3_AySign
+	MOV	6(R5), DP3_AyMag
+	MOV	10(R5), DP3_AzSign	; offset 8 decimal = 10 octal
+	MOV	10.(R5), DP3_AzMag
+; ---- B = RotatedNormals[face] (packed vertex-record format) ----
+	MOV	CVV_NormPtr, R5
+	CLR	R0
+	BISB	(R5), R0
+	CLR	R1
+	BITB	#VTXFLG_SIGNX, 3(R5)
+	BEQ	1$
+	MOV	#CRDSIGN_NEG, R1
+1$:	MOV	R1, DP3_BxSign
+	MOV	R0, DP3_BxMag
+	CLR	R0
+	BISB	1(R5), R0
+	CLR	R1
+	BITB	#VTXFLG_SIGNY, 3(R5)
+	BEQ	2$
+	MOV	#CRDSIGN_NEG, R1
+2$:	MOV	R1, DP3_BySign
+	MOV	R0, DP3_ByMag
+	CLR	R0
+	BISB	2(R5), R0
+	CLR	R1
+	BITB	#VTXFLG_SIGNZ, 3(R5)
+	BEQ	3$
+	MOV	#CRDSIGN_NEG, R1
+3$:	MOV	R1, DP3_BzSign
+	MOV	R0, DP3_BzMag
+
+	CALL	DotProduct3		; R0 = sign of the dot product
+	MOV	CVV_VisPtr, R5
+	CLR	R1
+	BIT	#CRDSIGN_NEG, R0
+	BEQ	4$
+	MOV	#1, R1
+4$:	MOVB	R1, (R5)
+
+	MOV	CVV_NormPtr, R5
+	ADD	#6, R5
+	MOV	R5, CVV_NormPtr
+	MOV	CVV_AddPtr, R5
+	ADD	#12., R5
+	MOV	R5, CVV_AddPtr
+	MOV	CVV_VisPtr, R5
+	ADD	#1, R5
+	MOV	R5, CVV_VisPtr
+	DEC	CVV_Count
+	BNE	10$
+	RETURN
+
+CVV_NormPtr: .WORD 0
+CVV_AddPtr: .WORD 0
+CVV_VisPtr: .WORD 0
+CVV_Count: .WORD 0
+VergesVisible: .BLKB TestFaceCount
+
+;------------------------------------------------------------------------------
+; TestVergesVisible -- port of Z80 TestVergesVisible: checks the low
+; nibble's face first, falls back to the high nibble.
+; In: R0 = packed face-pair byte (low nibble=faceA, high nibble=faceB)
+; Out: R0 = 1 if either face is visible, else 0
+; Destroys: R2-R5
+;------------------------------------------------------------------------------
+TestVergesVisible:
+	MOV	R0, R5			; save original
+	MOV	R5, R2
+	BIC	#^C17, R2		; faceA index (low nibble)
+	MOV	#VergesVisible, R3
+	ADD	R2, R3
+	CLR	R0
+	BISB	(R3), R0
+	BNE	9$			; faceA visible -- done
+	MOV	R5, R2
+	ASR	R2
+	ASR	R2
+	ASR	R2
+	ASR	R2			; faceB index (high nibble)
+	BIC	#^C17, R2
+	MOV	#VergesVisible, R3
+	ADD	R2, R3
+	CLR	R0
+	BISB	(R3), R0
+9$:	RETURN
+
+;==============================================================================
+; Incremental per-frame rotation (phase 2). Port of Z80 RotateCrdNSCO /
+; CalcNewCrdNAxis (elite.asm:24592-24700): each frame, ObjOrient's V1/V2 are
+; updated in place from a small fixed turn angle -- V3 is never stored here,
+; it's always re-derived fresh by CalcMatrixRotate (see that routine).
+;
+; CalcNewCrdNAxis's exact bit-level combine (an 8-bit carry/rotate dance
+; packing sign and a *2 scale together) has no natural PDP-11 analogue, so
+; this ports its DOCUMENTED formula instead -- "new = D + 2*(B*angle),
+; sign-correct" (from the routine's own elite.asm comment) -- using the
+; sign-magnitude primitives already built for rotation (MultMagByte,
+; AddSignCrdVertex, Pack/UnpackSignMag). Same rationale as CrossAxisTerm's
+; and DivideSignMag's earlier documented simplifications.
+;==============================================================================
+
+;------------------------------------------------------------------------------
+; CalcNewCrdAxis -- new = D + 2*(B*angle), sign-correct (elite.asm comment
+; at CalcNewCrdNAxis, elite.asm:24650).
+; In (memory): CNA_D, CNA_B, CNA_Angle -- packed sign+mag bytes
+; Out: R0 = packed sign+mag byte
+; Destroys: R1-R5
+;------------------------------------------------------------------------------
+CalcNewCrdAxis:
+	CLR	R0
+	BISB	CNA_B, R0
+	CALL	UnpackSignMag		; R0=signB, R1=magB
+	MOV	R0, CNA_SB
+	MOV	R1, CNA_MB
+	CLR	R0
+	BISB	CNA_Angle, R0
+	CALL	UnpackSignMag		; R0=signAngle, R1=magAngle
+	MOV	R0, CNA_SA
+	MOV	R1, CNA_MA
+	MOV	CNA_MB, R0
+	MOV	CNA_MA, R1
+	CALL	MultMagByte		; R0 = hi(B*angle) approx
+	ASL	R0			; *2, per the formula
+	MOV	R0, CNA_ProdMag
+	MOV	CNA_SB, R0
+	MOV	CNA_SA, R1
+	CALL	SignXor
+	MOV	R0, CNA_ProdSign
+
+	CLR	R0
+	BISB	CNA_D, R0
+	CALL	UnpackSignMag		; R0=signD, R1=magD
+	MOV	R0, R2
+	MOV	R1, R3
+	MOV	CNA_ProdSign, R0
+	MOV	CNA_ProdMag, R1
+	CALL	AddSignCrdVertex	; R0=sign, R1=magnitude of D + product
+	CALL	PackSignMag		; R0 = packed byte (clamped 0..177)
+	RETURN
+
+CNA_D: .WORD 0
+CNA_B: .WORD 0
+CNA_Angle: .WORD 0
+CNA_SB: .WORD 0
+CNA_MB: .WORD 0
+CNA_SA: .WORD 0
+CNA_MA: .WORD 0
+CNA_ProdSign: .WORD 0
+CNA_ProdMag: .WORD 0
+
+;------------------------------------------------------------------------------
+; RotateOrientAxis -- port of RotateCrdNSCO's per-axis body: 4 chained
+; CalcNewCrdAxis calls updating V1/V2/V3's component for one axis, in the
+; exact dependency order the original uses (call3 reads call2's fresh V3,
+; call4 reads call3's fresh V2 and call1's fresh V1).
+;
+; In: R3 = &ObjOrient[axis] (V1's byte for this axis; V2 is at R3+3, V3 at
+;     R3+6 -- our ObjOrient is grouped by vector then axis, unlike Z80's
+;     interleaved layout, so the stride differs but the algorithm doesn't)
+; Destroys: R0-R5
+;------------------------------------------------------------------------------
+RotateOrientAxis:
+	MOV	R3, ROA_AxisPtr
+; call1: new V1 = CalcNewCrdAxis(D=V1, B=V2, angle=AngleDU)
+	MOVB	(R3), CNA_D
+	MOVB	3(R3), CNA_B
+	MOVB	AngleDU, CNA_Angle
+	CALL	CalcNewCrdAxis
+	MOV	ROA_AxisPtr, R4
+	MOVB	R0, (R4)
+; call2: new V3 = CalcNewCrdAxis(D=V3, B=V2(old), angle=AngleLR)
+	MOV	ROA_AxisPtr, R4
+	MOVB	6(R4), CNA_D
+	MOVB	3(R4), CNA_B
+	MOVB	AngleLR, CNA_Angle
+	CALL	CalcNewCrdAxis
+	MOV	ROA_AxisPtr, R4
+	MOVB	R0, 6(R4)
+; call3: new V2 = CalcNewCrdAxis(D=V2(old), B=V3(new), angle=AngleLR)
+	MOV	ROA_AxisPtr, R4
+	MOVB	3(R4), CNA_D
+	MOVB	6(R4), CNA_B
+	MOVB	AngleLR, CNA_Angle
+	CALL	CalcNewCrdAxis
+	MOV	ROA_AxisPtr, R4
+	MOVB	R0, 3(R4)
+; call4: new V2 = CalcNewCrdAxis(D=V2(call3), B=V1(new), angle=AngleDU)
+	MOV	ROA_AxisPtr, R4
+	MOVB	3(R4), CNA_D
+	MOVB	(R4), CNA_B
+	MOVB	AngleDU, CNA_Angle
+	CALL	CalcNewCrdAxis
+	MOV	ROA_AxisPtr, R4
+	MOVB	R0, 3(R4)
+	RETURN
+
+ROA_AxisPtr: .WORD 0
+
+;------------------------------------------------------------------------------
+; RotateOrient -- calls RotateOrientAxis for X, Y, Z. One call = one frame's
+; worth of incremental turn applied to ObjOrient.
+;------------------------------------------------------------------------------
+RotateOrient:
+	MOV	#ObjOrient+0, R3	; X axis
+	CALL	RotateOrientAxis
+	MOV	#ObjOrient+1, R3	; Y axis
+	CALL	RotateOrientAxis
+	MOV	#ObjOrient+2, R3	; Z axis
+	CALL	RotateOrientAxis
+	RETURN
+
+; Fixed per-frame turn-rate constants (packed sign+mag bytes). AngleDU=0
+; (no pitch) isolates this first animation test to pure yaw -- a single,
+; easy-to-follow spin about one axis -- rather than a compound tumble.
+AngleLR: .BYTE 040			; ~32/0177 per frame, positive (one direction)
+AngleDU: .BYTE 0
+	.EVEN
+
+;==============================================================================
+; Renormalization (3D-Rendering-Spectrum.md #7). Port of Z80 CorrAxirY_SKO
+; (elite.asm:26676) and CorrAxisVector (elite.asm:24171), run once per
+; frame after RotateOrient to correct the small errors that accumulate
+; from repeatedly composing incremental rotations. Ported literally
+; (matching Z80's exact bit-level operations, including the "strip sign +
+; double via a left-shift used as a table index" trick and the
+; sign-preserving "double, then rotate the original sign bit back in"
+; store-back trick), NOT the earlier calibrated-approximation approach --
+; per instruction, this stays faithful to the original algorithm's exact
+; arithmetic rather than substituting an independently-derived formula.
+;
+; V3 is never renormalized -- it's re-derived fresh from V1xV2 every frame
+; by CalcMatrixRotate (confirmed non-accumulating by the earlier V3
+; staleness bugfix), so it can never accumulate drift.
+;==============================================================================
+
+;------------------------------------------------------------------------------
+; HiSqrTable -- hi(n^2), the PDP-11 equivalent of Z80's 0xBF-page squares
+; table (a byte table of just the high bytes of n^2). Our SqrTable already
+; holds exact 16-bit squares per entry (see SqrDEA), so this is just
+; SqrDEA's result with the low byte dropped.
+; In: R0 = n (0..377). Out: R0 = hi(n^2) (0..377).
+;------------------------------------------------------------------------------
+HiSqrTable:
+	CALL	SqrDEA
+	SWAB	R0
+	BIC	#177400, R0
+	RETURN
+
+;------------------------------------------------------------------------------
+; CorrAxisVectorComponent -- port of Z80 sub_DCC6: multiplies one
+; component's doubled-and-sign-stripped magnitude by the correction factor
+; CAV_B (an unsigned raw-byte multiply, exactly matching Mult_HL_B_C's own
+; treatment of its operands as plain 0..255 values, not sign-magnitude --
+; MultMagWord already behaves this way, no sign extraction needed), takes
+; the high byte, and re-injects the component's ORIGINAL sign bit (the
+; magnitude portion is a full replacement, not an add -- matches Z80's
+; "sla h; sla (ix+1); rr h" sign-splice exactly).
+; In: R3 = pointer to one packed sign+mag byte; CAV_B = correction factor
+; Out: (R3) updated in place
+; Destroys: R0, R1, R2, R4, R5
+;------------------------------------------------------------------------------
+CorrAxisVectorComponent:
+	CLR	R0
+	BISB	(R3), R0		; raw packed byte
+	MOV	R0, R4			; save for its sign bit
+	BIC	#200, R0		; magnitude
+	ASL	R0			; R0 = c = 2*mag (strip+double, like Z80's `sla`)
+	MOV	R0, R1			; R1 = c
+	MOV	CAV_B, R0		; R0 = b (correction factor, raw 0..377)
+	MOV	R3, -(SP)		; save write-back pointer -- MultMagWord destroys R2-R5
+	MOV	R4, -(SP)		; save original raw byte (sign source) too
+	CALL	MultMagWord		; R0 = b*c (unsigned raw-byte product)
+	MOV	(SP)+, R4
+	MOV	(SP)+, R3
+	SWAB	R0
+	BIC	#177400, R0		; R0 = hi(b*c)
+	BIC	#200, R0		; low 7 bits only
+	BIT	#200, R4		; original sign bit
+	BEQ	1$
+	BIS	#200, R0		; splice the original sign back in
+1$:	MOVB	R0, (R3)
+	RETURN
+
+;------------------------------------------------------------------------------
+; CorrAxisVector -- port of Z80 CorrAxisVector: renormalizes a 3-component
+; packed axis vector's magnitude via a linearized (non-sqrt) correction
+; factor derived from the sum of hi(sq(2*mag)) across all 3 components.
+; In: R3 = pointer to a 3-byte packed axis vector (X,Y,Z consecutive)
+; Out: same 3 bytes updated in place
+; Destroys: R0-R5
+;------------------------------------------------------------------------------
+CorrAxisVector:
+	MOV	R3, CAV_VecPtr
+; ---- a := hi(sq(2*magX)) + hi(sq(2*magY)) + hi(sq(2*magZ)), mod 256 at
+;      each step (matches Z80's 8-bit register `a` wrapping after each add) ----
+	CLR	R0
+	BISB	(R3), R0
+	BIC	#200, R0
+	ASL	R0
+	CALL	HiSqrTable
+	MOV	R0, CAV_Sum
+	BIC	#177400, CAV_Sum
+
+	MOV	CAV_VecPtr, R3
+	CLR	R0
+	BISB	1(R3), R0
+	BIC	#200, R0
+	ASL	R0
+	CALL	HiSqrTable
+	ADD	R0, CAV_Sum
+	BIC	#177400, CAV_Sum
+
+	MOV	CAV_VecPtr, R3
+	CLR	R0
+	BISB	2(R3), R0
+	BIC	#200, R0
+	ASL	R0
+	CALL	HiSqrTable
+	ADD	R0, CAV_Sum
+	BIC	#177400, CAV_Sum
+
+; ---- a >>= 2 (arithmetic, treating the byte as signed); a := -a; a ^= 0x80 ----
+	MOV	CAV_Sum, R0
+	BIT	#200, R0
+	BEQ	1$
+	BIS	#177400, R0		; sign-extend byte to word for a signed shift
+1$:	ASR	R0
+	ASR	R0
+	BIC	#177400, R0		; back to byte range
+	NEG	R0
+	BIC	#177400, R0		; mod 256
+	MOV	#200, R2
+	XOR	R2, R0			; ^= 0x80
+	BIC	#177400, R0
+	MOV	R0, CAV_B		; b = correction factor
+
+; ---- apply to each component ----
+	MOV	CAV_VecPtr, R3
+	CALL	CorrAxisVectorComponent		; X
+	MOV	CAV_VecPtr, R3
+	ADD	#1, R3
+	CALL	CorrAxisVectorComponent		; Y
+	MOV	CAV_VecPtr, R3
+	ADD	#2, R3
+	CALL	CorrAxisVectorComponent		; Z
+	RETURN
+
+CAV_VecPtr: .WORD 0
+CAV_Sum: .WORD 0
+CAV_B: .WORD 0
+
+;------------------------------------------------------------------------------
+; ScalarMultAxis -- port of Z80 ScalarMultVectors (the dot product used by
+; CorrAxirY_SKO): 3 terms, each operand HALVED before the quarter-square
+; multiply (matches Mult_HL_A2_B2's "(crdXv/2)*(cos(a)/2)" -- a different
+; scale than RotateCrdN's/CalcMatrixRotate's un-halved terms), summed
+; pairwise via AddSignCrdVertex.
+; In: R3 = &vecA[0], R4 = &vecB[0] (3 packed sign+mag bytes each)
+; Out: R0 = sign, R1 = magnitude of the dot product
+; Destroys: R2-R5
+;------------------------------------------------------------------------------
+ScalarMultAxis:
+	MOV	R3, SMA_APtr
+	MOV	R4, SMA_BPtr
+; ---- term X ----
+	CLR	R0
+	BISB	(R3), R0
+	CALL	UnpackSignMag		; R0=signA, R1=magA
+	MOV	R0, SMA_SA
+	ASR	R1
+	MOV	R1, SMA_MA
+	MOV	SMA_BPtr, R3
+	CLR	R0
+	BISB	(R3), R0
+	CALL	UnpackSignMag		; R0=signB, R1=magB
+	MOV	R0, SMA_SB
+	ASR	R1
+	MOV	R1, SMA_MB
+	MOV	SMA_MA, R0
+	MOV	SMA_MB, R1
+	CALL	MultMagByte
+	MOV	R0, SMA_T1Mag
+	MOV	SMA_SA, R0
+	MOV	SMA_SB, R1
+	CALL	SignXor
+	MOV	R0, SMA_T1Sign
+; ---- term Y ----
+	MOV	SMA_APtr, R3
+	CLR	R0
+	BISB	1(R3), R0
+	CALL	UnpackSignMag
+	MOV	R0, SMA_SA
+	ASR	R1
+	MOV	R1, SMA_MA
+	MOV	SMA_BPtr, R3
+	CLR	R0
+	BISB	1(R3), R0
+	CALL	UnpackSignMag
+	MOV	R0, SMA_SB
+	ASR	R1
+	MOV	R1, SMA_MB
+	MOV	SMA_MA, R0
+	MOV	SMA_MB, R1
+	CALL	MultMagByte
+	MOV	R0, SMA_T2Mag
+	MOV	SMA_SA, R0
+	MOV	SMA_SB, R1
+	CALL	SignXor
+	MOV	R0, SMA_T2Sign
+; ---- term Z ----
+	MOV	SMA_APtr, R3
+	CLR	R0
+	BISB	2(R3), R0
+	CALL	UnpackSignMag
+	MOV	R0, SMA_SA
+	ASR	R1
+	MOV	R1, SMA_MA
+	MOV	SMA_BPtr, R3
+	CLR	R0
+	BISB	2(R3), R0
+	CALL	UnpackSignMag
+	MOV	R0, SMA_SB
+	ASR	R1
+	MOV	R1, SMA_MB
+	MOV	SMA_MA, R0
+	MOV	SMA_MB, R1
+	CALL	MultMagByte
+	MOV	R0, SMA_T3Mag
+	MOV	SMA_SA, R0
+	MOV	SMA_SB, R1
+	CALL	SignXor
+	MOV	R0, SMA_T3Sign
+; ---- sum ----
+	MOV	SMA_T1Sign, R0
+	MOV	SMA_T1Mag, R1
+	MOV	SMA_T2Sign, R2
+	MOV	SMA_T2Mag, R3
+	CALL	AddSignCrdVertex
+	MOV	R0, R2
+	MOV	R1, R3
+	MOV	SMA_T3Sign, R0
+	MOV	SMA_T3Mag, R1
+	CALL	AddSignCrdVertex
+	RETURN
+
+SMA_APtr: .WORD 0
+SMA_BPtr: .WORD 0
+SMA_SA: .WORD 0
+SMA_MA: .WORD 0
+SMA_SB: .WORD 0
+SMA_MB: .WORD 0
+SMA_T1Sign: .WORD 0
+SMA_T1Mag: .WORD 0
+SMA_T2Sign: .WORD 0
+SMA_T2Mag: .WORD 0
+SMA_T3Sign: .WORD 0
+SMA_T3Mag: .WORD 0
+
+;------------------------------------------------------------------------------
+; CorrOrthogonalizeV2 -- port of Z80 CorrAxirY_SKO: V2 := V2 - 2*(dot*V1),
+; per component. CorrCrdN_AxisY's per-component formula (multiply the dot
+; product by V1[n], double, subtract from V2[n]) is exactly
+; CalcNewCrdAxis's "D + 2*(B*angle)" shape with the product's sign flipped
+; -- reused directly rather than re-implemented.
+;------------------------------------------------------------------------------
+CorrOrthogonalizeV2:
+	MOV	#ObjOrient+0, R3	; V1
+	MOV	#ObjOrient+3, R4	; V2
+	CALL	ScalarMultAxis		; R0=sign, R1=mag of dot(V1,V2)
+	BIT	#CRDSIGN_NEG, R0
+	BEQ	1$
+	CLR	R0
+	BR	2$
+1$:	MOV	#CRDSIGN_NEG, R0
+2$:	MOV	R0, CAY_NegDotSign	; negate the dot's sign (for subtraction)
+	MOV	R1, CAY_NegDotMag
+
+	MOVB	ObjOrient+3, CNA_D	; V2.X
+	MOVB	ObjOrient+0, CNA_B	; V1.X
+	MOV	CAY_NegDotSign, R0
+	MOV	CAY_NegDotMag, R1
+	CALL	PackSignMag
+	MOVB	R0, CNA_Angle
+	CALL	CalcNewCrdAxis
+	MOVB	R0, ObjOrient+3
+
+	MOVB	ObjOrient+4, CNA_D	; V2.Y
+	MOVB	ObjOrient+1, CNA_B	; V1.Y
+	MOV	CAY_NegDotSign, R0
+	MOV	CAY_NegDotMag, R1
+	CALL	PackSignMag
+	MOVB	R0, CNA_Angle
+	CALL	CalcNewCrdAxis
+	MOVB	R0, ObjOrient+4
+
+	MOVB	ObjOrient+5, CNA_D	; V2.Z
+	MOVB	ObjOrient+2, CNA_B	; V1.Z
+	MOV	CAY_NegDotSign, R0
+	MOV	CAY_NegDotMag, R1
+	CALL	PackSignMag
+	MOVB	R0, CNA_Angle
+	CALL	CalcNewCrdAxis
+	MOVB	R0, ObjOrient+5
+	RETURN
+
+CAY_NegDotSign: .WORD 0
+CAY_NegDotMag: .WORD 0
 
 ;==============================================================================
