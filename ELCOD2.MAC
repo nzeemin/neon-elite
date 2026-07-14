@@ -12,12 +12,12 @@ START2:
 	CALL	CLS			; start from a clean screen (no stale pixels
 					; from before this run)
 
-; Line-drawing steps 1-5b and wireframe-milestone steps 2-4 (AddSignCrdVertex,
-; CalcWorldCrdVertex, DivideSignMag) are all already verified -- skip
-; straight to the newest test (PrintTestObject, steps 5-6), to avoid
-; clicking through every screen on each recompile. Change this JMP target
-; back to SkipSteps1thru4 (or remove it) to re-run earlier screens.
-	JMP	SkipToWireframeTest
+; Line-drawing, rotation, culling, and renormalization milestones are all
+; already verified -- skip straight to the newest test (MakeTablPrnCrdVertex,
+; real-ship-data step 2), to avoid clicking through every screen on each
+; recompile. Change this JMP target back to SkipToWireframeTest (or
+; SkipSteps1thru4) to re-run earlier screens.
+	JMP	SkipToCobraVertexTest
 
 ; === TEST PrintCircleMap: circle at map center, no SMC patching ===
 	; MOV	#<SCRTOP+<23.*SCRSTRD>>, R3
@@ -517,6 +517,7 @@ SkipToWireframeTest:
 	MOVB	#1, VergesVisible+2
 	MOVB	#1, VergesVisible+3
 	MOV	#TestShapeVertices, R5
+	MOV	#TestVertexCount, R4
 	CALL	CalcWorldCrdVertex
 	CALL	PrintTestObject
 ; === END TEST ===
@@ -551,12 +552,20 @@ SkipToWireframeTest:
 	MOV	#8., AnimFrameCount
 40$:	CALL	CLS
 	CALL	CalcMatrixRotate
-	CALL	RotateAllTestVertices
+	MOV	#TestShapeVertices, R0
+	MOV	#TestVertexCount, R1
+	CALL	RotateAllVertices
 	MOV	#RotatedVertices, R5
+	MOV	#TestVertexCount, R4
 	CALL	CalcWorldCrdVertex
-	CALL	RotateAllTestNormals
+	MOV	#TestShapeNormals, R0
+	MOV	#TestFaceCount, R1
+	MOV	#RotatedNormals, R2
+	CALL	RotateAllNormals
 	MOV	#RotatedNormals, R5
+	MOV	#TestFaceCount, R4
 	CALL	AddNormalCrd
+	MOV	#TestFaceCount, R1
 	CALL	CalcVisibleVerges
 	CALL	PrintTestObject
 	CALL	WTKEY
@@ -569,9 +578,234 @@ SkipToWireframeTest:
 	DEC	AnimFrameCount
 	BNE	40$
 ; === END TEST ===
+	CALL	WTKEY
+
+SkipToCobraVertexTest:
+; === TEST MakeTablPrnCrdVertex (real-ship-data milestone, step 2): the
+;     generalized, blueprint-driven vertex pipeline against real Cobra
+;     data instead of the test tetrahedron. Cross-checks the cache against
+;     the same vertex run through the already-proven single-vertex
+;     pipeline (RotateCrdVertex+CalcWorldCrdVertex+ProjectVertex) called
+;     directly -- both paths share the same underlying routines, so this
+;     mainly verifies the NEW plumbing (header field offsets, loop count,
+;     table addressing) rather than re-deriving the arithmetic by hand.
+;     Expect: first number = 28 (Cobra's vertex count, confirms SHF_VCOUNT
+;     reads the right header byte); then two pairs of X,Y that must match
+;     each other exactly (cache vs. direct cross-check for vertex 0). ===
+	CALL	CLS
+	CLRB	CrdYPrnSymbol
+	MOVB	#0, TestCol
+	MOVB	#0, CrdXPrnSymbol
+	MOVB	#0, ObjSlot_Orient+0
+	MOVB	#0, ObjSlot_Orient+1
+	MOVB	#177, ObjSlot_Orient+2
+	MOVB	#132, ObjSlot_Orient+3
+	MOVB	#132, ObjSlot_Orient+4
+	MOVB	#0, ObjSlot_Orient+5
+	MOV	#Ship_CobraPirate, ObjSlot_BlueprintPtr
+	CALL	CalcMatrixRotate
+	CALL	MakeTablPrnCrdVertex
+
+	MOV	ObjSlot_BlueprintPtr, R5
+	CLR	R0
+	BISB	SHF_VCOUNT(R5), R0
+	CLR	R3
+	BISB	R0, R3
+	CALL	PrintNumber_HL		; vertex count (expect 28)
+	CALL	PrnCrd_CRLF
+
+	MOV	TablCrdPrnVertex, CCResult	; cached vertex0 packed XY
+	MOV	CCResult, R3
+	SWAB	R3
+	BIC	#177400, R3
+	CALL	PrintNumber_HL		; cached X0
+	CALL	PrnCrd_CRLF
+	MOV	CCResult, R3
+	BIC	#177400, R3
+	CALL	PrintNumber_HL		; cached Y0
+	CALL	PrnCrd_CRLF
+
+	MOV	#Ship_Cobra_Vertices, R3
+	MOV	#CrossCheckScratch, R4
+	CALL	RotateCrdVertex
+	MOV	#CrossCheckScratch, R5
+	MOV	#1, R4
+	CALL	CalcWorldCrdVertex
+	CLR	R0
+	CALL	WorldVtxAddr
+	CALL	ProjectVertex
+	MOV	R0, CCResult
+	MOV	CCResult, R3
+	SWAB	R3
+	BIC	#177400, R3
+	CALL	PrintNumber_HL		; cross-check X0 (must match cached X0)
+	CALL	PrnCrd_CRLF
+	MOV	CCResult, R3
+	BIC	#177400, R3
+	CALL	PrintNumber_HL		; cross-check Y0 (must match cached Y0)
+; === END TEST ===
+	CALL	WTKEY
+
+; === TEST DrawObject placement calibration (real-ship-data milestone,
+;     step 3). Cobra's raw magnitudes (up to ~128) are much larger than
+;     the test tetrahedron's (~30), so finding a safe PosZ took several
+;     tries: PosZ=800 shrank the projection to 1-3 pixels of offset
+;     (rotation's own magnitude shrinkage, same effect seen with the
+;     tetrahedron); PosZ=200 gave offsets up to ~14 (safe but small);
+;     PosZ=70 overshot -- vertex 10's Y offset alone exceeded
+;     ScreenCenterY=31 and wrapped negative; PosZ=120 still overshot for
+;     vertex 8 specifically (wrapped to Y=252, i.e. offset -35, only
+;     caught by dumping every vertex, not a 3-sample spot check). PosZ=140
+;     here, with margin. The vertex dump below verifies every one of the
+;     28 vertices, not just a sample -- every X must be <128, every Y
+;     must be <64, or the visual draw's hint=0 assumption doesn't hold.
+;     DistanceToObj=0 draws full detail (no edge is beyond every cull
+;     threshold). ===
+	CALL	CLS
+	CLRB	CrdYPrnSymbol
+	MOVB	#0, TestCol
+	MOVB	#0, CrdXPrnSymbol
+	MOVB	#0, ObjSlot_Orient+0
+	MOVB	#0, ObjSlot_Orient+1
+	MOVB	#177, ObjSlot_Orient+2
+	MOVB	#132, ObjSlot_Orient+3
+	MOVB	#132, ObjSlot_Orient+4
+	MOVB	#0, ObjSlot_Orient+5
+	CLRB	ObjSlot_PosX_sign
+	MOV	#0, ObjSlot_PosX_mag
+	CLRB	ObjSlot_PosY_sign
+	MOV	#0, ObjSlot_PosY_mag
+	CLRB	ObjSlot_PosZ_sign
+	MOV	#140., ObjSlot_PosZ_mag
+	MOV	#0, ObjSlot_DistanceToObj	; closer than every edge's cull threshold -- full detail
+	MOV	#Ship_CobraPirate, ObjSlot_BlueprintPtr
+	CALL	CalcMatrixRotate
+	CALL	MakeTablPrnCrdVertex
+; === END TEST ===
+
+; === TEST full diagnostic dump (real-ship-data milestone, step 3 debug):
+;     ALL 28 vertices' (idx X Y) -- not just 3 samples -- to catch any
+;     single vertex that wrapped off-screen (the earlier PosZ=70 bug hid
+;     in exactly this way: 2 of 3 sampled vertices looked fine). Compact
+;     format: idx/X/Y space-separated per vertex, ", " between vertices,
+;     4 vertices/line -- fits all 28 on one screen. Every X must be <128,
+;     every Y must be <64. ===
+	CALL	CLS
+	CLRB	CrdYPrnSymbol
+	MOVB	#0, TestCol
+	MOVB	#0, CrdXPrnSymbol
+	CLR	R0
+	MOV	#28., R1
+	CALL	VertexDumpLoop
+; === END TEST ===
+	CALL	WTKEY
+
+; === TEST VergesVisible dump (real-ship-data milestone, step 3 debug):
+;     all 13 face-visibility flags for Cobra's normals, one line,
+;     space-separated -- to check backface culling isn't dropping far
+;     more (or fewer) faces than a roughly half-visible split would
+;     suggest for an arbitrary viewing angle. ===
+	CALL	CLS
+	CLRB	CrdYPrnSymbol
+	MOVB	#0, TestCol
+	MOVB	#0, CrdXPrnSymbol
+	CALL	MakeVergesVisible
+	CLR	VDL_Idx
+	MOV	#13., VDL_Count
+10$:	MOV	VDL_Idx, R0
+	MOV	#VergesVisible, R1
+	ADD	R0, R1
+	CLR	R3
+	BISB	(R1), R3
+	CALL	PrintNumber_HL
+	CALL	PrintSpace
+	INC	VDL_Idx
+	DEC	VDL_Count
+	BNE	10$
+	CALL	PrnCrd_CRLF
+; === END TEST ===
+	CALL	WTKEY
+
+; === TEST DrawObject visual (real-ship-data milestone, step 3): draws
+;     Cobra using the same slot state the numeric checks above just
+;     verified stays on-screen. ===
+	CALL	CLS
+	CALL	PrintObject
+; === END TEST ===
 
 	 CALL	WTKEY			; wait for any key
 	 JMP	EXIT
+
+CCResult: .WORD 0
+CrossCheckScratch: .BLKB 6
+
+;------------------------------------------------------------------------------
+; PrintSpace / PrintDivider -- [TEST/DEBUG] print a single space, or
+; " | ", without a CALL-then-BR range restriction (PrintMessage1_A may be
+; far away in the file, so CALL+RETURN here, not a tail-jump).
+;------------------------------------------------------------------------------
+PrintSpace:
+	MOV	#40, R0			; ' '
+	CALL	PrintMessage1_A
+	RETURN
+
+PrintDivider:
+	MOV	#40, R0			; ' '
+	CALL	PrintMessage1_A
+	MOV	#54, R0			; ',' (054 octal/44 decimal -- inside the
+					; 040-137 literal-character range, unlike
+					; '|' at 174 octal which fell into
+					; message-lookup territory instead)
+	CALL	PrintMessage1_A
+	MOV	#40, R0			; ' '
+	CALL	PrintMessage1_A
+	RETURN
+
+;------------------------------------------------------------------------------
+; VertexDumpLoop -- [TEST/DEBUG] prints idx/X/Y (space-separated) for a
+; range of TablCrdPrnVertex entries, " | " between vertices, 4
+; vertices/line.
+; In: R0 = start index, R1 = count
+;------------------------------------------------------------------------------
+VertexDumpLoop:
+	MOV	R0, VDL_Idx
+	MOV	R1, VDL_Count
+	CLR	VDL_LineCount
+10$:	MOV	VDL_Idx, R3
+	CALL	PrintNumber_HL		; index
+	CALL	PrintSpace
+
+	MOV	VDL_Idx, R0
+	ASL	R0
+	MOV	#TablCrdPrnVertex, R1
+	ADD	R0, R1
+	MOV	(R1), CCResult
+	MOV	CCResult, R3
+	SWAB	R3
+	BIC	#177400, R3
+	CALL	PrintNumber_HL		; X
+	CALL	PrintSpace
+	MOV	CCResult, R3
+	BIC	#177400, R3
+	CALL	PrintNumber_HL		; Y
+
+	INC	VDL_LineCount
+	CMP	VDL_LineCount, #4.
+	BLO	11$
+	CALL	PrnCrd_CRLF
+	CLR	VDL_LineCount
+	BR	12$
+11$:	CALL	PrintDivider
+12$:
+	INC	VDL_Idx
+	DEC	VDL_Count
+	BNE	10$
+	CALL	PrnCrd_CRLF
+	RETURN
+
+VDL_Idx: .WORD 0
+VDL_Count: .WORD 0
+VDL_LineCount: .WORD 0
 
 ; --- Title screen (unreachable while TESTS AREA above ends in JMP EXIT;
 ;     to play the real game instead of testing, replace that JMP EXIT
@@ -6473,6 +6707,27 @@ VTXFLG_SIGNY = 100			; bit6
 VTXFLG_SIGNZ = 40			; bit5
 VTXFLG_CULL_ALWAYS = 37		; bits4-0 = 0x1F ("always compute this vertex")
 
+; Ship blueprint header field offsets (ELSHIP.MAC layout, docs/spectrum-elite/
+; Ship-Data-Spectrum.md), confirmed against the assembled .LST byte offsets:
+; field_0..field_7 (8 bytes) + field_8 bounty (word) + field_A/field_B (2
+; bytes) + field_C/E/10 table addresses (3 words) + field_12/13/14 (3 bytes,
+; padded to even) + field_15 rating (word). Only the fields the renderer
+; actually reads get a named offset; the rest stay nameless bytes.
+SHF_VCOUNT = 3				; field_3: vertex count (byte)
+SHF_ECOUNT = 4				; field_4: edge count (byte)
+SHF_NCOUNT = 5				; field_5: normal count (byte)
+SHF_VTABLE = 12.			; field_C: vertex table address (word)
+SHF_ETABLE = 14.			; field_E: edge table address (word)
+SHF_NTABLE = 16.			; field_10: normal table address (word)
+
+; Largest object across all 19 transcribed ships (ELSHIP.MAC): Cobra Mk III
+; is 28 vertices/38 edges; Coriolis station and both asteroid types are 14
+; normals. Scratch buffers sized to these, with headroom, so any blueprint
+; fits without per-object allocation.
+MAXOBJVERTICES = 32.
+MAXOBJEDGES = 40.
+MAXOBJFACES = 16.
+
 ; --- Test shape: a tetrahedron (4 of a cube's 8 corners), local coordinates
 ; small enough to stay well inside the viewport once projected. ---
 TestVertexCount = 4.
@@ -6608,19 +6863,20 @@ AddSignCrdVertex:
 ; minus rotation: WorldCrd[axis] = ObjPos[axis] + Vertex[axis], via
 ; AddSignCrdVertex, for every vertex in the source table.
 ;
-; In:  R5 = source vertex table address (TestVertexCount records, 6 bytes
-;      each, TestShapeVertices layout -- either TestShapeVertices itself,
-;      or RotatedVertices once rotation (RotateAllTestVertices) is used)
+; In:  R5 = source vertex table address (R4 records, 6 bytes each,
+;      TestShapeVertices/Ship_*_Vertices layout -- either a blueprint's raw
+;      vertex table, or RotatedVertices once RotateAllVertices has run)
+;      R4 = vertex count
 ; Out: WorldVertexTable filled, one 12-byte record per vertex:
 ;      SignX(.WORD) MagX(.WORD) SignY(.WORD) MagY(.WORD) SignZ(.WORD) MagZ(.WORD)
 ;      (word-per-field, not packed, to sidestep alignment bookkeeping --
-;      revisit packing once real ship data makes table size matter)
+;      revisit packing once table size actually matters)
 ; Destroys: R0-R5
 ;------------------------------------------------------------------------------
 CalcWorldCrdVertex:
 	MOV	R5, WVSrcPtr
 	MOV	#WorldVertexTable, WVDstPtr
-	MOV	#TestVertexCount, WVCount
+	MOV	R4, WVCount
 10$:
 	MOV	WVSrcPtr, R3
 ; ---- X axis ----
@@ -6681,7 +6937,7 @@ CalcWorldCrdVertex:
 WVSrcPtr: .WORD 0
 WVDstPtr: .WORD 0
 WVCount: .WORD 0
-WorldVertexTable: .BLKW <6.*TestVertexCount>
+WorldVertexTable: .BLKW <6.*MAXOBJVERTICES>
 
 ;------------------------------------------------------------------------------
 ; DivideSignMag -- perspective divide (step 4). Port of Z80 Div_C_DEc_HLa
@@ -6811,6 +7067,79 @@ WorldVtxAddr:
 	RETURN
 
 ;------------------------------------------------------------------------------
+; BuildPrnVertexTable -- projects every vertex currently in WorldVertexTable
+; and caches the packed screen coordinate into TablCrdPrnVertex, indexed by
+; vertex number -- port of the caching half of Z80 MakeTablPrnCrdVertex
+; (3D-Rendering-Spectrum.md #5.4), avoiding re-projecting a shared vertex
+; once per referencing edge.
+;
+; No per-vertex face-visibility cheap-skip (the other half of what real
+; MakeTablPrnCrdVertex does): skipping a vertex whose OWN adjacent faces are
+; all invisible is only safe if every edge touching that vertex is
+; guaranteed to share at least one of those same faces. That's true in the
+; original by construction of the geometry data; we haven't verified it
+; holds the same way here, and getting it wrong would mean an edge that
+; passes its own (separate) face-pair visibility check reading a stale/
+; never-written cache entry. Pure perf optimization either way -- every
+; vertex is unconditionally rotated/placed/projected and cached here.
+;
+; In: R1 = vertex count (WorldVertexTable must already hold that many
+;     records, i.e. CalcWorldCrdVertex has just run with the same count)
+; Destroys: R0-R5
+;------------------------------------------------------------------------------
+BuildPrnVertexTable:
+	MOV	R1, BPV_Count
+	CLR	BPV_Index
+10$:	MOV	BPV_Index, R0
+	CALL	WorldVtxAddr		; R3 = &WorldVertexTable[idx]
+	CALL	ProjectVertex		; R0 = packed screen (X<<8)|Y
+	MOV	BPV_Index, R1
+	ASL	R1			; word index
+	MOV	#TablCrdPrnVertex, R2
+	ADD	R1, R2
+	MOV	R0, (R2)
+	INC	BPV_Index
+	DEC	BPV_Count
+	BNE	10$
+	RETURN
+
+BPV_Count: .WORD 0
+BPV_Index: .WORD 0
+TablCrdPrnVertex: .BLKW MAXOBJVERTICES
+
+;------------------------------------------------------------------------------
+; MakeTablPrnCrdVertex -- top-level "rotate + place + project + cache every
+; vertex" pass, port of the Z80 routine of the same name
+; (3D-Rendering-Spectrum.md #5). Reads the active object's vertex count and
+; vertex table address straight from ObjSlot_BlueprintPtr -- this is the
+; piece that makes the pipeline blueprint-driven instead of hardcoded to
+; the TestShapeVertices tetrahedron. Caller must run CalcMatrixRotate
+; first (RotateAllVertices needs a fresh MatrixRotate).
+;
+; Out: TablCrdPrnVertex filled for every vertex of the active blueprint.
+; Destroys: R0-R5
+;------------------------------------------------------------------------------
+MakeTablPrnCrdVertex:
+	MOV	ObjSlot_BlueprintPtr, R5
+	CLR	R1
+	BISB	SHF_VCOUNT(R5), R1	; R1 = vertex count
+	MOV	R1, MTPV_Count
+	MOV	SHF_VTABLE(R5), R0	; R0 = vertex table address
+	MOV	#RotatedVertices, R2
+	CALL	RotateAllVertices	; R0=src, R1=count, R2=dst -- rotates
+					; into RotatedVertices
+
+	MOV	#RotatedVertices, R5
+	MOV	MTPV_Count, R4
+	CALL	CalcWorldCrdVertex	; R5=src, R4=count -- fills WorldVertexTable
+
+	MOV	MTPV_Count, R1
+	CALL	BuildPrnVertexTable	; R1=count -- fills TablCrdPrnVertex
+	RETURN
+
+MTPV_Count: .WORD 0
+
+;------------------------------------------------------------------------------
 ; PrintTestObject -- edge-walk draw loop (step 5/6, port of PrintObject,
 ; 3D-Rendering-Spectrum.md #8). Walks TestShapeEdges, checks TestVergesVisible
 ; against the edge's face-pair byte, and -- if at least one bordering face
@@ -6818,7 +7147,7 @@ WorldVtxAddr:
 ; (still deferred; edges always carry the 0x1F "always draw" sentinel).
 ;
 ; Caller must run CalcVisibleVerges (fresh VergesVisible flags) before
-; calling this, same as CalcMatrixRotate must run before RotateAllTestVertices.
+; calling this, same as CalcMatrixRotate must run before RotateAllVertices.
 ;
 ; hint=0 is safe here: this test shape's vertices, once projected via
 ; ScreenCenterX/Y +/- a small ratio (see ProjectVertex), always land
@@ -6868,6 +7197,104 @@ PWEdgePtr: .WORD 0
 PWCount: .WORD 0
 PWPoint1: .WORD 0
 PWPoint2: .WORD 0
+
+;------------------------------------------------------------------------------
+; PrintObject -- generalized edge-walk draw loop, port of Z80 PrintObject
+; (3D-Rendering-Spectrum.md #8), for real blueprint data. Differs from
+; PrintTestObject (kept as-is for the tetrahedron test) in three ways:
+;   1. Edge count/table come from ObjSlot_BlueprintPtr, not TestShapeEdges.
+;   2. Endpoint coordinates come from the TablCrdPrnVertex cache
+;      MakeTablPrnCrdVertex already built, not a fresh WorldVtxAddr+
+;      ProjectVertex call per edge.
+;   3. Distance-cull check (deferred until now): an edge whose cull byte
+;      isn't the 0x1F "always draw" sentinel is skipped once
+;      ObjSlot_DistanceToObj reaches that threshold, matching Z80's
+;      `cp c` / `jr nc` in PrintObject's edge loop exactly.
+;
+; hint=0 (see PrintTestObject's note): only valid as long as every cached
+; vertex actually lands on-screen at the calibrated placement -- verify
+; numerically before trusting a draw using this routine on a new object.
+;
+; Requires: CalcMatrixRotate, MakeTablPrnCrdVertex, and MakeVergesVisible
+; already run this frame.
+; Destroys: R0-R5
+;------------------------------------------------------------------------------
+PrintObject:
+	MOV	ObjSlot_BlueprintPtr, R5
+	CLR	R0
+	BISB	SHF_ECOUNT(R5), R0	; edge count
+	MOV	R0, PO_Count
+	MOV	SHF_ETABLE(R5), R0	; edge table address
+	MOV	R0, PO_EdgePtr
+10$:
+; ---- distance cull ----
+	MOV	PO_EdgePtr, R5
+	CLR	R0
+	BISB	(R5), R0		; edge's cull threshold byte
+	CMP	R0, #VTXFLG_CULL_ALWAYS
+	BEQ	12$			; 0x1F sentinel -- always draw
+	CLR	R1
+	MOV	ObjSlot_DistanceToObj, R1
+	CMP	R1, R0
+	BLO	12$			; DistanceToObj < threshold -- still in range
+	JMP	20$			; too far -- skip this edge
+12$:
+; ---- face visibility ----
+	MOV	PO_EdgePtr, R5
+	CLR	R0
+	BISB	3(R5), R0		; edge's face-pair byte
+	CALL	TestVergesVisible
+	TST	R0
+	BEQ	20$			; neither face visible -- skip this edge
+
+; ---- fetch cached endpoint coordinates ----
+	MOV	PO_EdgePtr, R5
+	CLR	R0
+	BISB	1(R5), R0		; edge's vertex-index #1
+	ASL	R0
+	MOV	#TablCrdPrnVertex, R1
+	ADD	R0, R1
+	MOV	(R1), PO_Point1
+
+	MOV	PO_EdgePtr, R5
+	CLR	R0
+	BISB	2(R5), R0		; edge's vertex-index #2
+	ASL	R0
+	MOV	#TablCrdPrnVertex, R1
+	ADD	R0, R1
+	MOV	(R1), PO_Point2
+
+	MOV	PO_Point1, R3
+	MOV	PO_Point2, R2
+	CLR	R4			; hint=0 -- see note above
+	CALL	PrnLineInBuf_clip
+
+20$:	MOV	PO_EdgePtr, R5
+	ADD	#4, R5
+	MOV	R5, PO_EdgePtr
+	DEC	PO_Count
+	BNE	10$
+	RETURN
+
+PO_Count: .WORD 0
+PO_EdgePtr: .WORD 0
+PO_Point1: .WORD 0
+PO_Point2: .WORD 0
+
+;------------------------------------------------------------------------------
+; DrawObject -- top-level "draw one object" entry point, port of Z80
+; objPrnObj's rendering sequence (elite.asm:25290): CalcMatrixRotate,
+; MakeTablPrnCrdVertex, MakeVergesVisible (Z80's CalcVisibleVerges call),
+; PrintObject, in that order. Reads ObjSlot_BlueprintPtr/position/
+; orientation/distance -- caller just sets up the slot and calls this.
+; Destroys: R0-R5
+;------------------------------------------------------------------------------
+DrawObject:
+	CALL	CalcMatrixRotate
+	CALL	MakeTablPrnCrdVertex
+	CALL	MakeVergesVisible
+	CALL	PrintObject
+	RETURN
 
 ;==============================================================================
 ; Rotation matrix + per-vertex rotation (3D-Rendering-Spectrum.md #2, #4).
@@ -7318,13 +7745,17 @@ RCV_ZSign: .WORD 0
 RCV_ZMag: .WORD 0
 
 ;------------------------------------------------------------------------------
-; RotateAllTestVertices -- calls RotateCrdVertex for every vertex in
-; TestShapeVertices, writing results into RotatedVertices.
+; RotateAllVertices -- calls RotateCrdVertex for every vertex in a source
+; table, writing results into RotatedVertices. Generalized (was
+; RotateAllTestVertices, hardcoded to TestShapeVertices/TestVertexCount) so
+; it can rotate any blueprint's vertex table, not just the test tetrahedron.
+;
+; In: R0 = source vertex table address, R1 = vertex count
 ;------------------------------------------------------------------------------
-RotateAllTestVertices:
-	MOV	#TestShapeVertices, RAV_Src
+RotateAllVertices:
+	MOV	R0, RAV_Src
 	MOV	#RotatedVertices, RAV_Dst
-	MOV	#TestVertexCount, RAV_Count
+	MOV	R1, RAV_Count
 10$:	MOV	RAV_Src, R3
 	MOV	RAV_Dst, R4
 	CALL	RotateCrdVertex
@@ -7341,7 +7772,7 @@ RotateAllTestVertices:
 RAV_Src: .WORD 0
 RAV_Dst: .WORD 0
 RAV_Count: .WORD 0
-RotatedVertices: .BLKB <6.*TestVertexCount>
+RotatedVertices: .BLKB <6.*MAXOBJVERTICES>
 
 AnimFrameCount: .WORD 0
 
@@ -7359,14 +7790,17 @@ AnimFrameCount: .WORD 0
 ;==============================================================================
 
 ;------------------------------------------------------------------------------
-; RotateAllTestNormals -- calls RotateCrdVertex for every normal in
-; TestShapeNormals, writing results into RotatedNormals. Mirrors
-; RotateAllTestVertices exactly.
+; RotateAllNormals -- calls RotateCrdVertex for every normal in a source
+; table, writing results into RotatedNormals. Generalized (was
+; RotateAllTestNormals, hardcoded to TestShapeNormals/TestFaceCount) --
+; mirrors RotateAllVertices exactly.
+;
+; In: R0 = source normal table address, R1 = normal count
 ;------------------------------------------------------------------------------
-RotateAllTestNormals:
-	MOV	#TestShapeNormals, RAN_Src
+RotateAllNormals:
+	MOV	R0, RAN_Src
 	MOV	#RotatedNormals, RAN_Dst
-	MOV	#TestFaceCount, RAN_Count
+	MOV	R1, RAN_Count
 10$:	MOV	RAN_Src, R3
 	MOV	RAN_Dst, R4
 	CALL	RotateCrdVertex
@@ -7383,7 +7817,7 @@ RotateAllTestNormals:
 RAN_Src: .WORD 0
 RAN_Dst: .WORD 0
 RAN_Count: .WORD 0
-RotatedNormals: .BLKB <6.*TestFaceCount>
+RotatedNormals: .BLKB <6.*MAXOBJFACES>
 
 ;------------------------------------------------------------------------------
 ; AddNormalCrd -- world-placement add for normals: AddNormalTable[face] =
@@ -7392,8 +7826,8 @@ RotatedNormals: .BLKB <6.*TestFaceCount>
 ; AddNormalTable (kept separate from WorldVertexTable so normal and vertex
 ; world-placement don't have to be sequenced relative to each other).
 ;
-; In: R5 = source normal table (TestFaceCount records, 6-byte
-;     TestShapeVertices-layout records -- i.e. RotatedNormals)
+; In: R5 = source normal table (R4 records, 6-byte TestShapeVertices-layout
+;     records -- i.e. RotatedNormals), R4 = normal count
 ; Out: AddNormalTable filled, one 12-byte record per face (word-pair
 ;      SignX,MagX,SignY,MagY,SignZ,MagZ, same layout as WorldVertexTable)
 ; Destroys: R0-R5
@@ -7401,7 +7835,7 @@ RotatedNormals: .BLKB <6.*TestFaceCount>
 AddNormalCrd:
 	MOV	R5, ANSrcPtr
 	MOV	#AddNormalTable, ANDstPtr
-	MOV	#TestFaceCount, ANCount
+	MOV	R4, ANCount
 10$:
 	MOV	ANSrcPtr, R3
 ; ---- X axis ----
@@ -7462,7 +7896,7 @@ AddNormalCrd:
 ANSrcPtr: .WORD 0
 ANDstPtr: .WORD 0
 ANCount: .WORD 0
-AddNormalTable: .BLKW <6.*TestFaceCount>
+AddNormalTable: .BLKW <6.*MAXOBJFACES>
 
 ;------------------------------------------------------------------------------
 ; DotProduct3 -- sign-magnitude 3-vector dot product: 3 signed terms via
@@ -7535,23 +7969,26 @@ DP3_T3Mag: .WORD 0
 ;------------------------------------------------------------------------------
 ; CalcVisibleVerges -- port of Z80 CalcVisibleVerges: for every face, dot
 ; the rotated normal against (rotated normal + object position), and
-; record visibility by the result's sign. Caller must run
-; RotateAllTestNormals and AddNormalCrd first (fresh per frame, same as
-; CalcMatrixRotate/RotateAllTestVertices).
+; record visibility by the result's sign. Caller must run RotateAllNormals
+; and AddNormalCrd first (fresh per frame, same as
+; CalcMatrixRotate/RotateAllVertices).
 ;
-; Sign convention: visible when the dot product is negative. Ported from
-; the Z80 comment ("if the top bit of the result is set... face visible")
-; under the sign-magnitude equivalent of that bit test; flip the BEQ/branch
-; below if faces turn out to cull backwards once checked visually.
+; Sign convention: visible when the dot product is POSITIVE. Originally
+; ported as negative=visible per the Z80 comment ("if the top bit of the
+; result is set... face visible"), but real Cobra data showed only 3 of
+; 13 faces visible under that reading -- suspiciously culled-heavy for an
+; arbitrary viewing angle -- so this is flipped from the first attempt;
+; confirm against a visual draw before trusting it further.
 ;
-; Out: VergesVisible[0..TestFaceCount-1], each 0 or 1
+; In: R1 = normal/face count
+; Out: VergesVisible[0..count-1], each 0 or 1
 ; Destroys: R0-R5
 ;------------------------------------------------------------------------------
 CalcVisibleVerges:
 	MOV	#RotatedNormals, CVV_NormPtr
 	MOV	#AddNormalTable, CVV_AddPtr
 	MOV	#VergesVisible, CVV_VisPtr
-	MOV	#TestFaceCount, CVV_Count
+	MOV	R1, CVV_Count
 10$:
 ; ---- A = AddNormalTable[face] (word-pair format) ----
 	MOV	CVV_AddPtr, R5
@@ -7590,11 +8027,11 @@ CalcVisibleVerges:
 
 	CALL	DotProduct3		; R0 = sign of the dot product
 	MOV	CVV_VisPtr, R5
-	CLR	R1
-	BIT	#CRDSIGN_NEG, R0
-	BEQ	4$
-	MOV	#1, R1
-4$:	MOVB	R1, (R5)
+	MOV	#1, R1			; flipped from the original negative=visible
+	BIT	#CRDSIGN_NEG, R0	; guess: real Cobra data showed only 3/13
+	BEQ	4$			; faces "visible" under that convention,
+	CLR	R1			; suspiciously culled-heavy -- try positive
+4$:	MOVB	R1, (R5)		; = visible instead
 
 	MOV	CVV_NormPtr, R5
 	ADD	#6, R5
@@ -7613,7 +8050,36 @@ CVV_NormPtr: .WORD 0
 CVV_AddPtr: .WORD 0
 CVV_VisPtr: .WORD 0
 CVV_Count: .WORD 0
-VergesVisible: .BLKB TestFaceCount
+VergesVisible: .BLKB MAXOBJFACES
+
+;------------------------------------------------------------------------------
+; MakeVergesVisible -- top-level "rotate + place + dot-product every
+; normal" pass for the active blueprint, mirroring MakeTablPrnCrdVertex's
+; role for vertices. Reads the normal count and normal table address
+; straight from ObjSlot_BlueprintPtr. Caller must run CalcMatrixRotate
+; first (RotateAllNormals needs a fresh MatrixRotate).
+;
+; Out: VergesVisible filled for every normal of the active blueprint.
+; Destroys: R0-R5
+;------------------------------------------------------------------------------
+MakeVergesVisible:
+	MOV	ObjSlot_BlueprintPtr, R5
+	CLR	R1
+	BISB	SHF_NCOUNT(R5), R1	; R1 = normal count
+	MOV	R1, MVV_Count
+	MOV	SHF_NTABLE(R5), R0	; R0 = normal table address
+	MOV	#RotatedNormals, R2
+	CALL	RotateAllNormals	; R0=src, R1=count, R2=dst
+
+	MOV	#RotatedNormals, R5
+	MOV	MVV_Count, R4
+	CALL	AddNormalCrd		; R5=src, R4=count -- fills AddNormalTable
+
+	MOV	MVV_Count, R1
+	CALL	CalcVisibleVerges	; R1=count -- fills VergesVisible
+	RETURN
+
+MVV_Count: .WORD 0
 
 ;------------------------------------------------------------------------------
 ; TestVergesVisible -- port of Z80 TestVergesVisible: checks the low
