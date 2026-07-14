@@ -1753,7 +1753,7 @@ ClsAndPrintRamk:
 	CALL	CLS			; clear the screen
 ;	fall through into PrintRamk
 PrintRamk:
-	MMODE5				; О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫ О©╫О©╫О©╫О©╫О©╫ О©╫О©╫О©╫О©╫О©╫О©╫ 5
+	MMODE5				; Set memory mode 5
 ; Top edge: scan-line 0, 32. columns, all 8 pixels
 ; Bottom edge: scan-line 191., 32. columns
 	MOV	#SCRTOP, R3
@@ -1773,7 +1773,7 @@ PrintRamk:
 	ADD	R5, R3			; next line
 	ADD	R5, R4			; next line
 	SOB	R2, 3$
-	MMODE1				; О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫ О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫ О©╫О©╫О©╫О©╫О©╫ О©╫О©╫О©╫О©╫О©╫О©╫
+	MMODE1				; Set primary memory mode
 ; Cursor to X=0, Y=1
 	CLRB	CrdXPrnSymbol
 	MOVB	#1, CrdYPrnSymbol
@@ -2661,7 +2661,7 @@ halfNoClipNoFill_3:
 	BLOS	halfNoClipNoFill_4	; DrawY <= bot: continue
 	JMP	halfNoClipNoFill_e	; DrawY > bot: exit (too far for branch)
 
-; Z80 loc_877B: Y Bresenham Б─■ R5 += e'; e'++; R5 += e'
+; Z80 loc_877B: Y Bresenham — R5 += e'; e'++; R5 += e'
 ; if R5 < 0: draw next row; if R5 >= 0: x-step needed
 halfNoClipNoFill_4:
 	ADD	NoClipE, R5
@@ -2703,7 +2703,7 @@ halfNoClipNoFill_6:
 	CMP	R2, R3
 	BHI	halfNoClipNoFill_e
 
-; Z80 loc_878C: Bresenham X Б─■ R5 += bc'; c'++; if c'==0: done; R5 += bc'
+; Z80 loc_878C: Bresenham X — R5 += bc'; c'++; if c'==0: done; R5 += bc'
 ; if R5 < 0: back to main loop; if R5 >= 0: another x-step needed
 halfNoClipNoFill_7:
 	ADD	NoClipC, R5
