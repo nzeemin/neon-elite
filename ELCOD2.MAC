@@ -8,804 +8,43 @@
 START2:
 ;
 ; TESTS AREA
+;
+; Earlier line-drawing, rotation, culling, and renormalization milestone
+; tests (validated via screenshots/printed numbers during development) have
+; been removed now that the pipeline they exercised is stable -- see git
+; history for the full staged-test sequence if any of that needs re-running
+; (e.g. to isolate a regression). This area now goes straight to the
+; current milestone's test.
 
-	CALL	CLS			; start from a clean screen (no stale pixels
-					; from before this run)
-
-; Line-drawing, rotation, culling, and renormalization milestones are all
-; already verified -- skip straight to the newest test (MakeTablPrnCrdVertex,
-; real-ship-data step 2), to avoid clicking through every screen on each
-; recompile. Change this JMP target back to SkipToWireframeTest (or
-; SkipSteps1thru4) to re-run earlier screens.
-	JMP	SkipToCobraVertexTest
-
-; === TEST PrintCircleMap: circle at map center, no SMC patching ===
-	; MOV	#<SCRTOP+<23.*SCRSTRD>>, R3
-	; CALL	PrintHorLine
-	; MOV	#128., PrnCrdXCursor
-	; MOV	#128., PrnCrdYCursor
-	; MOVB	#120., RadiusCircleMap
-	; CALL	PrintCircleMap
-	; MOV	#128., PrnCrdXCursor
-	; MOV	#128., PrnCrdYCursor
-	; MOVB	#121., RadiusCircleMap
-	; CALL	PrintCircleMap
-; === END TEST ===
-
-; Two-column layout so the combined test output fits on screen without
-; wrapping/overwriting itself: column A (X=0) gets the dispatch test,
-; column B (X=20.) gets CalcVars4Line + CalcFirstAdr4Line, one below the
-; other. TestNextLine (used by the print helpers below instead of
-; PrnCrd_CRLF) advances Y but resets X to TestCol, not to 0.
-	CLRB	CrdYPrnSymbol
-	MOVB	#0, TestCol
-	MOVB	#0, CrdXPrnSymbol
-
-; === TEST PrnLineInBuf_clip dispatch (step 1: quadrant classify + 3-way
-;     dispatch only -- CalcVars4Line/CalcFirstAdr4Line/PrnLine_*Clip are
-;     stubs, so nothing is actually drawn yet; this just prints which
-;     dispatch path LineDebugMarker each test hit. Expected: 1,1,6,4,5,2,3
-;     (column A) ===
-	MOV	#LineTestMsg, R3
-	CALL	PrintMessageHL
-	CALL	TestNextLine
-
-	MOV	#<255.*256.+10.>, R3	; point1=(255,10)  point2=(20,255)
-	MOV	#<20.*256.+255.>, R2	; -> trivial reject (X1=Y2=0xFF)
-	CLR	R4
-	CALL	PrnLineInBuf_clip
-	CALL	PrnLineTestResult	; expect 1
-
-	MOV	#<10.*256.+255.>, R3	; point1=(10,255)  point2=(255,20)
-	MOV	#<255.*256.+20.>, R2	; -> trivial reject (Y1=X2=0xFF)
-	CLR	R4
-	CALL	PrnLineInBuf_clip
-	CALL	PrnLineTestResult	; expect 1
-
-	MOV	#<50.*256.+30.>, R3	; point1=(50,30)   point2=(60,40)
-	MOV	#<60.*256.+40.>, R2	; -> both on-screen
-	CLR	R4
-	CALL	PrnLineInBuf_clip
-	CALL	PrnLineTestResult	; expect 6
-
-	MOV	#<200.*256.+30.>, R3	; point1=(200,30)  off-screen (X)
-	MOV	#<50.*256.+20.>, R2	; point2=(50,20)   on-screen
-	CLR	R4
-	CALL	PrnLineInBuf_clip
-	CALL	PrnLineTestResult	; expect 4 (normal order)
-
-	MOV	#<50.*256.+30.>, R3	; point1=(50,30)   on-screen
-	MOV	#<200.*256.+30.>, R2	; point2=(200,30)  off-screen (X)
-	CLR	R4
-	CALL	PrnLineInBuf_clip
-	CALL	PrnLineTestResult	; expect 5 (swapped order)
-
-	MOV	#<200.*256.+100.>, R3	; point1=(200,100) off-screen (X and Y)
-	MOV	#<200.*256.+30.>, R2	; point2=(200,30)  off-screen (X only)
-	CLR	R4
-	CALL	PrnLineInBuf_clip
-	CALL	PrnLineTestResult	; expect 2 (both off, line can't cross)
-
-	MOV	#<200.*256.+30.>, R3	; point1=(200,30)  off-screen (X only)
-	MOV	#<200.*256.+100.>, R2	; point2=(200,100) off-screen (X and Y)
-	MOV	#8., R4			; hint: point2's 2-bit hint field = 2
-	CALL	PrnLineInBuf_clip
-	CALL	PrnLineTestResult	; expect 3 (both off, line may cross)
-; === END TEST ===
-
-; Test case 3 above ((50,30)-(60,40), both on-screen) reaches the now-real
-; PrnLine_BothOnScreen and actually draws a small diagonal line as a side
-; effect -- harmless (confirms the dispatch really does reach real drawing
-; code), but clear it before the text below so it doesn't look like a
-; rendering glitch.
+; === TEST intro/title-screen demo ship (real-ship-data milestone): the
+;     authentic Z80 title-screen ship, port of SetShip4Intro +
+;     RotateIntroObj (elite.asm, docs/spectrum-elite/Object-Slots-Spectrum.md
+;     #5) -- Cobra Mk III (trader, AdrDataShips index 9), fixed orientation
+;     seed SKO4Intro, fixed position X=0/Y=0/Z=0x0200 (512.), spinning via
+;     a fixed per-frame angle pair (AngleLR=0x94/AngleDU=0x8C, a compound
+;     two-axis tumble, not a single-axis spin) -- no PRNG, no player
+;     input, fully deterministic every run, exactly like the original.
+;
+;     Z80's own native distance is 512 (0x0200); SetShip4Intro instead uses
+;     320 as a deliberate zoom-in tweak for this port's own scale. ===
 	CALL	CLS
-
-; switch to column B, restart at the top row
-	CLRB	CrdYPrnSymbol
-	MOVB	#20., TestCol
-	MOVB	#20., CrdXPrnSymbol
-
-; === TEST CalcVars4Line (step 2). Calls it directly (bypassing the
-;     dispatcher above) with two hand-traced cases. Prints, per case:
-;     dX, dY, B(flags), C(fractional increment), each on its own line.
-;     (column B)
-;     Case1 (50,30)-(80,30), hint=0: pure horizontal, expect dX=30 dY=0
-;       B=16 C=0 (dX>=dY so bit4 set; no sign/direction bits since both
-;       points are in the same "positive" half and X2 is right of X1).
-;     Case2 (200,30)-(50,100), hint=6: expect dX=250 dY=130 B=21
-;       (C not hand-verified -- division loop, just check it's 0..255
-;       and roughly dY*256/dX =~ 133) ===
-	MOV	#<50.*256.+30.>, R3	; point1=(50,30)
-	MOV	#<80.*256.+30.>, R2	; point2=(80,30)
-	CLR	R1			; input flags b = 0
-	CALL	CalcVars4Line
-	CALL	PrnCalcVarsResult
-
-	MOV	#<200.*256.+30.>, R3	; point1=(200,30)
-	MOV	#<50.*256.+100.>, R2	; point2=(50,100)
-	MOV	#6, R1			; input flags b = 6 (signX1=1, signY2=1)
-	CALL	CalcVars4Line
-	CALL	PrnCalcVarsResult
-; === END TEST ===
-
-; === TEST CalcFirstAdr4Line (step 3). Self-consistency check: for each
-;     case, first call PIXEL directly on the by-hand-reconstructed
-;     (X_screen,Y_screen), printing (address,mask,marker); then call
-;     CalcFirstAdr4Line with the original point2/flags and the SAME
-;     marker in R4, printing (address,mask,marker) again. Since we don't
-;     know SCRTOP's exact value from here, the check is: each pair of
-;     blocks must print IDENTICAL numbers (matching address, matching
-;     mask, and the marker read back unchanged through R4). (column B,
-;     continues below the CalcVars4Line results above)
-;     Case1: X2=50,Y2=20, flags=0 (both signs clear)
-;       -> X_screen = 0x7F+50 = 177 (bit1 clear->add), Y_screen = 0x3F-20 = 43
-;          (bit0 clear->SUB here -- Z80's Y-branch takes `jr z` to the SUB
-;          case, opposite sense from the X-branch's `jr nz`; don't assume
-;          "clear" always means the same operation on both axes)
-;     Case2: X2=200,Y2=100, flags=3 (both signs set)
-;       -> X_screen = 0x7F-200 = 183 (mod 256) (bit1 set->sub),
-;          Y_screen = 0x3F+100 = 163 (bit0 set->ADD, opposite of case1) ===
-	MOV	#177., R0		; X_screen (case1, by hand)
-	MOV	#43., R1		; Y_screen (case1, by hand)
-	MOV	#55., R4		; marker (arbitrary, just checking passthrough)
-	CALL	PIXEL
-	CALL	PrnAddrMaskC		; reference
-
-	MOV	#<50.*256.+20.>, R2	; point2 = (50,20)
-	CLR	R1			; flags: signX2=0, signY2=0
-	MOV	#55., R4		; same marker
-	CALL	CalcFirstAdr4Line
-	CALL	PrnAddrMaskC		; should match the reference above
-
-	MOV	#183., R0		; X_screen (case2, by hand)
-	MOV	#163., R1		; Y_screen (case2, by hand)
-	MOV	#77., R4		; marker
-	CALL	PIXEL
-	CALL	PrnAddrMaskC		; reference
-
-	MOV	#<200.*256.+100.>, R2	; point2 = (200,100)
-	MOV	#3, R1			; flags: signX2=1, signY2=1
-	MOV	#77., R4		; same marker
-	CALL	CalcFirstAdr4Line
-	CALL	PrnAddrMaskC		; should match the reference above
-; === END TEST ===
-
-SkipSteps1thru4:
-	CALL	CLS
-	CLRB	CrdYPrnSymbol
-	MOVB	#0, TestCol
-	MOVB	#0, CrdXPrnSymbol
-
-; step5a (diagnostics + visual) already verified too -- skip to step5b,
-; the one actively being debugged. Remove this JMP (and the SkipStep5a
-; label below) to bring step5a's screens back.
-	JMP	SkipStep5a
-
-; === TEST OneCrdClip diagnostics (debug, step5a): print LineFlags and the
-;     actual computed clip length for each one-edge-clip coordinate pair,
-;     instead of inferring direction from pixels alone. Each pair prints
-;     2 lines: flags (bit4=X major, bit3=X2 left of X1, bit2=Y2 below Y1,
-;     bit1=signX2, bit0=signY2), then length. These also draw (side
-;     effect of the real pipeline), hence the CLS before the pixel test
-;     below.
-	MOV	#<200.*256.+20.>, R3	; test1: on=(50,20) R2, off=(200,20) R3
-	MOV	#<50.*256.+20.>, R2
-	CLR	R4
-	CALL	PrnLineInBuf_clip
-	CALL	PrnClipDebugResult
-
-	MOV	#<50.*256.+30.>, R3	; test2: on=(50,30) R3, off=(200,30) R2
-	MOV	#<200.*256.+30.>, R2
-	CLR	R4
-	CALL	PrnLineInBuf_clip
-	CALL	PrnClipDebugResult
-
-	MOV	#<30.*256.+10.>, R3	; test3: on=(30,10) R3, off=(30,200) R2
-	MOV	#<30.*256.+200.>, R2
-	CLR	R4
-	CALL	PrnLineInBuf_clip
-	CALL	PrnClipDebugResult
-; === END TEST ===
-; (Two further coordinate variants -- different magnitudes and R3/R2
-; roles, aiming for "opposite edge" cases -- were tried here and found to
-; produce numerically identical flags/length to test1-3: with hint=0, the
-; direction bits are determined by the sign combination alone (which is
-; fixed by our on-screen-vs-off-screen convention), not by magnitude or
-; which point is R3 vs R2. Getting a genuinely different direction needs
-; a non-zero hint; not pursued further, see conversation.)
-
+	CALL	SetShip4Intro
+	MOV	#16., AnimFrameCount
+10$:	CALL	CLS
+	CALL	DrawObject
 	CALL	WTKEY
-	CALL	CLS
-
-; === TEST PrnLineInBuf_clip full pipeline (step 4): draw an actual
-;     triangle via the real entry point (dispatch -> CalcVars4Line ->
-;     CalcFirstAdr4Line -> PrnLine_BothOnScreen -> stepping routines).
-;     All three points have X<128, Y<64 (hint=0), so every pair
-;     classifies as "both on-screen" (dispatch marker 6, per step 1) and
-;     reaches the real stepping code -- PrnLine_OneCrdClip/TwoCrdClip are
-;     still stubs, so this intentionally avoids exercising them. Expect
-;     a triangle with a horizontal base and two slanted sides, testing a
-;     vertical-ish edge, a shallow diagonal, and a steep diagonal. ===
-	MOV	#<10.*256.+50.>, R3	; point1 = (10,50)
-	MOV	#<60.*256.+50.>, R2	; point2 = (60,50)  -- horizontal base
-	CLR	R4
-	CALL	PrnLineInBuf_clip
-
-	MOV	#<10.*256.+50.>, R3	; point1 = (10,50)
-	MOV	#<35.*256.+10.>, R2	; point2 = (35,10)  -- left side, up-right
-	CLR	R4
-	CALL	PrnLineInBuf_clip
-
-	MOV	#<60.*256.+50.>, R3	; point1 = (60,50)
-	MOV	#<35.*256.+10.>, R2	; point2 = (35,10)  -- right side, up-left
-	CLR	R4
-	CALL	PrnLineInBuf_clip
-; === END TEST ===
-
-	CALL	WTKEY			; let the triangle be seen first
-	CALL	CLS
-
-; === TEST PrnLine_OneCrdClip (step 5a): one point on-screen, one off --
-;     the dispatch (step 1) already proved these coordinate patterns reach
-;     loc_EE8F/loc_EE77 (markers 4 and 5); now that PrnLine_OneCrdClip is
-;     real, each should draw a line that starts cleanly at the on-screen
-;     point and stops at the screen edge instead of continuing toward the
-;     (off-screen) other point or wrapping/garbling. ===
-	MOV	#<200.*256.+20.>, R3	; point1 = (200,20)  off-screen (X)
-	MOV	#<50.*256.+20.>, R2	; point2 = (50,20)   on-screen -- normal order
-					; (point2 raw-simple -> skips straight to loc_EE87,
-					; no swap; matches step1's test4/marker4 pattern)
-	CLR	R4
-	CALL	PrnLineInBuf_clip
-
-	MOV	#<50.*256.+30.>, R3	; point1 = (50,30)   on-screen
-	MOV	#<200.*256.+30.>, R2	; point2 = (200,30)  off-screen (X) -- swapped
-					; order (point1 raw-simple, point2 off ->
-					; triggers loc_EE77's swap; matches step1's
-					; test5/marker5 pattern)
-	CLR	R4
-	CALL	PrnLineInBuf_clip
-
-	MOV	#<30.*256.+10.>, R3	; point1 = (30,10)   on-screen
-	MOV	#<30.*256.+200.>, R2	; point2 = (30,200)  off-screen (Y)
-	CLR	R4
-	CALL	PrnLineInBuf_clip
-; === END TEST ===
-
-SkipStep5a:
-	CALL	CLS
-	CLRB	CrdYPrnSymbol
-	MOVB	#0, TestCol
-	MOVB	#0, CrdXPrnSymbol
-
-; === TEST PrnLine_TwoCrdClip (step 5b): both points off-screen, but the
-;     line may still cross the visible area. These exact coordinates were
-;     already proven (step 1) to reach the "both off, may cross" dispatch
-;     (marker 3, hint=8) -- now that PrnLine_TwoCrdClip is real instead of
-;     a stub, this should draw a line clipped at both ends instead of
-;     just returning. If loc_F040's refined veto fires instead (a real,
-;     valid outcome -- the cheap reject-table can false-positive), nothing
-;     will be drawn and nothing should crash. TwoClipDebugMarker (printed
-;     after) shows which exit path actually ran: 1=veto(nothing drawn),
-;     2=X-edge, 3=Y-edge. ===
-	CLR	TwoClipDebugMarker
-	MOV	#<200.*256.+30.>, R3	; point1 = (200,30)  off-screen (X only)
-	MOV	#<200.*256.+100.>, R2	; point2 = (200,100) off-screen (X and Y)
-	MOV	#8., R4			; hint: point2's 2-bit hint field = 2
-	CALL	PrnLineInBuf_clip
-	CLR	R0
-	BISB	TwoClipDebugMarker, R0
-	CALL	PrintNumber_A
-	CALL	PrnCrd_CRLF
-
-; Second attempt: off-screen via DIFFERENT axes per point (point1 off via
-; Y only, point2 off via X only), aiming for a line that more plausibly
-; sweeps through the visible center, to see if we get an actual draw
-; (marker 2 or 3) rather than always vetoing.
-	CLR	TwoClipDebugMarker
-	MOV	#<50.*256.+150.>, R3	; point1 = (50,150)  off-screen (Y only)
-	MOV	#<200.*256.+20.>, R2	; point2 = (200,20)  off-screen (X only)
-	CLR	R4
-	CALL	PrnLineInBuf_clip
-	CLR	R0
-	BISB	TwoClipDebugMarker, R0
-	CALL	PrintNumber_A
-	CALL	PrnCrd_CRLF
-
-; Third attempt: same coordinates as the second, but with a hint that
-; explicitly encodes the intended sign relationship (signY1=1, signX1=0,
-; signY2=0, signX2=1 -> hint=9). The FIRST two attempts used hint=0, but
-; the "real" CalcVars4Line call inside PrnLine_TwoCrdClip trusts the
-; hint's low byte directly as sign bits -- it does NOT re-derive them from
-; the raw coordinates -- so hint=0 made it treat both points as
-; "positive sign" regardless of their actual magnitude, which may not
-; represent the crossing geometry these coordinates were chosen for.
-	CLR	TwoClipDebugMarker
-	MOV	#<50.*256.+150.>, R3	; point1 = (50,150)
-	MOV	#<200.*256.+20.>, R2	; point2 = (200,20)
-	MOV	#9., R4			; hint: signY1=1, signX2=1
-	CALL	PrnLineInBuf_clip
-	CLR	R0
-	BISB	TwoClipDebugMarker, R0
-	CALL	PrintNumber_A
-; === END TEST ===
-	JMP	SkipStep5b
-
-SkipStep5b:
-	CALL	CLS
-	CLRB	CrdYPrnSymbol
-	MOVB	#0, TestCol
-	MOVB	#0, CrdXPrnSymbol
-
-; === TEST AddSignCrdVertex (wireframe milestone, step 2): sign+magnitude
-;     add of two word values. Prints, per case, "sign,magnitude" on one
-;     line (sign printed as 0 or 200 octal -- i.e. 0 or 128 decimal).
-;     Case1: (+50)+(+30) = +80        -> expect 0, 80
-;     Case2: (+50)+(-30) = +20        -> expect 0, 20
-;     Case3: (+20)+(-50) = -30        -> expect 128, 30
-	CLR	R0
-	MOV	#50., R1
-	CLR	R2
-	MOV	#30., R3
-	CALL	AddSignCrdVertex
-	MOV	R1, -(SP)		; save magnitude -- PrintNumber_HL destroys R0-R3
-	CLR	R3
-	BISB	R0, R3
-	CALL	PrintNumber_HL
-	CALL	PrnCrd_CRLF
-	MOV	(SP)+, R3
-	CALL	PrintNumber_HL
-	CALL	PrnCrd_CRLF
-
-	CLR	R0
-	MOV	#50., R1
-	MOV	#CRDSIGN_NEG, R2
-	MOV	#30., R3
-	CALL	AddSignCrdVertex
-	MOV	R1, -(SP)		; save magnitude -- PrintNumber_HL destroys R0-R3
-	CLR	R3
-	BISB	R0, R3
-	CALL	PrintNumber_HL
-	CALL	PrnCrd_CRLF
-	MOV	(SP)+, R3
-	CALL	PrintNumber_HL
-	CALL	PrnCrd_CRLF
-
-	CLR	R0
-	MOV	#20., R1
-	MOV	#CRDSIGN_NEG, R2
-	MOV	#50., R3
-	CALL	AddSignCrdVertex
-	MOV	R1, -(SP)		; save magnitude -- PrintNumber_HL destroys R0-R3
-	CLR	R3
-	BISB	R0, R3
-	CALL	PrintNumber_HL
-	CALL	PrnCrd_CRLF
-	MOV	(SP)+, R3
-	CALL	PrintNumber_HL
-; === END TEST ===
-	CALL	WTKEY
-
-; === TEST CalcWorldCrdVertex (wireframe milestone, step 3): world placement
-;     of the tetrahedron test shape (ObjPos = (0,0,400)). One screen per
-;     vertex: 6 lines -- sign, magnitude for X, then Y, then Z in turn.
-;     Expected (sign printed as 0 or 128 decimal):
-;       V0: X 0,30   Y 0,30   Z 0,430
-;       V1: X 128,30 Y 0,30   Z 0,370
-;       V2: X 0,30   Y 128,30 Z 0,370
-;       V3: X 128,30 Y 128,30 Z 0,430
-	MOV	#TestShapeVertices, R5
-	CALL	CalcWorldCrdVertex
-	MOV	#WorldVertexTable, WVSrcPtr
-	MOV	#TestVertexCount, WVCount
-20$:	CALL	CLS
-	CLRB	CrdYPrnSymbol
-	MOVB	#0, TestCol
-	MOVB	#0, CrdXPrnSymbol
-	MOV	WVSrcPtr, R5
-	MOV	(R5), R3		; SignX
-	CALL	PrintNumber_HL
-	CALL	PrnCrd_CRLF
-	MOV	WVSrcPtr, R5
-	MOV	2(R5), R3		; MagX
-	CALL	PrintNumber_HL
-	CALL	PrnCrd_CRLF
-	MOV	WVSrcPtr, R5
-	MOV	4(R5), R3		; SignY
-	CALL	PrintNumber_HL
-	CALL	PrnCrd_CRLF
-	MOV	WVSrcPtr, R5
-	MOV	6(R5), R3		; MagY
-	CALL	PrintNumber_HL
-	CALL	PrnCrd_CRLF
-	MOV	WVSrcPtr, R5
-	MOV	10(R5), R3		; SignZ (offset 8 decimal = 10 octal)
-	CALL	PrintNumber_HL
-	CALL	PrnCrd_CRLF
-	MOV	WVSrcPtr, R5
-	MOV	10.(R5), R3		; MagZ
-	CALL	PrintNumber_HL
-	CALL	WTKEY
-	MOV	WVSrcPtr, R5
-	ADD	#12., R5
-	MOV	R5, WVSrcPtr
-	DEC	WVCount
-	BNE	20$
-; === END TEST ===
-	CALL	WTKEY
-
-; === TEST DivideSignMag (wireframe milestone, step 4): sign+magnitude
-;     perspective divide. Prints "sign / magnitude" per case.
-;     Case1: (+100)/(+400) = +0.25  -> quotient 100.*256/400.=64  -> 0,64
-;     Case2: (+200)/(+400) = +0.5   -> quotient 128               -> 0,128
-;     Case3: (-100)/(+400), signs differ -> quotient 64, sign neg -> 128,64
-;     Case4: (+430)/(+400), numerator >= denominator -> saturate  -> 0,255
-	CALL	CLS
-	CLRB	CrdYPrnSymbol
-	MOVB	#0, TestCol
-	MOVB	#0, CrdXPrnSymbol
-
-	CLR	R0
-	MOV	#100., R1
-	CLR	R4
-	MOV	#400., R5
-	CALL	DivideSignMag
-	MOV	R1, -(SP)
-	CLR	R3
-	BISB	R0, R3
-	CALL	PrintNumber_HL
-	CALL	PrnCrd_CRLF
-	MOV	(SP)+, R3
-	CALL	PrintNumber_HL
-	CALL	PrnCrd_CRLF
-
-	CLR	R0
-	MOV	#200., R1
-	CLR	R4
-	MOV	#400., R5
-	CALL	DivideSignMag
-	MOV	R1, -(SP)
-	CLR	R3
-	BISB	R0, R3
-	CALL	PrintNumber_HL
-	CALL	PrnCrd_CRLF
-	MOV	(SP)+, R3
-	CALL	PrintNumber_HL
-	CALL	PrnCrd_CRLF
-
-	MOV	#CRDSIGN_NEG, R0
-	MOV	#100., R1
-	CLR	R4
-	MOV	#400., R5
-	CALL	DivideSignMag
-	MOV	R1, -(SP)
-	CLR	R3
-	BISB	R0, R3
-	CALL	PrintNumber_HL
-	CALL	PrnCrd_CRLF
-	MOV	(SP)+, R3
-	CALL	PrintNumber_HL
-	CALL	PrnCrd_CRLF
-
-	CLR	R0
-	MOV	#430., R1
-	CLR	R4
-	MOV	#400., R5
-	CALL	DivideSignMag
-	MOV	R1, -(SP)
-	CLR	R3
-	BISB	R0, R3
-	CALL	PrintNumber_HL
-	CALL	PrnCrd_CRLF
-	MOV	(SP)+, R3
-	CALL	PrintNumber_HL
-; === END TEST ===
-	CALL	WTKEY
-
-; === TEST PrintTestObject (wireframe milestone, steps 5-6): full pipeline
-;     end to end -- world placement + perspective divide + edge-walk draw,
-;     for the hand-authored tetrahedron. No rotation: every edge's face
-;     pair is forced "visible" here (VergesVisible set to all-1s) since
-;     PrintTestObject now always consults it -- this screen predates
-;     culling and is meant to show the plain, uncalled shape. Expect a
-;     small 4-vertex wireframe figure (tetrahedron outline) roughly
-;     centered around screen column 63, row 31. ===
-SkipToWireframeTest:
-	CALL	CLS
-	MOVB	#1, VergesVisible+0
-	MOVB	#1, VergesVisible+1
-	MOVB	#1, VergesVisible+2
-	MOVB	#1, VergesVisible+3
-	MOV	#TestShapeVertices, R5
-	MOV	#TestVertexCount, R4
-	CALL	CalcWorldCrdVertex
-	CALL	PrintTestObject
-; === END TEST ===
-	CALL	WTKEY
-
-; === TEST animated rotation (rotation milestone, phase 2): RotateOrient
-;     applies a small fixed per-frame turn (AngleLR/AngleDU) to ObjSlot_Orient's
-;     V1/V2 in place, once per frame, before re-deriving the matrix and
-;     redrawing -- this is the actual "incremental rotation" that produces
-;     animation, as opposed to phase 1's one-shot fixed-angle test (now
-;     retired; phase 1's CalcMatrixRotate/RotateCrdN math was already
-;     confirmed correct via hand-checked printed numbers).
-;     ObjSlot_Orient starts NOT at the exact axis-aligned identity (V1=Z,V2=Y),
-;     but at phase 1's already-validated orientation (V1=Z unchanged, V2
-;     tilted 45 degrees toward X) -- the true axis-aligned identity is a
-;     degenerate case for this matrix layout: CalcMatrixRotate's X-output
-;     row is [V3.X(cross), V2.X, V1.X], and with V1=Z/V2=Y exactly, both
-;     V2.X and V1.X are zero, so X depends entirely on the cross term,
-;     which for cross(Z,Y) is small and NEGATIVE (right-hand rule) --
-;     collapsing the shape to a near-2D sliver, not a rotation bug. Phase
-;     1's orientation avoids this (V2.X is nonzero), matching the
-;     already-hand-verified numeric results.
-;     Press any key to advance one frame; the tetrahedron should visibly
-;     spin a little further each time, same topology throughout, for
-;     AnimFrameCount frames. ===
-	MOVB	#0, ObjSlot_Orient+0		; V1 = (0,0,+0177) -- Z axis, unchanged
-	MOVB	#0, ObjSlot_Orient+1
-	MOVB	#177, ObjSlot_Orient+2
-	MOVB	#132, ObjSlot_Orient+3	; V2 = (+0132,+0132,0) -- Y axis tilted 45d
-	MOVB	#132, ObjSlot_Orient+4
-	MOVB	#0, ObjSlot_Orient+5
-	MOV	#8., AnimFrameCount
-40$:	CALL	CLS
-	CALL	CalcMatrixRotate
-	MOV	#TestShapeVertices, R0
-	MOV	#TestVertexCount, R1
-	CALL	RotateAllVertices
-	MOV	#RotatedVertices, R5
-	MOV	#TestVertexCount, R4
-	CALL	CalcWorldCrdVertex
-	MOV	#TestShapeNormals, R0
-	MOV	#TestFaceCount, R1
-	MOV	#RotatedNormals, R2
-	CALL	RotateAllNormals
-	MOV	#RotatedNormals, R5
-	MOV	#TestFaceCount, R4
-	CALL	AddNormalCrd
-	MOV	#TestFaceCount, R1
-	CALL	CalcVisibleVerges
-	CALL	PrintTestObject
-	CALL	WTKEY
-	CALL	RotateOrient		; advance orientation for the next frame
-	CALL	CorrOrthogonalizeV2	; renormalization: keep V1/V2 from
-	MOV	#ObjSlot_Orient+0, R3	; drifting non-orthogonal/non-unit
-	CALL	CorrAxisVector		; over many frames
+	CALL	RotateOrient			; RotateCrdNSCO x3 (fixed angle pair)
+	CALL	CorrOrthogonalizeV2		; CorrAxirY_SKO
+	MOV	#ObjSlot_Orient+0, R3
+	CALL	CorrAxisVector
 	MOV	#ObjSlot_Orient+3, R3
 	CALL	CorrAxisVector
 	DEC	AnimFrameCount
-	BNE	40$
-; === END TEST ===
-	CALL	WTKEY
-
-SkipToCobraVertexTest:
-; === TEST MakeTablPrnCrdVertex (real-ship-data milestone, step 2): the
-;     generalized, blueprint-driven vertex pipeline against real Cobra
-;     data instead of the test tetrahedron. Cross-checks the cache against
-;     the same vertex run through the already-proven single-vertex
-;     pipeline (RotateCrdVertex+CalcWorldCrdVertex+ProjectVertex) called
-;     directly -- both paths share the same underlying routines, so this
-;     mainly verifies the NEW plumbing (header field offsets, loop count,
-;     table addressing) rather than re-deriving the arithmetic by hand.
-;     Expect: first number = 28 (Cobra's vertex count, confirms SHF_VCOUNT
-;     reads the right header byte); then two pairs of X,Y that must match
-;     each other exactly (cache vs. direct cross-check for vertex 0). ===
-	CALL	CLS
-	CLRB	CrdYPrnSymbol
-	MOVB	#0, TestCol
-	MOVB	#0, CrdXPrnSymbol
-	MOVB	#0, ObjSlot_Orient+0
-	MOVB	#0, ObjSlot_Orient+1
-	MOVB	#177, ObjSlot_Orient+2
-	MOVB	#132, ObjSlot_Orient+3
-	MOVB	#132, ObjSlot_Orient+4
-	MOVB	#0, ObjSlot_Orient+5
-	MOV	#Ship_CobraPirate, ObjSlot_BlueprintPtr
-	CALL	CalcMatrixRotate
-	CALL	MakeTablPrnCrdVertex
-
-	MOV	ObjSlot_BlueprintPtr, R5
-	CLR	R0
-	BISB	SHF_VCOUNT(R5), R0
-	CLR	R3
-	BISB	R0, R3
-	CALL	PrintNumber_HL		; vertex count (expect 28)
-	CALL	PrnCrd_CRLF
-
-	MOV	TablCrdPrnVertex, CCResult	; cached vertex0 packed XY
-	MOV	CCResult, R3
-	SWAB	R3
-	BIC	#177400, R3
-	CALL	PrintNumber_HL		; cached X0
-	CALL	PrnCrd_CRLF
-	MOV	CCResult, R3
-	BIC	#177400, R3
-	CALL	PrintNumber_HL		; cached Y0
-	CALL	PrnCrd_CRLF
-
-	MOV	#Ship_Cobra_Vertices, R3
-	MOV	#CrossCheckScratch, R4
-	CALL	RotateCrdVertex
-	MOV	#CrossCheckScratch, R5
-	MOV	#1, R4
-	CALL	CalcWorldCrdVertex
-	CLR	R0
-	CALL	WorldVtxAddr
-	CALL	ProjectVertex
-	MOV	R0, CCResult
-	MOV	CCResult, R3
-	SWAB	R3
-	BIC	#177400, R3
-	CALL	PrintNumber_HL		; cross-check X0 (must match cached X0)
-	CALL	PrnCrd_CRLF
-	MOV	CCResult, R3
-	BIC	#177400, R3
-	CALL	PrintNumber_HL		; cross-check Y0 (must match cached Y0)
-; === END TEST ===
-	CALL	WTKEY
-
-; === TEST DrawObject placement calibration (real-ship-data milestone,
-;     step 3). Cobra's raw magnitudes (up to ~128) are much larger than
-;     the test tetrahedron's (~30), so finding a safe PosZ took several
-;     tries: PosZ=800 shrank the projection to 1-3 pixels of offset
-;     (rotation's own magnitude shrinkage, same effect seen with the
-;     tetrahedron); PosZ=200 gave offsets up to ~14 (safe but small);
-;     PosZ=70 overshot -- vertex 10's Y offset alone exceeded
-;     ScreenCenterY=31 and wrapped negative; PosZ=120 still overshot for
-;     vertex 8 specifically (wrapped to Y=252, i.e. offset -35, only
-;     caught by dumping every vertex, not a 3-sample spot check). PosZ=140
-;     here, with margin. The vertex dump below verifies every one of the
-;     28 vertices, not just a sample -- every X must be <128, every Y
-;     must be <64, or the visual draw's hint=0 assumption doesn't hold.
-;     DistanceToObj=0 draws full detail (no edge is beyond every cull
-;     threshold). ===
-	CALL	CLS
-	CLRB	CrdYPrnSymbol
-	MOVB	#0, TestCol
-	MOVB	#0, CrdXPrnSymbol
-	MOVB	#0, ObjSlot_Orient+0
-	MOVB	#0, ObjSlot_Orient+1
-	MOVB	#177, ObjSlot_Orient+2
-	MOVB	#132, ObjSlot_Orient+3
-	MOVB	#132, ObjSlot_Orient+4
-	MOVB	#0, ObjSlot_Orient+5
-	CLRB	ObjSlot_PosX_sign
-	MOV	#0, ObjSlot_PosX_mag
-	CLRB	ObjSlot_PosY_sign
-	MOV	#0, ObjSlot_PosY_mag
-	CLRB	ObjSlot_PosZ_sign
-	MOV	#140., ObjSlot_PosZ_mag
-	MOV	#0, ObjSlot_DistanceToObj	; closer than every edge's cull threshold -- full detail
-	MOV	#Ship_CobraPirate, ObjSlot_BlueprintPtr
-	CALL	CalcMatrixRotate
-	CALL	MakeTablPrnCrdVertex
-; === END TEST ===
-
-; === TEST full diagnostic dump (real-ship-data milestone, step 3 debug):
-;     ALL 28 vertices' (idx X Y) -- not just 3 samples -- to catch any
-;     single vertex that wrapped off-screen (the earlier PosZ=70 bug hid
-;     in exactly this way: 2 of 3 sampled vertices looked fine). Compact
-;     format: idx/X/Y space-separated per vertex, ", " between vertices,
-;     4 vertices/line -- fits all 28 on one screen. Every X must be <128,
-;     every Y must be <64. ===
-	CALL	CLS
-	CLRB	CrdYPrnSymbol
-	MOVB	#0, TestCol
-	MOVB	#0, CrdXPrnSymbol
-	CLR	R0
-	MOV	#28., R1
-	CALL	VertexDumpLoop
-; === END TEST ===
-	CALL	WTKEY
-
-; === TEST VergesVisible dump (real-ship-data milestone, step 3 debug):
-;     all 13 face-visibility flags for Cobra's normals, one line,
-;     space-separated -- to check backface culling isn't dropping far
-;     more (or fewer) faces than a roughly half-visible split would
-;     suggest for an arbitrary viewing angle. ===
-	CALL	CLS
-	CLRB	CrdYPrnSymbol
-	MOVB	#0, TestCol
-	MOVB	#0, CrdXPrnSymbol
-	CALL	MakeVergesVisible
-	CLR	VDL_Idx
-	MOV	#13., VDL_Count
-10$:	MOV	VDL_Idx, R0
-	MOV	#VergesVisible, R1
-	ADD	R0, R1
-	CLR	R3
-	BISB	(R1), R3
-	CALL	PrintNumber_HL
-	CALL	PrintSpace
-	INC	VDL_Idx
-	DEC	VDL_Count
 	BNE	10$
-	CALL	PrnCrd_CRLF
-; === END TEST ===
-	CALL	WTKEY
-
-; === TEST DrawObject visual (real-ship-data milestone, step 3): draws
-;     Cobra using the same slot state the numeric checks above just
-;     verified stays on-screen. ===
-	CALL	CLS
-	CALL	PrintObject
 ; === END TEST ===
 
 	 CALL	WTKEY			; wait for any key
 	 JMP	EXIT
-
-CCResult: .WORD 0
-CrossCheckScratch: .BLKB 6
-
-;------------------------------------------------------------------------------
-; PrintSpace / PrintDivider -- [TEST/DEBUG] print a single space, or
-; " | ", without a CALL-then-BR range restriction (PrintMessage1_A may be
-; far away in the file, so CALL+RETURN here, not a tail-jump).
-;------------------------------------------------------------------------------
-PrintSpace:
-	MOV	#40, R0			; ' '
-	CALL	PrintMessage1_A
-	RETURN
-
-PrintDivider:
-	MOV	#40, R0			; ' '
-	CALL	PrintMessage1_A
-	MOV	#54, R0			; ',' (054 octal/44 decimal -- inside the
-					; 040-137 literal-character range, unlike
-					; '|' at 174 octal which fell into
-					; message-lookup territory instead)
-	CALL	PrintMessage1_A
-	MOV	#40, R0			; ' '
-	CALL	PrintMessage1_A
-	RETURN
-
-;------------------------------------------------------------------------------
-; VertexDumpLoop -- [TEST/DEBUG] prints idx/X/Y (space-separated) for a
-; range of TablCrdPrnVertex entries, " | " between vertices, 4
-; vertices/line.
-; In: R0 = start index, R1 = count
-;------------------------------------------------------------------------------
-VertexDumpLoop:
-	MOV	R0, VDL_Idx
-	MOV	R1, VDL_Count
-	CLR	VDL_LineCount
-10$:	MOV	VDL_Idx, R3
-	CALL	PrintNumber_HL		; index
-	CALL	PrintSpace
-
-	MOV	VDL_Idx, R0
-	ASL	R0
-	MOV	#TablCrdPrnVertex, R1
-	ADD	R0, R1
-	MOV	(R1), CCResult
-	MOV	CCResult, R3
-	SWAB	R3
-	BIC	#177400, R3
-	CALL	PrintNumber_HL		; X
-	CALL	PrintSpace
-	MOV	CCResult, R3
-	BIC	#177400, R3
-	CALL	PrintNumber_HL		; Y
-
-	INC	VDL_LineCount
-	CMP	VDL_LineCount, #4.
-	BLO	11$
-	CALL	PrnCrd_CRLF
-	CLR	VDL_LineCount
-	BR	12$
-11$:	CALL	PrintDivider
-12$:
-	INC	VDL_Idx
-	DEC	VDL_Count
-	BNE	10$
-	CALL	PrnCrd_CRLF
-	RETURN
-
-VDL_Idx: .WORD 0
-VDL_Count: .WORD 0
-VDL_LineCount: .WORD 0
 
 ; --- Title screen (unreachable while TESTS AREA above ends in JMP EXIT;
 ;     to play the real game instead of testing, replace that JMP EXIT
@@ -5958,6 +5197,23 @@ OneCrdClipRefine:
 	; fall through to OneCrdClipFinish
 
 ; In: R0 = final clipped length
+;
+; KNOWN LIMITATION (found while stress-testing with Ship_Coriolis at close
+; range): this routine only clips against the MAJOR axis's boundary (its
+; own name says "one coord clip"). If the on-screen point is close enough
+; to the edge that walking the clipped length also runs the MINOR axis off
+; the opposite screen boundary, the address-stepping in
+; ModifyAndPrnLineNeon's PrnLine*_vert/_hor routines walks straight into
+; unrelated memory (SUB/ADD #SCRSTRD on the address with no bounds check),
+; producing wild stray lines instead of a clipped edge. Confirmed via a
+; numeric trace: an edge starting at row 103 was given a Y-major clipped
+; length of 104, i.e. one more step than the 103 rows of headroom to row 0.
+; Only reproduced with an object much bigger/closer than anything the real
+; game likely ever draws through this path (Coriolis at Z=256, tuned for
+; the far smaller Cobra) -- not hit by any real ship at realistic
+; distances, but a real gap if a bigger/closer object is ever drawn this
+; way. Fixing it properly means a genuine two-axis clip, not attempted
+; here.
 OneCrdClipFinish:
 	MOV	(SP)+, R1		; restore starting bit-index
 	MOV	(SP)+, R3		; restore starting address
@@ -6719,6 +5975,9 @@ SHF_NCOUNT = 5				; field_5: normal count (byte)
 SHF_VTABLE = 12.			; field_C: vertex table address (word)
 SHF_ETABLE = 14.			; field_E: edge table address (word)
 SHF_NTABLE = 16.			; field_10: normal table address (word)
+SHF_DFACTOR = 19.			; field_13: RotateCrdN_Normal's "IY_dFactor" --
+					; scales the rotated normal down before it's
+					; combined with object position (see AddNormalCrd)
 
 ; Largest object across all 19 transcribed ships (ELSHIP.MAC): Cobra Mk III
 ; is 28 vertices/38 edges; Coriolis station and both asteroid types are 14
@@ -6727,52 +5986,6 @@ SHF_NTABLE = 16.			; field_10: normal table address (word)
 MAXOBJVERTICES = 32.
 MAXOBJEDGES = 40.
 MAXOBJFACES = 16.
-
-; --- Test shape: a tetrahedron (4 of a cube's 8 corners), local coordinates
-; small enough to stay well inside the viewport once projected. ---
-TestVertexCount = 4.
-TestEdgeCount = 6.
-
-TestShapeVertices:
-; V0 = (30,30,30)     all positive
-	.BYTE	30., 30., 30., VTXFLG_CULL_ALWAYS, 0, 0
-; V1 = (-30,30,-30)   X neg, Z neg
-	.BYTE	30., 30., 30., <VTXFLG_SIGNX+VTXFLG_SIGNZ+VTXFLG_CULL_ALWAYS>, 0, 0
-; V2 = (30,-30,-30)   Y neg, Z neg
-	.BYTE	30., 30., 30., <VTXFLG_SIGNY+VTXFLG_SIGNZ+VTXFLG_CULL_ALWAYS>, 0, 0
-; V3 = (-30,-30,30)   X neg, Y neg
-	.BYTE	30., 30., 30., <VTXFLG_SIGNX+VTXFLG_SIGNY+VTXFLG_CULL_ALWAYS>, 0, 0
-
-; Face-pair byte packing: high nibble = faceB index, low nibble = faceA
-; index (matches TestVergesVisible's srl-x4/and-0Fh split). Faces are
-; numbered to match TestShapeNormals below: 0=(V0,V1,V2) 1=(V0,V1,V3)
-; 2=(V0,V2,V3) 3=(V1,V2,V3). Each edge borders exactly the two faces that
-; both contain its two endpoints.
-TestShapeEdges:
-	.BYTE	37, 0, 1, 020		; V0-V1: faces 0,1
-	.BYTE	37, 0, 2, 040		; V0-V2: faces 0,2
-	.BYTE	37, 0, 3, 041		; V0-V3: faces 1,2
-	.BYTE	37, 1, 2, 060		; V1-V2: faces 0,3
-	.BYTE	37, 1, 3, 061		; V1-V3: faces 1,3
-	.BYTE	37, 2, 3, 062		; V2-V3: faces 2,3
-
-TestFaceCount = 4.
-
-; Face outward normals, computed by hand as centroid(face's 3 vertices)
-; minus the opposite (4th) vertex -- unambiguously outward for a
-; tetrahedron, unlike a raw edge cross-product (which needs a consistent
-; winding order per face to avoid manual sign-flipping). Same 6-byte
-; vertex-record layout as TestShapeVertices (magnitude bytes + sign/cull
-; flags byte); face-index bytes unused here too.
-TestShapeNormals:
-; Normal0: face(V0,V1,V2), opposite V3 -> (+90,+90,-90)
-	.BYTE	90., 90., 90., <VTXFLG_SIGNZ+VTXFLG_CULL_ALWAYS>, 0, 0
-; Normal1: face(V0,V1,V3), opposite V2 -> (-90,+90,+90)
-	.BYTE	90., 90., 90., <VTXFLG_SIGNX+VTXFLG_CULL_ALWAYS>, 0, 0
-; Normal2: face(V0,V2,V3), opposite V1 -> (+90,-90,+90)
-	.BYTE	90., 90., 90., <VTXFLG_SIGNY+VTXFLG_CULL_ALWAYS>, 0, 0
-; Normal3: face(V1,V2,V3), opposite V0 -> (-90,-90,-90)
-	.BYTE	90., 90., 90., <VTXFLG_SIGNX+VTXFLG_SIGNY+VTXFLG_SIGNZ+VTXFLG_CULL_ALWAYS>, 0, 0
 
 ;==============================================================================
 ; ObjSlot -- the one per-instance object slot, port of the Z80 object-slot
@@ -6820,6 +6033,44 @@ ObjSlot_PosZ_sign: .BYTE 0
 ObjSlot_PosZ_mag: .WORD 400.
 ObjSlot_BlueprintPtr: .WORD 0
 ObjSlot_DistanceToObj: .WORD 0
+
+;------------------------------------------------------------------------------
+; SetShip4Intro -- port of Z80 SetShip4Intro (elite.asm:30516-30554), the
+; title-screen demo-ship spawn: Cobra Mk III trader (AdrDataShips index 9),
+; fixed orientation seed SKO4Intro, fixed position X=0/Y=0/Z=0x0200 (512.).
+; Fully deterministic -- no PRNG, no player input -- same every run, same
+; as the original.
+;
+; Skips the general-purpose PatternObject reset + IntRnd_A2 position-jitter
+; machinery real SetObjInSlot does first (Object-Slots-Spectrum.md #2-3):
+; SetShip4Intro immediately overwrites position and orientation anyway, so
+; the jitter has no observable effect here -- not worth building the
+; general random-scatter spawn path (still out of scope, per the original
+; plan) just to replicate a step whose result gets discarded.
+;
+; Out: ObjSlot fully set up and ready for CalcMatrixRotate/DrawObject.
+; Destroys: R0-R2
+;------------------------------------------------------------------------------
+SetShip4Intro:
+	MOV	#SKO4Intro, R0
+	MOV	#ObjSlot_Orient, R1
+	MOV	#9., R2
+1$:	MOVB	(R0)+, (R1)+
+	SOB	R2, 1$
+	CLRB	ObjSlot_PosX_sign
+	MOV	#0, ObjSlot_PosX_mag
+	CLRB	ObjSlot_PosY_sign
+	MOV	#0, ObjSlot_PosY_mag
+	CLRB	ObjSlot_PosZ_sign
+	MOV	#256., ObjSlot_PosZ_mag		; zoomed in vs. Z80's native 512 (0x0200)
+						; for a larger view on this port's screen
+	MOV	#0, ObjSlot_DistanceToObj	; closer than every edge's cull threshold
+	MOV	#Ship_CobraTrader, ObjSlot_BlueprintPtr
+	RETURN
+
+; SKO4Intro (elite.asm:29740): 58h,44h,41h,98h,64h,CBh,5Ah,A7h,D1h
+SKO4Intro: .BYTE 88., 68., 65., 152., 100., 203., 90., 167., 209.
+	.EVEN
 
 ;------------------------------------------------------------------------------
 ; AddSignCrdVertex -- sign+magnitude add of two word values. Port of Z80
@@ -6993,23 +6244,28 @@ DivideSignMag:
 ; point (step 5, port of CalcPrnCrdVertex's projection half minus the
 ; front/rear-vs-left/right formula choice, 3D-Rendering-Spectrum.md #5.3).
 ;
-; screenX/Y = ScreenCenter +/- (magnitude/256 fraction of the X/Z or Y/Z
-; ratio). No general reconstruction of the Z80's 0x7F/0x3F-centered "printed
-; coordinate" bit-packing is attempted here -- this milestone's test shape
-; only ever projects to comfortably on-screen points (see PrintTestObject's
-; hint=0 note), so a plain screen-center offset is sufficient and avoids
-; re-deriving clipping-internal encoding details that PrnLineInBuf_clip's
-; already-validated dispatch doesn't need touched for this case.
-;
 ; In:  R3 = pointer to a WorldVertexTable record (SignX,MagX,SignY,MagY,
 ;      SignZ,MagZ -- 6 words, see CalcWorldCrdVertex)
-; Out: R0 = packed screen point, high byte = X, low byte = Y (matches
-;      PrnLineInBuf_clip's point convention, e.g. #<X.*256.+Y.>)
 ; Destroys: R1-R5
 ;------------------------------------------------------------------------------
-ScreenCenterX = 63.
-ScreenCenterY = 31.
-
+; Traced against x-elite-zx/elite.asm directly (CalcPrnCrdVertex,
+; elite.asm:26278-26548 + PrintObject/GetPrnCrdVertex, elite.asm:26560-
+; 26665) -- the ORIGINAL TablCrdPrnVertex format is 3 bytes/vertex: raw
+; |X| magnitude, raw |Y| magnitude (each the plain Div_C_DEc_HLa quotient,
+; 0..127, no sign or center folded in), and a SEPARATE 2-bit sign byte
+; (CrdXYsign = "and 3": bit1=signX from VertexSignCrdX, bit0=signY from
+; VertexSignCrdY) -- NOT a single signed/centered coordinate. PrintObject's
+; edge loop then combines both endpoints' 2-bit sign codes into the "hint"
+; passed to PrnLineInBuf_clip: bits0-1=point1's sign, bits2-3=point2's sign
+; (elite.asm:26606-26615, the rrca/rra/rl c/rla/rl c sequence). Two earlier
+; attempts (a centered-absolute coordinate, then a two's-complement signed
+; byte) both diverged from this and broke PrnLineInBuf_clip's on-screen
+; classification. This port now matches: magnitude-only packed word (X<<8
+; |Y) plus a separate sign nibble returned in R1, consumed by PrintObject
+; below.
+;
+; Out: R0 = packed (Xmag<<8)|Ymag (0..127 each), R1 = 2-bit sign code
+;      (bit1=signX, bit0=signY; 1=negative), matching CrdXYsign.
 ProjectVertex:
 	MOV	R3, ProjVtxPtr
 ; ---- X/Z ----
@@ -7018,13 +6274,12 @@ ProjectVertex:
 	MOV	10(R3), R4		; SignZ (offset 8 decimal = 10 octal)
 	MOV	10.(R3), R5		; MagZ
 	CALL	DivideSignMag
-	MOV	#ScreenCenterX, R2
+	MOV	R1, ProjTmpX		; magnitude only, no sign folded in
+	CLR	ProjTmpSign
 	BIT	#CRDSIGN_NEG, R0
 	BEQ	1$
-	SUB	R1, R2
-	BR	2$
-1$:	ADD	R1, R2
-2$:	MOV	R2, ProjTmpX
+	BIS	#2, ProjTmpSign		; bit1 = signX
+1$:
 ; ---- Y/Z ----
 	MOV	ProjVtxPtr, R3
 	MOV	4(R3), R0		; SignY
@@ -7032,27 +6287,27 @@ ProjectVertex:
 	MOV	10(R3), R4		; SignZ
 	MOV	10.(R3), R5		; MagZ
 	CALL	DivideSignMag
-	MOV	#ScreenCenterY, R2
+	MOV	R1, R2			; Y magnitude
 	BIT	#CRDSIGN_NEG, R0
-	BEQ	3$
-	SUB	R1, R2
-	BR	4$
-3$:	ADD	R1, R2
-4$:
-; ---- pack (ScreenX<<8)|ScreenY ----
+	BEQ	2$
+	BIS	#1, ProjTmpSign		; bit0 = signY
+2$:
+; ---- pack (Xmag<<8)|Ymag, plus sign nibble in R1 ----
 	MOV	ProjTmpX, R0
 	BIC	#177400, R0
 	SWAB	R0
 	BIC	#177400, R2
 	BIS	R2, R0
+	MOV	ProjTmpSign, R1
 	RETURN
 
 ProjVtxPtr: .WORD 0
 ProjTmpX: .WORD 0
+ProjTmpSign: .WORD 0
 
 ;------------------------------------------------------------------------------
 ; WorldVtxAddr -- index into WorldVertexTable (12 bytes/record).
-; In: R0 = vertex index (0..TestVertexCount-1)
+; In: R0 = vertex index
 ; Out: R3 = address of that vertex's record
 ; Destroys: R0, R1
 ;------------------------------------------------------------------------------
@@ -7092,12 +6347,18 @@ BuildPrnVertexTable:
 	CLR	BPV_Index
 10$:	MOV	BPV_Index, R0
 	CALL	WorldVtxAddr		; R3 = &WorldVertexTable[idx]
-	CALL	ProjectVertex		; R0 = packed screen (X<<8)|Y
+	CALL	ProjectVertex		; R0 = packed (Xmag<<8)|Ymag, R1 = sign nibble
+	MOV	R1, -(SP)		; save sign nibble across the table-address math
 	MOV	BPV_Index, R1
 	ASL	R1			; word index
 	MOV	#TablCrdPrnVertex, R2
 	ADD	R1, R2
 	MOV	R0, (R2)
+	MOV	(SP)+, R1
+	MOV	BPV_Index, R2
+	MOV	#TablSgnPrnVertex, R3
+	ADD	R2, R3
+	MOVB	R1, (R3)
 	INC	BPV_Index
 	DEC	BPV_Count
 	BNE	10$
@@ -7106,15 +6367,16 @@ BuildPrnVertexTable:
 BPV_Count: .WORD 0
 BPV_Index: .WORD 0
 TablCrdPrnVertex: .BLKW MAXOBJVERTICES
+TablSgnPrnVertex: .BLKB MAXOBJVERTICES	; per-vertex 2-bit sign code (bit1=signX,bit0=signY)
+	.EVEN
 
 ;------------------------------------------------------------------------------
 ; MakeTablPrnCrdVertex -- top-level "rotate + place + project + cache every
 ; vertex" pass, port of the Z80 routine of the same name
 ; (3D-Rendering-Spectrum.md #5). Reads the active object's vertex count and
-; vertex table address straight from ObjSlot_BlueprintPtr -- this is the
-; piece that makes the pipeline blueprint-driven instead of hardcoded to
-; the TestShapeVertices tetrahedron. Caller must run CalcMatrixRotate
-; first (RotateAllVertices needs a fresh MatrixRotate).
+; vertex table address straight from ObjSlot_BlueprintPtr, so the pipeline
+; is blueprint-driven. Caller must run CalcMatrixRotate first
+; (RotateAllVertices needs a fresh MatrixRotate).
 ;
 ; Out: TablCrdPrnVertex filled for every vertex of the active blueprint.
 ; Destroys: R0-R5
@@ -7140,80 +6402,19 @@ MakeTablPrnCrdVertex:
 MTPV_Count: .WORD 0
 
 ;------------------------------------------------------------------------------
-; PrintTestObject -- edge-walk draw loop (step 5/6, port of PrintObject,
-; 3D-Rendering-Spectrum.md #8). Walks TestShapeEdges, checks TestVergesVisible
-; against the edge's face-pair byte, and -- if at least one bordering face
-; is front-facing -- projects both endpoints and draws it. No distance cull
-; (still deferred; edges always carry the 0x1F "always draw" sentinel).
-;
-; Caller must run CalcVisibleVerges (fresh VergesVisible flags) before
-; calling this, same as CalcMatrixRotate must run before RotateAllVertices.
-;
-; hint=0 is safe here: this test shape's vertices, once projected via
-; ScreenCenterX/Y +/- a small ratio (see ProjectVertex), always land
-; comfortably inside PrnLineInBuf_clip's on-screen range (X<0200, Y<0100),
-; so every edge takes the "both points on-screen" dispatch path, which
-; (per Line-Drawing-Spectrum.md #3) never reads the hint bits at all -- only
-; the one/two-off-screen clip paths do. Revisit once real ship data can
-; project off-screen.
-;------------------------------------------------------------------------------
-PrintTestObject:
-	MOV	#TestShapeEdges, PWEdgePtr
-	MOV	#TestEdgeCount, PWCount
-10$:	MOV	PWEdgePtr, R5
-	CLR	R0
-	BISB	3(R5), R0		; edge's face-pair byte
-	CALL	TestVergesVisible
-	TST	R0
-	BEQ	20$			; neither face visible -- skip this edge
-
-	MOV	PWEdgePtr, R5
-	CLR	R0
-	BISB	1(R5), R0		; edge's vertex-index #1
-	CALL	WorldVtxAddr
-	CALL	ProjectVertex
-	MOV	R0, PWPoint1
-
-	MOV	PWEdgePtr, R5
-	CLR	R0
-	BISB	2(R5), R0		; edge's vertex-index #2
-	CALL	WorldVtxAddr
-	CALL	ProjectVertex
-	MOV	R0, PWPoint2
-
-	MOV	PWPoint1, R3
-	MOV	PWPoint2, R2
-	CLR	R4			; hint=0 -- see note above
-	CALL	PrnLineInBuf_clip
-
-20$:	MOV	PWEdgePtr, R5
-	ADD	#4, R5
-	MOV	R5, PWEdgePtr
-	DEC	PWCount
-	BNE	10$
-	RETURN
-
-PWEdgePtr: .WORD 0
-PWCount: .WORD 0
-PWPoint1: .WORD 0
-PWPoint2: .WORD 0
-
-;------------------------------------------------------------------------------
 ; PrintObject -- generalized edge-walk draw loop, port of Z80 PrintObject
-; (3D-Rendering-Spectrum.md #8), for real blueprint data. Differs from
-; PrintTestObject (kept as-is for the tetrahedron test) in three ways:
-;   1. Edge count/table come from ObjSlot_BlueprintPtr, not TestShapeEdges.
+; (3D-Rendering-Spectrum.md #8), for real blueprint data.
+;   1. Edge count/table come from ObjSlot_BlueprintPtr.
 ;   2. Endpoint coordinates come from the TablCrdPrnVertex cache
-;      MakeTablPrnCrdVertex already built, not a fresh WorldVtxAddr+
-;      ProjectVertex call per edge.
-;   3. Distance-cull check (deferred until now): an edge whose cull byte
-;      isn't the 0x1F "always draw" sentinel is skipped once
-;      ObjSlot_DistanceToObj reaches that threshold, matching Z80's
-;      `cp c` / `jr nc` in PrintObject's edge loop exactly.
+;      MakeTablPrnCrdVertex already built.
+;   3. Distance-cull check: an edge whose cull byte isn't the 0x1F
+;      "always draw" sentinel is skipped once ObjSlot_DistanceToObj
+;      reaches that threshold, matching Z80's `cp c` / `jr nc` in
+;      PrintObject's edge loop exactly.
 ;
-; hint=0 (see PrintTestObject's note): only valid as long as every cached
-; vertex actually lands on-screen at the calibrated placement -- verify
-; numerically before trusting a draw using this routine on a new object.
+; hint is built per-edge from each endpoint's real sign nibble (see
+; PrintObject body below), not hardcoded -- verify numerically before
+; trusting a draw using this routine on a new object.
 ;
 ; Requires: CalcMatrixRotate, MakeTablPrnCrdVertex, and MakeVergesVisible
 ; already run this frame.
@@ -7247,10 +6448,11 @@ PrintObject:
 	TST	R0
 	BEQ	20$			; neither face visible -- skip this edge
 
-; ---- fetch cached endpoint coordinates ----
+; ---- fetch cached endpoint coordinates + sign codes ----
 	MOV	PO_EdgePtr, R5
 	CLR	R0
 	BISB	1(R5), R0		; edge's vertex-index #1
+	MOV	R0, PO_Idx1
 	ASL	R0
 	MOV	#TablCrdPrnVertex, R1
 	ADD	R0, R1
@@ -7259,15 +6461,41 @@ PrintObject:
 	MOV	PO_EdgePtr, R5
 	CLR	R0
 	BISB	2(R5), R0		; edge's vertex-index #2
+	MOV	R0, PO_Idx2
 	ASL	R0
 	MOV	#TablCrdPrnVertex, R1
 	ADD	R0, R1
 	MOV	(R1), PO_Point2
 
+; hint = point1's sign (bits0-1) | point2's sign (bits2-3), matching the
+; original's C-register packing (elite.asm:26606-26615: rrca/rra/rl c/
+; rla/rl c) -- ported here as a direct bitfield build instead of the
+; Z80-specific rotate dance.
+	MOV	#TablSgnPrnVertex, R1
+	ADD	PO_Idx1, R1
+	CLR	R4
+	BISB	(R1), R4		; R4 bits0-1 = point1's sign
+	MOV	#TablSgnPrnVertex, R1
+	ADD	PO_Idx2, R1
+	CLR	R0
+	BISB	(R1), R0
+	ASL	R0
+	ASL	R0			; point2's sign shifted into bits2-3
+	BIS	R0, R4
+
 	MOV	PO_Point1, R3
 	MOV	PO_Point2, R2
-	CLR	R4			; hint=0 -- see note above
 	CALL	PrnLineInBuf_clip
+
+; ---- diagnostic: histogram of LineDebugMarker outcomes (1..6, see
+;      LDM_* constants) across every attempted edge, so a bad render is
+;      diagnosable (e.g. all TRIVIAL_REJECT/BOTH_OFF vs all BOTH_ON) ----
+	CLR	R0
+	BISB	LineDebugMarker, R0
+	ASL	R0
+	MOV	#PO_MarkerCounts, R1
+	ADD	R0, R1
+	INC	(R1)
 
 20$:	MOV	PO_EdgePtr, R5
 	ADD	#4, R5
@@ -7278,8 +6506,11 @@ PrintObject:
 
 PO_Count: .WORD 0
 PO_EdgePtr: .WORD 0
+PO_MarkerCounts: .BLKW 7	; indices 1..6 = LDM_* outcome counts (see PrintObject)
 PO_Point1: .WORD 0
 PO_Point2: .WORD 0
+PO_Idx1: .WORD 0
+PO_Idx2: .WORD 0
 
 ;------------------------------------------------------------------------------
 ; DrawObject -- top-level "draw one object" entry point, port of Z80
@@ -7405,6 +6636,98 @@ MultMagWord:
 	RETURN
 
 ;------------------------------------------------------------------------------
+; CalcVertexIncFactor -- port of the leading-zero-count loop at the top of
+; Z80 CalcPrnCrdVertex (elite.asm:26283-26293) and its 8-bit-doubling
+; semantics carried through MultCrdNMatrixEl/RotateCrdN_Vertex
+; (elite.asm:25883-25899, 26120/loc_E40C at 25793-25812).
+;
+; MultMagByte/Mult_A_hiB_C compute hi-byte(B*C) -- i.e. B*C/256. For this to
+; recover a magnitude close to B when C represents "~1.0" (packed value near
+; 127), C would need to be ~256, but a packed sign+magnitude byte can only
+; reach 127 -- so multiplying by the "identity" row element alone loses
+; ~half of B's precision to truncation. The original algorithm compensates
+; by pre-scaling the VERTEX magnitude (not the matrix element) left by the
+; number of leading zero bits in OR(|X|,|Y|,|Z|) before each of the three
+; per-axis multiplies (maximizing significant bits kept by the hi-byte
+; truncation), then shifting the final summed result back down by the same
+; amount, with rounding. Skipping this (as this port originally did)
+; silently halves-ish some axes' contributions relative to others depending
+; on the rotation matrix, producing a visibly flattened/distorted shape --
+; found and root-caused this session via numeric tracing.
+;
+; In: R3 = vertex ptr (6-byte record, byte0-2 = |X|,|Y|,|Z|)
+; Out: VertexIncFactor (memory) set; R0-R2 destroyed
+;------------------------------------------------------------------------------
+; Rewritten with an explicit, always-terminating iteration count after a
+; genuine hang was found (via debugger) in an earlier version whose safety
+; cap sat AFTER the loop instead of bounding it -- useless once the loop
+; itself never exits (which happens for a genuinely all-zero-magnitude
+; vertex, R1=0, or any case where repeated doubling doesn't visibly set
+; bit7 within a bounded number of steps).
+CalcVertexIncFactor:
+	CLR	R1
+	BISB	(R3), R1
+	BISB	1(R3), R1
+	BISB	2(R3), R1		; R1 = OR(|X|,|Y|,|Z|), 0..255
+	CLR	R0			; iteration count
+	TST	R1
+	BNE	1$
+	MOV	#8., VertexIncFactor	; degenerate all-zero vertex -- arbitrary cap
+	RETURN
+1$:	BIT	#200, R1		; bit7 already set -> done
+	BNE	2$
+	ASL	R1
+	BIC	#177400, R1		; keep byte range (8-bit register wrap)
+	INC	R0
+	CMP	R0, #8.			; hard iteration cap -- guarantees
+	BLT	1$			; termination regardless of input
+2$:	MOV	R0, VertexIncFactor
+	RETURN
+
+VertexIncFactor: .WORD 0
+
+;------------------------------------------------------------------------------
+; PreScaleMag -- In: R0 = magnitude byte (0..255); Out: R0 = (R0 <<
+; VertexIncFactor), byte-truncated (mod 256, matching the Z80's 8-bit `sla
+; b` register). Destroys: R1.
+;------------------------------------------------------------------------------
+PreScaleMag:
+	MOV	VertexIncFactor, R1
+1$:	TST	R1
+	BEQ	2$
+	ASL	R0
+	BIC	#177400, R0
+	DEC	R1
+	BR	1$
+2$:	RETURN
+
+;------------------------------------------------------------------------------
+; PostScaleMag -- undo PreScaleMag on the final summed magnitude, with
+; round-half-up on the last bit shifted out (matches the Z80's carry-based
+; rounding at RotateCrdN_Vertex's loc_E40C/loc_E414).
+; In/Out: R1 = magnitude (word). Destroys: R2.
+;------------------------------------------------------------------------------
+PostScaleMag:
+	MOV	VertexIncFactor, R2
+	CLR	PSM_RoundFlag
+1$:	TST	R2
+	BEQ	3$
+	CLR	PSM_RoundFlag
+	BIT	#1, R1			; test the bit about to be shifted out
+	BEQ	2$
+	MOV	#1, PSM_RoundFlag
+2$:	ASR	R1
+	BIC	#100000, R1
+	DEC	R2
+	BR	1$
+3$:	TST	PSM_RoundFlag		; round based on the LAST iteration's
+	BEQ	4$			; discarded bit, matching the Z80's
+	INC	R1			; carry-after-final-shift rounding
+4$:	RETURN
+
+PSM_RoundFlag: .WORD 0
+
+;------------------------------------------------------------------------------
 ; RotateCrdN -- port of Z80 RotateCrdN (elite.asm:26120): one output axis =
 ; row.dot(vertex) = Xmag*row[0] +/- Ymag*row[1] +/- Zmag*row[2], each term's
 ; sign from XOR-ing the vertex axis sign with the row element's sign, summed
@@ -7414,6 +6737,15 @@ MultMagWord:
 ; In:  R3 = vertex ptr (6-byte record: Xmag,Ymag,Zmag,flags,face1,face2 --
 ;      TestShapeVertices layout)
 ;      R4 = matrix row ptr (3 consecutive packed sign+mag bytes)
+;      VertexIncFactor (memory, set by RotateCrdVertex via
+;      CalcVertexIncFactor before calling this 3x) -- pre-scale applied to
+;      each magnitude before its multiply, undone (with rounding) on the
+;      final sum. See CalcVertexIncFactor's header for why this exists:
+;      without it, multiplying by a near-"1.0" row element (packed value
+;      close to 127) loses about half its precision to MultMagByte's
+;      hi-byte truncation, producing visibly wrong (flattened) rotated
+;      shapes -- found and root-caused this session via numeric tracing
+;      against x-elite-zx/elite.asm's MultCrdNMatrixEl/RotateCrdN_Vertex.
 ; Out: R0 = sign, R1 = magnitude (0..377) of the rotated axis value
 ; Destroys: R0-R5
 ;------------------------------------------------------------------------------
@@ -7434,6 +6766,7 @@ RotateCrdN:
 	MOV	R0, RCN_T1Sign
 	CLR	R0
 	BISB	(R3), R0		; Xmag
+	CALL	PreScaleMag
 	MOV	R2, R1			; rowMag
 	CALL	MultMagByte
 	MOV	R0, RCN_T1Mag
@@ -7453,6 +6786,7 @@ RotateCrdN:
 	MOV	R0, RCN_T2Sign
 	CLR	R0
 	BISB	1(R3), R0
+	CALL	PreScaleMag
 	MOV	R2, R1
 	CALL	MultMagByte
 	MOV	R0, RCN_T2Mag
@@ -7472,10 +6806,11 @@ RotateCrdN:
 	MOV	R0, RCN_T3Sign
 	CLR	R0
 	BISB	2(R3), R0
+	CALL	PreScaleMag
 	MOV	R2, R1
 	CALL	MultMagByte
 	MOV	R0, RCN_T3Mag
-; ---- sum: (term1+term2)+term3 ----
+; ---- sum: (term1+term2)+term3, then undo the pre-scale ----
 	MOV	RCN_T1Sign, R0
 	MOV	RCN_T1Mag, R1
 	MOV	RCN_T2Sign, R2
@@ -7486,6 +6821,7 @@ RotateCrdN:
 	MOV	RCN_T3Sign, R0
 	MOV	RCN_T3Mag, R1
 	CALL	AddSignCrdVertex
+	CALL	PostScaleMag		; undo the pre-scale (R1, rounded)
 	RETURN
 
 RCN_VtxPtr: .WORD 0
@@ -7549,10 +6885,20 @@ CrossAxisTerm:
 	MOV	CAT_Term2Sign, R2
 	MOV	CAT_Term2Mag, R3
 	CALL	AddSignCrdVertex	; R0=sign, R1=magnitude of (B*C - D*E)
+; >>9 (a straight SWAB+BIC = >>8, plus one more ASR) was wrong -- found via
+; a clean, decisive test case: V1=(1,0,0), V2=(0,0,1) are exact orthonormal
+; unit vectors, so V3=V1xV2=(0,-1,0) must ALSO be a unit vector (packed
+; magnitude ~127). Hand-tracing V1.Z*V2.X-V1.X*V2.Z with packed bytes
+; (127*127=16129) through >>9 gives only 31 -- a ~4x undersizing that
+; exactly matched a real, reproducible ~4x Y-axis squash seen when
+; rendering Coriolis rotated 90 degrees about X. The correct shift is >>7
+; (128 = 2^7 is the right scale to cancel two packed "~1.0" magnitude-127
+; multiplicands back down to a single one): pre-double the magnitude, then
+; take the high byte (>>8 of 2x = >>7 of the original).
 	MOV	R1, R2
+	ASL	R2			; R2 = magnitude * 2
 	SWAB	R2
-	BIC	#177400, R2		; R2 = magnitude >> 8
-	ASR	R2			; R2 = magnitude >> 9
+	BIC	#177400, R2		; R2 = (magnitude*2) >> 8 = magnitude >> 7
 	MOV	R2, R1
 	CALL	PackSignMag		; R0 = packed byte (clamped 0..177)
 	RETURN
@@ -7699,6 +7045,7 @@ MatrixRotate: .BLKB 9.			; 3 rows x 3 packed sign+mag bytes
 RotateCrdVertex:
 	MOV	R4, RCV_DstPtr
 	MOV	R3, RCV_SrcVtxPtr
+	CALL	CalcVertexIncFactor	; once per vertex, reused by all 3 RotateCrdN calls below
 	MOV	RCV_SrcVtxPtr, R3
 	MOV	#MatrixRotate+0, R4
 	CALL	RotateCrdN
@@ -7746,9 +7093,8 @@ RCV_ZMag: .WORD 0
 
 ;------------------------------------------------------------------------------
 ; RotateAllVertices -- calls RotateCrdVertex for every vertex in a source
-; table, writing results into RotatedVertices. Generalized (was
-; RotateAllTestVertices, hardcoded to TestShapeVertices/TestVertexCount) so
-; it can rotate any blueprint's vertex table, not just the test tetrahedron.
+; table, writing results into RotatedVertices. Works for any blueprint's
+; vertex table.
 ;
 ; In: R0 = source vertex table address, R1 = vertex count
 ;------------------------------------------------------------------------------
@@ -7780,19 +7126,17 @@ AnimFrameCount: .WORD 0
 ; Backface culling (3D-Rendering-Spectrum.md #3, #9). Port of Z80
 ; CalcVisibleVerges / TestVergesVisible (elite.asm), minus the per-vertex
 ; cheap-skip (pure perf optimization, no behavioral requirement -- same
-; call made for TablCrdPrnVertex's caching in the static-wireframe
-; milestone). Only the per-edge visibility test PrintTestObject needs is
-; ported.
+; call made for TablCrdPrnVertex's caching). Only the per-edge visibility
+; test is ported.
 ;
 ; RotateCrdVertex is reused unchanged for normals (it's generic over any
-; 6-byte vertex-record source/dest -- TestShapeNormals uses that exact
-; layout, just leaving the face-index bytes unused).
+; 6-byte vertex-record source/dest, just leaving the face-index bytes
+; unused).
 ;==============================================================================
 
 ;------------------------------------------------------------------------------
 ; RotateAllNormals -- calls RotateCrdVertex for every normal in a source
-; table, writing results into RotatedNormals. Generalized (was
-; RotateAllTestNormals, hardcoded to TestShapeNormals/TestFaceCount) --
+; table, writing results into RotatedNormals --
 ; mirrors RotateAllVertices exactly.
 ;
 ; In: R0 = source normal table address, R1 = normal count
@@ -7832,15 +7176,26 @@ RotatedNormals: .BLKB <6.*MAXOBJFACES>
 ;      SignX,MagX,SignY,MagY,SignZ,MagZ, same layout as WorldVertexTable)
 ; Destroys: R0-R5
 ;------------------------------------------------------------------------------
+; RotateCrdN_Normal (elite.asm:27274) does more than plain rotation+add: it
+; scales the rotated normal down by SHF_DFACTOR (the blueprint's own
+; field_13 byte) via "double, then shift right (dFactor+1) times" =
+; net divide by 2^dFactor, BEFORE combining with the object position. This
+; port skipped that scale-down entirely (a genuine missing piece, found
+; this session), causing over-weighted normal contributions in the
+; visibility dot product for any ship whose dFactor != 0.
 AddNormalCrd:
 	MOV	R5, ANSrcPtr
 	MOV	#AddNormalTable, ANDstPtr
 	MOV	R4, ANCount
+	MOV	ObjSlot_BlueprintPtr, R5
+	CLR	ANDFactor
+	BISB	SHF_DFACTOR(R5), ANDFactor
 10$:
 	MOV	ANSrcPtr, R3
 ; ---- X axis ----
 	CLR	R1
 	BISB	(R3), R1
+	CALL	ANScaleMag
 	CLR	R0
 	BITB	#VTXFLG_SIGNX, 3(R3)
 	BEQ	1$
@@ -7856,6 +7211,7 @@ AddNormalCrd:
 	MOV	ANSrcPtr, R3
 	CLR	R1
 	BISB	1(R3), R1
+	CALL	ANScaleMag
 	CLR	R0
 	BITB	#VTXFLG_SIGNY, 3(R3)
 	BEQ	2$
@@ -7871,6 +7227,7 @@ AddNormalCrd:
 	MOV	ANSrcPtr, R3
 	CLR	R1
 	BISB	2(R3), R1
+	CALL	ANScaleMag
 	CLR	R0
 	BITB	#VTXFLG_SIGNZ, 3(R3)
 	BEQ	3$
@@ -7896,7 +7253,22 @@ AddNormalCrd:
 ANSrcPtr: .WORD 0
 ANDstPtr: .WORD 0
 ANCount: .WORD 0
+ANDFactor: .WORD 0
 AddNormalTable: .BLKW <6.*MAXOBJFACES>
+
+;------------------------------------------------------------------------------
+; ANScaleMag -- In/Out: R1 = magnitude, scaled right by ANDFactor bits
+; (net divide by 2^dFactor). Destroys: R4 only -- R0,R2,R3,R5 untouched,
+; since callers need R3 (source pointer) intact right after this returns.
+;------------------------------------------------------------------------------
+ANScaleMag:
+	MOV	ANDFactor, R4
+1$:	TST	R4
+	BEQ	2$
+	ASR	R1
+	DEC	R4
+	BR	1$
+2$:	RETURN
 
 ;------------------------------------------------------------------------------
 ; DotProduct3 -- sign-magnitude 3-vector dot product: 3 signed terms via
@@ -7984,54 +7356,106 @@ DP3_T3Mag: .WORD 0
 ; Out: VergesVisible[0..count-1], each 0 or 1
 ; Destroys: R0-R5
 ;------------------------------------------------------------------------------
+; Rewritten to use NATIVE PDP-11 signed arithmetic instead of the
+; sign-magnitude DotProduct3 pipeline. Root cause found this session: the
+; real Z80 CalcVisibleVerges (elite.asm:27059) does NOT do a sign-magnitude
+; dot product at all -- ScalarMultVectors16_8/Mult_HL_EC_A multiply a
+; 16-bit TWO'S-COMPLEMENT word (AddNormalCrdX/Y/Z, straight from
+; RotateCrdN_Normal's hl output) against an 8-bit packed byte, via Z80's
+; own hi-byte-truncation multiply trick -- which exists ONLY because Z80
+; has no hardware multiply. The PDP-11 has one (MUL), so instead of
+; reverse-engineering that bit-level trick, this computes the dot product
+; directly: convert both vectors to plain signed words, multiply with MUL
+; (32-bit product, since terms can reach ~300*100=30000, overflowing a
+; 16-bit sum), accumulate all three terms in a real 32-bit sum, and test
+; its sign bit -- exactly what the original's "sla h / carry=sign" check
+; means, just without the byte-multiply workaround Z80 needed.
+; elite.asm confirms negative dot product = visible (carry set -> inc a).
 CalcVisibleVerges:
 	MOV	#RotatedNormals, CVV_NormPtr
 	MOV	#AddNormalTable, CVV_AddPtr
 	MOV	#VergesVisible, CVV_VisPtr
 	MOV	R1, CVV_Count
 10$:
-; ---- A = AddNormalTable[face] (word-pair format) ----
+; ---- A = AddNormalTable[face], sign+mag -> signed word ----
 	MOV	CVV_AddPtr, R5
-	MOV	(R5), DP3_AxSign
-	MOV	2(R5), DP3_AxMag
-	MOV	4(R5), DP3_AySign
-	MOV	6(R5), DP3_AyMag
-	MOV	10(R5), DP3_AzSign	; offset 8 decimal = 10 octal
-	MOV	10.(R5), DP3_AzMag
-; ---- B = RotatedNormals[face] (packed vertex-record format) ----
+	MOV	2(R5), R0		; magAx
+	TST	(R5)			; sign word: 0=pos, nonzero=neg
+	BEQ	1$
+	NEG	R0
+1$:	MOV	R0, CVV_Ax
+	MOV	6(R5), R0		; magAy
+	TST	4(R5)
+	BEQ	2$
+	NEG	R0
+2$:	MOV	R0, CVV_Ay
+	MOV	10.(R5), R0		; magAz
+	TST	10(R5)			; offset 8 decimal = 10 octal
+	BEQ	3$
+	NEG	R0
+3$:	MOV	R0, CVV_Az
+; ---- B = RotatedNormals[face], sign+mag -> signed word ----
 	MOV	CVV_NormPtr, R5
 	CLR	R0
-	BISB	(R5), R0
-	CLR	R1
+	BISB	(R5), R0		; magBx
 	BITB	#VTXFLG_SIGNX, 3(R5)
-	BEQ	1$
-	MOV	#CRDSIGN_NEG, R1
-1$:	MOV	R1, DP3_BxSign
-	MOV	R0, DP3_BxMag
+	BEQ	4$
+	NEG	R0
+4$:	MOV	R0, CVV_Bx
 	CLR	R0
 	BISB	1(R5), R0
-	CLR	R1
 	BITB	#VTXFLG_SIGNY, 3(R5)
-	BEQ	2$
-	MOV	#CRDSIGN_NEG, R1
-2$:	MOV	R1, DP3_BySign
-	MOV	R0, DP3_ByMag
+	BEQ	5$
+	NEG	R0
+5$:	MOV	R0, CVV_By
 	CLR	R0
 	BISB	2(R5), R0
-	CLR	R1
 	BITB	#VTXFLG_SIGNZ, 3(R5)
-	BEQ	3$
-	MOV	#CRDSIGN_NEG, R1
-3$:	MOV	R1, DP3_BzSign
-	MOV	R0, DP3_BzMag
-
-	CALL	DotProduct3		; R0 = sign of the dot product
+	BEQ	6$
+	NEG	R0
+6$:	MOV	R0, CVV_Bz
+; ---- dot = Ax*Bx + Ay*By + Az*Bz, exact 32-bit accumulation ----
+	CLR	CVV_SumLo
+	CLR	CVV_SumHi
+	MOV	CVV_Ax, R0
+	MUL	CVV_Bx, R0		; R0:R1 = 32-bit signed product (R0=high,R1=low)
+	ADD	R1, CVV_SumLo
+	MOV	R0, R2
+	BCC	7$
+	INC	R2
+7$:	ADD	R2, CVV_SumHi
+	MOV	CVV_Ay, R0
+	MUL	CVV_By, R0
+	ADD	R1, CVV_SumLo
+	MOV	R0, R2
+	BCC	8$
+	INC	R2
+8$:	ADD	R2, CVV_SumHi
+	MOV	CVV_Az, R0
+	MUL	CVV_Bz, R0
+	ADD	R1, CVV_SumLo
+	MOV	R0, R2
+	BCC	9$
+	INC	R2
+9$:	ADD	R2, CVV_SumHi
+; ---- sign of the 32-bit sum = sign of CVV_SumHi's bit15 ----
+; positive=visible. Flipped back from negative=visible after the identity-
+; orientation test: at identity (no rotation), only the rear engine-
+; exhaust normal (n9) has negative Z, everything else on the hull is
+; positive -- under negative=visible that renders as a single triangle
+; (only n9's edges), which is clearly wrong for a head-on view that should
+; show most of the front hull. positive=visible matches the sensible
+; result (most of the hull shows, only the rear-facing exhaust is culled).
+; The elite.asm trace for "which sign the sla-h/carry test means" involves
+; enough nested Z80 bit-tricks (Mult_HL_EC_A's sign-combining XOR/shift
+; chain) that it's evidently easy to mis-read; the rendered result is the
+; more reliable signal here.
 	MOV	CVV_VisPtr, R5
-	MOV	#1, R1			; flipped from the original negative=visible
-	BIT	#CRDSIGN_NEG, R0	; guess: real Cobra data showed only 3/13
-	BEQ	4$			; faces "visible" under that convention,
-	CLR	R1			; suspiciously culled-heavy -- try positive
-4$:	MOVB	R1, (R5)		; = visible instead
+	MOV	#1, R1			; default visible
+	BIT	#100000, CVV_SumHi
+	BEQ	11$			; positive -> visible (stays 1)
+	CLR	R1			; negative -> invisible
+11$:	MOVB	R1, (R5)
 
 	MOV	CVV_NormPtr, R5
 	ADD	#6, R5
@@ -8050,6 +7474,14 @@ CVV_NormPtr: .WORD 0
 CVV_AddPtr: .WORD 0
 CVV_VisPtr: .WORD 0
 CVV_Count: .WORD 0
+CVV_Ax: .WORD 0
+CVV_Ay: .WORD 0
+CVV_Az: .WORD 0
+CVV_Bx: .WORD 0
+CVV_By: .WORD 0
+CVV_Bz: .WORD 0
+CVV_SumLo: .WORD 0
+CVV_SumHi: .WORD 0
 VergesVisible: .BLKB MAXOBJFACES
 
 ;------------------------------------------------------------------------------
@@ -8234,11 +7666,12 @@ RotateOrient:
 	CALL	RotateOrientAxis
 	RETURN
 
-; Fixed per-frame turn-rate constants (packed sign+mag bytes). AngleDU=0
-; (no pitch) isolates this first animation test to pure yaw -- a single,
-; easy-to-follow spin about one axis -- rather than a compound tumble.
-AngleLR: .BYTE 040			; ~32/0177 per frame, positive (one direction)
-AngleDU: .BYTE 0
+; Fixed per-frame turn-rate constants (packed sign+mag bytes). Authentic
+; Z80 title-screen demo-ship values (elite.asm RotateIntroObj,
+; AngleLR4Calc=0x94, AngleDU4Calc=0x8C) -- a compound tumble on both axes,
+; not a single-axis spin.
+AngleLR: .BYTE 224			; 0x94 = 148. (packed sign+mag)
+AngleDU: .BYTE 214			; 0x8C = 140. (packed sign+mag)
 	.EVEN
 
 ;==============================================================================

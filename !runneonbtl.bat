@@ -17,4 +17,4 @@ move System.dsk x-neonbtl\System.dsk
   exit /b
 )
 
-start x-neonbtl\neonbtl.exe
+start x-neonbtl\neonbtl.exe /faststart:15
