@@ -29,16 +29,43 @@ START2:
 ;     320 as a deliberate zoom-in tweak for this port's own scale. ===
 	CALL	CLS
 	CALL	SetShip4Intro
-	MOV	#16., AnimFrameCount
-10$:	CALL	CLS
+; Exact-orientation cross-check: force ObjSlot_Orient's V1/V2 to the raw
+; bytes captured directly off real Spectrum hardware at its own confirmed
+; frame-1 state (via ZEsarUX, PC=E7F3h/CalcMatrixRotate entry -- shadow
+; registers matched the boot signature, so no interrupts had elapsed).
+; V1=(86,77,58) V2=(173,99,194) decimal, packed sign+mag. Skips RotateOrient
+; entirely -- if VergesVisible now matches the Spectrum ground truth
+; (1,0,1,0,1,1,1,0,1,1,0,0,0) bit-for-bit, every remaining face mismatch
+; seen so far was purely due to Neon's/Spectrum's orientations diverging,
+; not a remaining code bug; if it still doesn't match, there's a real bug
+; left in CalcMatrixRotate/AddNormalCrd/CalcVisibleVerges or the normal data.
+	MOVB	#86., ObjSlot_Orient+0
+	MOVB	#77., ObjSlot_Orient+1
+	MOVB	#58., ObjSlot_Orient+2
+	MOVB	#173., ObjSlot_Orient+3
+	MOVB	#99., ObjSlot_Orient+4
+	MOVB	#194., ObjSlot_Orient+5
 	CALL	DrawObject
 	CALL	WTKEY
-	CALL	RotateOrient			; RotateCrdNSCO x3 (fixed angle pair)
+	CALL	DumpFrame1Verges		; VergesVisible -- the actual visibility
+						; bits -- against the Spectrum ground
+						; truth (1,0,1,0,1,1,1,0,1,1,0,0,0)
+	CALL	WTKEY
+	MOV	#24., AnimFrameCount
+; Z80's real per-frame order (RotateIntroObj, elite.asm:24921) is
+; rotate-then-draw, not draw-then-rotate: the very first frame it ever
+; shows already has one rotation+orthogonalization increment applied --
+; there is no unrotated SKO4Intro frame visible on real hardware. Match
+; that order here so frame 1 is a fair comparison against a Spectrum capture.
+10$:	CALL	RotateOrient			; RotateCrdNSCO x3 (fixed angle pair)
 	CALL	CorrOrthogonalizeV2		; CorrAxirY_SKO
 	MOV	#ObjSlot_Orient+0, R3
 	CALL	CorrAxisVector
 	MOV	#ObjSlot_Orient+3, R3
 	CALL	CorrAxisVector
+	CALL	CLS
+	CALL	DrawObject
+	CALL	WTKEY
 	DEC	AnimFrameCount
 	BNE	10$
 ; === END TEST ===
@@ -87,6 +114,316 @@ TestNextLine:
 	INCB	CrdYPrnSymbol
 	MOVB	TestCol, CrdXPrnSymbol
 	RETURN
+
+;------------------------------------------------------------------------------
+; DumpFrame1Verges -- one-shot diagnostic: prints VergesVisible[0..12] (one
+; digit per Cobra face, 0/1) and MatrixRotate[0..8] (9 packed sign+mag bytes,
+; decimal) to compare byte-for-byte against a real Spectrum emulator capture
+; of the same authentic frame (SetShip4Intro, before any RotateOrient has run).
+; Destroys R0-R3.
+;------------------------------------------------------------------------------
+; DF1_PERLINE -- values per line before a forced TestNextLine. The screen's
+; rightmost column isn't visible, so relying on the print routine's own
+; auto-wrap-at-32-columns is unsafe (a 2-digit value landing right at the
+; edge silently loses its leading digit) -- these dumps force a line break
+; well before that edge instead.
+DF1_PERLINE = 4.
+
+DumpFrame1Verges:
+	CALL	CLS
+	CLRB	CrdXPrnSymbol
+	CLRB	CrdYPrnSymbol
+	MOV	#DF1_LabelV, R3
+	CALL	PrintMessageHL
+	MOV	#VergesVisible, R2
+	MOV	#13., R1
+	CLR	R4
+10$:	CLR	R0
+	BISB	(R2), R0
+	MOV	R1, -(SP)		; PrintNumber_A/PrintMessageHL destroy R0-R3
+	MOV	R2, -(SP)		; -- save counter/pointer across both calls
+	CALL	PrintNumber_A
+	MOV	#DF1_Sep, R3
+	CALL	PrintMessageHL
+	MOV	(SP)+, R2
+	MOV	(SP)+, R1
+	INC	R2
+	INC	R4
+	CMP	R4, #DF1_PERLINE
+	BNE	11$
+	CALL	TestNextLine
+	CLR	R4
+11$:	DEC	R1
+	BNE	10$
+	CALL	TestNextLine
+	MOV	#DF1_LabelM, R3
+	CALL	PrintMessageHL
+	MOV	#MatrixRotate, R2
+	MOV	#9., R1
+	CLR	R4
+20$:	CLR	R0
+	BISB	(R2), R0
+	MOV	R1, -(SP)
+	MOV	R2, -(SP)
+	CALL	PrintNumber_A
+	MOV	#DF1_Sep, R3
+	CALL	PrintMessageHL
+	MOV	(SP)+, R2
+	MOV	(SP)+, R1
+	INC	R2
+	INC	R4
+	CMP	R4, #DF1_PERLINE
+	BNE	21$
+	CALL	TestNextLine
+	CLR	R4
+21$:	DEC	R1
+	BNE	20$
+	CALL	TestNextLine
+	MOV	#DF1_LabelVIF, R3		; sanity check: should read 0 if
+	CALL	PrintMessageHL			; RotateNormalVertex actually ran last
+	CLR	R0				; (it unconditionally clears
+	BISB	VertexIncFactor, R0		; VertexIncFactor every call) --
+	CALL	PrintNumber_A			; nonzero here means the old
+	CALL	TestNextLine			; CalcVertexIncFactor path is still live
+	MOV	#DF1_LabelN, R3
+	CALL	PrintMessageHL
+	MOV	#RotatedNormals, R2		; face 0: magX,magY,magZ,signflags
+	MOV	#4., R1
+30$:	CLR	R0
+	BISB	(R2), R0
+	MOV	R1, -(SP)
+	MOV	R2, -(SP)
+	CALL	PrintNumber_A
+	MOV	#DF1_Sep, R3
+	CALL	PrintMessageHL
+	MOV	(SP)+, R2
+	MOV	(SP)+, R1
+	INC	R2
+	DEC	R1
+	BNE	30$
+	CALL	TestNextLine
+	MOV	#DF1_LabelA, R3
+	CALL	PrintMessageHL
+	MOV	#AddNormalTable, R2		; face 0: signX,magX,signY,magY,signZ,magZ (words)
+	MOV	#6., R1
+	CLR	R4
+40$:	MOV	(R2), R3
+	MOV	R1, -(SP)
+	MOV	R2, -(SP)
+	CALL	PrintNumber_HL			; R3 = value (signed word shown raw)
+	MOV	#DF1_Sep, R3
+	CALL	PrintMessageHL
+	MOV	(SP)+, R2
+	MOV	(SP)+, R1
+	ADD	#2, R2
+	INC	R4
+	CMP	R4, #DF1_PERLINE
+	BNE	41$
+	CALL	TestNextLine
+	CLR	R4
+41$:	DEC	R1
+	BNE	40$
+	CALL	TestNextLine
+	RETURN
+
+DF1_LabelV:	.ASCIZ	/V:/
+DF1_LabelM:	.ASCIZ	/M:/
+DF1_LabelN:	.ASCIZ	/N:/
+DF1_LabelA:	.ASCIZ	/A:/
+DF1_LabelVIF:	.ASCIZ	/VIF:/
+DF1_Sep:	.ASCIZ	/ /
+	.EVEN
+
+;------------------------------------------------------------------------------
+; DumpMatrixRaw -- prints MatrixRotate[0..8] only (decimal, packed sign+mag
+; bytes). Used for the zero-rotation unit test: called right after
+; CalcMatrixRotate on the untouched SKO4Intro seed, no RotateOrient run yet,
+; so the result is hand-verifiable against SKO4Intro's static bytes.
+; Destroys R0-R3.
+;------------------------------------------------------------------------------
+DumpMatrixRaw:
+	CALL	CLS
+	CLRB	CrdXPrnSymbol
+	CLRB	CrdYPrnSymbol
+	MOV	#DF1_LabelM, R3
+	CALL	PrintMessageHL
+	MOV	#MatrixRotate, R2
+	MOV	#9., R1
+	CLR	R4
+10$:	CLR	R0
+	BISB	(R2), R0
+	MOV	R1, -(SP)
+	MOV	R2, -(SP)
+	CALL	PrintNumber_A
+	MOV	#DF1_Sep, R3
+	CALL	PrintMessageHL
+	MOV	(SP)+, R2
+	MOV	(SP)+, R1
+	INC	R2
+	INC	R4
+	CMP	R4, #DF1_PERLINE
+	BNE	11$
+	CALL	TestNextLine
+	CLR	R4
+11$:	DEC	R1
+	BNE	10$
+	CALL	TestNextLine
+	RETURN
+
+;------------------------------------------------------------------------------
+; DumpMultiFaceNormals -- prints RotatedNormals[4 bytes] and AddNormalTable
+; [6 words] for faces 0,1,3,5,7,8,9 -- the mismatched faces plus face 0,
+; cross-checked against a real Spectrum hardware capture of the same set.
+; One face per 3 lines: "Fn:" then N (4 raw bytes) then A (6 words, split
+; 4+2 to stay clear of the screen's hidden last column).
+; Destroys R0-R5.
+;------------------------------------------------------------------------------
+; Fully unrolled, no loops over faces, no runtime address math, no word-sized
+; printing (PrintNumber_HL is untested territory here) -- just the exact
+; byte-print pattern already proven correct in DumpMatrixRaw/DumpOrientRaw,
+; called once per face with compile-time-computed literal addresses.
+; AddNormalTable's 12 bytes are printed raw (not reassembled into words) --
+; pair them up as (low,high) per word by hand afterward: signX,magX_lo,
+; magX_hi is wrong -- actual layout is signX(2 bytes),magX(2),signY(2),
+; magY(2),signZ(2),magZ(2), so bytes 0-1=signX, 2-3=magX, 4-5=signY, etc.
+; Parameters passed via PFB_FaceIdx/PFB_NormPtr/PFB_AddPtr (memory, not
+; registers) -- an earlier version trusted registers across print calls and
+; got memory-corrupting runaway loops as a result.
+DumpMultiFaceNormals:
+	CALL	CLS
+	CLRB	CrdXPrnSymbol
+	CLRB	CrdYPrnSymbol
+	MOV	#0, PFB_FaceIdx
+	MOV	#RotatedNormals+0, PFB_NormPtr
+	MOV	#AddNormalTable+0, PFB_AddPtr
+	CALL	PrintOneFaceBlock
+	MOV	#1, PFB_FaceIdx
+	MOV	#RotatedNormals+6, PFB_NormPtr
+	MOV	#AddNormalTable+12., PFB_AddPtr
+	CALL	PrintOneFaceBlock
+	MOV	#3, PFB_FaceIdx
+	MOV	#RotatedNormals+18., PFB_NormPtr
+	MOV	#AddNormalTable+36., PFB_AddPtr
+	CALL	PrintOneFaceBlock
+	MOV	#5, PFB_FaceIdx
+	MOV	#RotatedNormals+30., PFB_NormPtr
+	MOV	#AddNormalTable+60., PFB_AddPtr
+	CALL	PrintOneFaceBlock
+	MOV	#7, PFB_FaceIdx
+	MOV	#RotatedNormals+42., PFB_NormPtr
+	MOV	#AddNormalTable+84., PFB_AddPtr
+	CALL	PrintOneFaceBlock
+	CALL	WTKEY				; screen 1 (faces 0,1,3,5,7) full -- pause
+	CALL	CLS				; before screen 2 (faces 8,9)
+	CLRB	CrdXPrnSymbol
+	CLRB	CrdYPrnSymbol
+	MOV	#8., PFB_FaceIdx
+	MOV	#RotatedNormals+48., PFB_NormPtr
+	MOV	#AddNormalTable+96., PFB_AddPtr
+	CALL	PrintOneFaceBlock
+	MOV	#9., PFB_FaceIdx
+	MOV	#RotatedNormals+54., PFB_NormPtr
+	MOV	#AddNormalTable+108., PFB_AddPtr
+	CALL	PrintOneFaceBlock
+	RETURN
+
+PFB_FaceIdx:	.WORD	0
+PFB_NormPtr:	.WORD	0
+PFB_AddPtr:	.WORD	0
+
+;------------------------------------------------------------------------------
+; PrintOneFaceBlock -- prints "Fn:" + 4 raw N bytes, then A's 12 raw bytes
+; (3 lines of 4) using PFB_FaceIdx/PFB_NormPtr/PFB_AddPtr. R4 used as a
+; per-line counter across print calls (proven safe by DumpMatrixRaw's
+; identical use of R4 the same way); R1/R2 stack-saved around every print
+; call, matching that same proven pattern.
+;------------------------------------------------------------------------------
+PrintOneFaceBlock:
+	MOV	#DMF_LabelF, R3
+	CALL	PrintMessageHL
+	CLR	R0
+	BISB	PFB_FaceIdx, R0
+	CALL	PrintNumber_A
+	MOV	#DMF_Colon, R3
+	CALL	PrintMessageHL
+	MOV	PFB_NormPtr, R2
+	MOV	#4., R1
+10$:	CLR	R0
+	BISB	(R2), R0
+	MOV	R1, -(SP)
+	MOV	R2, -(SP)
+	CALL	PrintNumber_A
+	MOV	#DF1_Sep, R3
+	CALL	PrintMessageHL
+	MOV	(SP)+, R2
+	MOV	(SP)+, R1
+	INC	R2
+	DEC	R1
+	BNE	10$
+	CALL	TestNextLine
+	MOV	PFB_AddPtr, R2
+	MOV	#12., R1
+	CLR	R4
+20$:	CLR	R0
+	BISB	(R2), R0
+	MOV	R1, -(SP)
+	MOV	R2, -(SP)
+	CALL	PrintNumber_A
+	MOV	#DF1_Sep, R3
+	CALL	PrintMessageHL
+	MOV	(SP)+, R2
+	MOV	(SP)+, R1
+	INC	R2
+	INC	R4
+	CMP	R4, #DF1_PERLINE
+	BNE	21$
+	CALL	TestNextLine
+	CLR	R4
+21$:	DEC	R1
+	BNE	20$
+	CALL	TestNextLine
+	RETURN
+
+DMF_LabelF:	.ASCIZ	/F/
+DMF_Colon:	.ASCIZ	/:/
+
+;------------------------------------------------------------------------------
+; DumpOrientRaw -- prints ObjSlot_Orient[0..8] raw (decimal, packed sign+mag
+; bytes: V1X,V1Y,V1Z,V2X,V2Y,V2Z,V3X,V3Y,V3Z). Used to check exactly when/
+; whether V1.Z (index 2) changes across a CalcMatrixRotate call.
+; Destroys R0-R3.
+;------------------------------------------------------------------------------
+DumpOrientRaw:
+	CALL	CLS
+	CLRB	CrdXPrnSymbol
+	CLRB	CrdYPrnSymbol
+	MOV	#DF1_LabelO, R3
+	CALL	PrintMessageHL
+	MOV	#ObjSlot_Orient, R2
+	MOV	#9., R1
+	CLR	R4
+10$:	CLR	R0
+	BISB	(R2), R0
+	MOV	R1, -(SP)
+	MOV	R2, -(SP)
+	CALL	PrintNumber_A
+	MOV	#DF1_Sep, R3
+	CALL	PrintMessageHL
+	MOV	(SP)+, R2
+	MOV	(SP)+, R1
+	INC	R2
+	INC	R4
+	CMP	R4, #DF1_PERLINE
+	BNE	11$
+	CALL	TestNextLine
+	CLR	R4
+11$:	DEC	R1
+	BNE	10$
+	CALL	TestNextLine
+	RETURN
+
+DF1_LabelO: .ASCIZ /O:/
+	.EVEN
 
 ; Print LineDebugMarker as a decimal digit, then advance to the next test
 ; line. Test-harness helper.
@@ -6810,6 +7147,35 @@ RotateCrdN:
 	MOV	R2, R1
 	CALL	MultMagByte
 	MOV	R0, RCN_T3Mag
+; ---- one-shot debug snapshot for face 1's rotation, all 3 axes ----
+	CMP	RCN_VtxPtr, #Ship_Cobra_Normals+4
+	BNE	90$
+	MOV	RCN_RowPtr, R0
+	CMP	R0, #MatrixRotate+0
+	BNE	91$
+	MOV	RCN_T1Sign, DBG_F1_XT1S
+	MOV	RCN_T1Mag, DBG_F1_XT1M
+	MOV	RCN_T2Sign, DBG_F1_XT2S
+	MOV	RCN_T2Mag, DBG_F1_XT2M
+	MOV	RCN_T3Sign, DBG_F1_XT3S
+	MOV	RCN_T3Mag, DBG_F1_XT3M
+	BR	90$
+91$:	CMP	R0, #MatrixRotate+3
+	BNE	92$
+	MOV	RCN_T1Sign, DBG_F1_YT1S
+	MOV	RCN_T1Mag, DBG_F1_YT1M
+	MOV	RCN_T2Sign, DBG_F1_YT2S
+	MOV	RCN_T2Mag, DBG_F1_YT2M
+	MOV	RCN_T3Sign, DBG_F1_YT3S
+	MOV	RCN_T3Mag, DBG_F1_YT3M
+	BR	90$
+92$:	MOV	RCN_T1Sign, DBG_F1_ZT1S
+	MOV	RCN_T1Mag, DBG_F1_ZT1M
+	MOV	RCN_T2Sign, DBG_F1_ZT2S
+	MOV	RCN_T2Mag, DBG_F1_ZT2M
+	MOV	RCN_T3Sign, DBG_F1_ZT3S
+	MOV	RCN_T3Mag, DBG_F1_ZT3M
+90$:
 ; ---- sum: (term1+term2)+term3, then undo the pre-scale ----
 	MOV	RCN_T1Sign, R0
 	MOV	RCN_T1Mag, R1
@@ -6832,6 +7198,62 @@ RCN_T2Sign: .WORD 0
 RCN_T2Mag: .WORD 0
 RCN_T3Sign: .WORD 0
 RCN_T3Mag: .WORD 0
+
+DBG_F1_XT1S: .WORD 0
+DBG_F1_XT1M: .WORD 0
+DBG_F1_XT2S: .WORD 0
+DBG_F1_XT2M: .WORD 0
+DBG_F1_XT3S: .WORD 0
+DBG_F1_XT3M: .WORD 0
+DBG_F1_YT1S: .WORD 0
+DBG_F1_YT1M: .WORD 0
+DBG_F1_YT2S: .WORD 0
+DBG_F1_YT2M: .WORD 0
+DBG_F1_YT3S: .WORD 0
+DBG_F1_YT3M: .WORD 0
+DBG_F1_ZT1S: .WORD 0
+DBG_F1_ZT1M: .WORD 0
+DBG_F1_ZT2S: .WORD 0
+DBG_F1_ZT2M: .WORD 0
+DBG_F1_ZT3S: .WORD 0
+DBG_F1_ZT3M: .WORD 0
+
+;------------------------------------------------------------------------------
+; DumpFace1Terms -- prints the 3 term (sign,mag) pairs RotateCrdN computed
+; for face 1's normal, for each of its 3 output axes (X,Y,Z). Ground truth
+; for hand-verifying the formula against real code behavior instead of
+; error-prone manual arithmetic. 18 values total, printed 4-per-line.
+;------------------------------------------------------------------------------
+DumpFace1Terms:
+	CALL	CLS
+	CLRB	CrdXPrnSymbol
+	CLRB	CrdYPrnSymbol
+	MOV	#DF1TLabel, R3
+	CALL	PrintMessageHL
+	MOV	#DBG_F1_XT1S, R2
+	MOV	#18., R1
+	CLR	R4
+10$:	MOV	(R2), R3
+	MOV	R1, -(SP)
+	MOV	R2, -(SP)
+	CALL	PrintNumber_HL
+	MOV	#DF1_Sep, R3
+	CALL	PrintMessageHL
+	MOV	(SP)+, R2
+	MOV	(SP)+, R1
+	ADD	#2, R2
+	INC	R4
+	CMP	R4, #DF1_PERLINE
+	BNE	11$
+	CALL	TestNextLine
+	CLR	R4
+11$:	DEC	R1
+	BNE	10$
+	CALL	TestNextLine
+	RETURN
+
+DF1TLabel: .ASCIZ /T:/
+	.EVEN
 
 ;------------------------------------------------------------------------------
 ; CrossAxisTerm -- one cross-product component B*C - D*E, port of the shared
@@ -6885,6 +7307,10 @@ CrossAxisTerm:
 	MOV	CAT_Term2Sign, R2
 	MOV	CAT_Term2Mag, R3
 	CALL	AddSignCrdVertex	; R0=sign, R1=magnitude of (B*C - D*E)
+; (Tested flipping this term's overall sign against live multi-face data,
+; to check a suspected V1xV2-vs-V2xV1 convention mismatch -- refuted: it
+; changed some faces' values without converging any of them, and made
+; face 9's X-sign wrong where it had been correct. Reverted.)
 ; >>9 (a straight SWAB+BIC = >>8, plus one more ASR) was wrong -- found via
 ; a clean, decisive test case: V1=(1,0,0), V2=(0,0,1) are exact orthonormal
 ; unit vectors, so V3=V1xV2=(0,-1,0) must ALSO be a unit vector (packed
@@ -7007,10 +7433,11 @@ CalcMatrixRotate:
 	MOV	R1, CMR_ME
 	CALL	CrossAxisTerm
 	MOVB	R0, MatrixRotate+6
-	MOVB	R0, ObjSlot_Orient+10		; V3.Z (offset 8 decimal = 10 octal;
-						; see V3.X note above)
+	MOVB	R0, ObjSlot_Orient+8.		; V3.Z (offset 8 decimal -- written
+						; explicitly as "8." rather than the
+						; octal-10 trick; see V3.X note above)
 	MOVB	ObjSlot_Orient+5, MatrixRotate+7	; V2.Z
-	MOVB	ObjSlot_Orient+2, MatrixRotate+10	; V1.Z (offset 8 decimal = 10 octal)
+	MOVB	ObjSlot_Orient+2, MatrixRotate+8.	; V1.Z (offset 8 decimal, explicit)
 	RETURN
 
 CMR_SB: .WORD 0
@@ -7092,6 +7519,65 @@ RCV_ZSign: .WORD 0
 RCV_ZMag: .WORD 0
 
 ;------------------------------------------------------------------------------
+; RotateNormalVertex -- identical to RotateCrdVertex except it forces
+; VertexIncFactor=0 instead of calling CalcVertexIncFactor. Confirmed via
+; ZEsarUX live trace against real Spectrum hardware (elite.asm): normals are
+; rotated by the real game's plain RotateCrdN (elite.asm:26120, calling
+; Mult_A_hiB_C directly), which has NO VertexIncFactor precision pre-scale
+; anywhere -- that mechanism belongs only to RotateCrdN_Vertex/
+; MultCrdNMatrixEl (elite.asm:25664/25883), the VERTEX-specific routine.
+; VertexIncFactor=0 makes PreScaleMag/PostScaleMag no-ops, exactly matching
+; the plain routine's unscaled arithmetic. Applying the vertex precision
+; trick to normals (the previous behavior, sharing RotateCrdVertex for both)
+; was a real bug: it distorts rotated-normal magnitudes relative to the
+; original, root-cause of a confirmed face0 visibility mismatch (Neon's
+; raw rotated-normal Z came out -9 vs the real hardware's +22 for the same
+; input orientation).
+;
+; In:  R3 = source normal ptr, R4 = destination ptr (6-byte record)
+; Destroys: R0-R5
+;------------------------------------------------------------------------------
+RotateNormalVertex:
+	MOV	R4, RCV_DstPtr
+	MOV	R3, RCV_SrcVtxPtr
+	CLR	VertexIncFactor
+	MOV	RCV_SrcVtxPtr, R3
+	MOV	#MatrixRotate+0, R4
+	CALL	RotateCrdN
+	MOV	R0, RCV_XSign
+	MOV	R1, RCV_XMag
+	MOV	RCV_SrcVtxPtr, R3
+	MOV	#MatrixRotate+3, R4
+	CALL	RotateCrdN
+	MOV	R0, RCV_YSign
+	MOV	R1, RCV_YMag
+	MOV	RCV_SrcVtxPtr, R3
+	MOV	#MatrixRotate+6, R4
+	CALL	RotateCrdN
+	MOV	R0, RCV_ZSign
+	MOV	R1, RCV_ZMag
+
+	MOV	RCV_DstPtr, R5
+	MOVB	RCV_XMag, (R5)
+	MOVB	RCV_YMag, 1(R5)
+	MOVB	RCV_ZMag, 2(R5)
+	CLR	R0
+	BIT	#CRDSIGN_NEG, RCV_XSign
+	BEQ	1$
+	BIS	#VTXFLG_SIGNX, R0
+1$:	BIT	#CRDSIGN_NEG, RCV_YSign
+	BEQ	2$
+	BIS	#VTXFLG_SIGNY, R0
+2$:	BIT	#CRDSIGN_NEG, RCV_ZSign
+	BEQ	3$
+	BIS	#VTXFLG_SIGNZ, R0
+3$:	BIS	#VTXFLG_CULL_ALWAYS, R0
+	MOVB	R0, 3(R5)
+	CLRB	4(R5)			; face index placeholders
+	CLRB	5(R5)
+	RETURN
+
+;------------------------------------------------------------------------------
 ; RotateAllVertices -- calls RotateCrdVertex for every vertex in a source
 ; table, writing results into RotatedVertices. Works for any blueprint's
 ; vertex table.
@@ -7135,24 +7621,34 @@ AnimFrameCount: .WORD 0
 ;==============================================================================
 
 ;------------------------------------------------------------------------------
-; RotateAllNormals -- calls RotateCrdVertex for every normal in a source
-; table, writing results into RotatedNormals --
-; mirrors RotateAllVertices exactly.
+; RotateAllNormals -- calls RotateNormalVertex for every normal in a source
+; table, writing results into RotatedNormals -- mirrors RotateAllVertices,
+; except it uses the plain (unscaled) rotation used for normals -- see
+; RotateNormalVertex's header for why this must differ from RotateCrdVertex.
 ;
 ; In: R0 = source normal table address, R1 = normal count
 ;------------------------------------------------------------------------------
+; Confirmed real bug, found via a live term-by-term trace against real
+; Spectrum hardware data: this used to advance the SOURCE pointer by 6
+; bytes/face (matching only the 6-byte destination record), but the
+; blueprint's raw normal records are 4 bytes each (|X|,|Y|,|Z|,signflags --
+; Ship-Data-Spectrum.md's documented layout, same as Ship_Cobra_Normals'
+; actual data). Face 0 (offset 0) was accidentally unaffected; every face
+; after that silently read from a progressively wrong, drifting blueprint
+; offset -- the root cause of every face-1-onward RotatedNormals/
+; AddNormalTable mismatch traced this session.
 RotateAllNormals:
 	MOV	R0, RAN_Src
 	MOV	#RotatedNormals, RAN_Dst
 	MOV	R1, RAN_Count
 10$:	MOV	RAN_Src, R3
 	MOV	RAN_Dst, R4
-	CALL	RotateCrdVertex
+	CALL	RotateNormalVertex
 	MOV	RAN_Src, R3
-	ADD	#6, R3
+	ADD	#4, R3				; source: 4-byte blueprint normal record
 	MOV	R3, RAN_Src
 	MOV	RAN_Dst, R4
-	ADD	#6, R4
+	ADD	#6, R4				; dest: 6-byte RotatedNormals record
 	MOV	R4, RAN_Dst
 	DEC	RAN_Count
 	BNE	10$
@@ -7439,22 +7935,23 @@ CalcVisibleVerges:
 	INC	R2
 9$:	ADD	R2, CVV_SumHi
 ; ---- sign of the 32-bit sum = sign of CVV_SumHi's bit15 ----
-; positive=visible. Flipped back from negative=visible after the identity-
-; orientation test: at identity (no rotation), only the rear engine-
-; exhaust normal (n9) has negative Z, everything else on the hull is
-; positive -- under negative=visible that renders as a single triangle
-; (only n9's edges), which is clearly wrong for a head-on view that should
-; show most of the front hull. positive=visible matches the sensible
-; result (most of the hull shows, only the rear-facing exhaust is culled).
-; The elite.asm trace for "which sign the sla-h/carry test means" involves
-; enough nested Z80 bit-tricks (Mult_HL_EC_A's sign-combining XOR/shift
-; chain) that it's evidently easy to mis-read; the rendered result is the
-; more reliable signal here.
+; negative=visible -- confirmed directly against real Spectrum hardware via
+; ZEsarUX remote debugging (not re-reading the disassembly): broke at E993h
+; (elite.asm CalcVisibleVerges, right after the first ScalarMultVectors16_8
+; call, i.e. face 0 of the real Cobra intro-demo ship at a confirmed genuine
+; frame-1 state -- shadow registers matched the boot signature, so no
+; interrupts had elapsed). At that exact point HL=8007h (bit7 of H set =
+; negative, this codebase's sign+magnitude convention) and the ground-truth
+; VergesVisible capture for the same frame showed face 0 genuinely visible.
+; That's a direct, live confirmation that negative dot product means
+; visible, contradicting the earlier "positive=visible" flip below (which
+; was based on an identity-orientation visual test that was apparently
+; misled by some other bug active at the time, since fixed).
 	MOV	CVV_VisPtr, R5
-	MOV	#1, R1			; default visible
+	CLR	R1			; default invisible
 	BIT	#100000, CVV_SumHi
-	BEQ	11$			; positive -> visible (stays 1)
-	CLR	R1			; negative -> invisible
+	BEQ	11$			; positive -> invisible (stays 0)
+	MOV	#1, R1			; negative -> visible
 11$:	MOVB	R1, (R5)
 
 	MOV	CVV_NormPtr, R5
@@ -7666,12 +8163,15 @@ RotateOrient:
 	CALL	RotateOrientAxis
 	RETURN
 
-; Fixed per-frame turn-rate constants (packed sign+mag bytes). Authentic
-; Z80 title-screen demo-ship values (elite.asm RotateIntroObj,
-; AngleLR4Calc=0x94, AngleDU4Calc=0x8C) -- a compound tumble on both axes,
-; not a single-axis spin.
-AngleLR: .BYTE 224			; 0x94 = 148. (packed sign+mag)
-AngleDU: .BYTE 214			; 0x8C = 140. (packed sign+mag)
+; Fixed per-frame turn-rate constants (packed sign+mag bytes). Same
+; magnitudes as the authentic Z80 title-screen demo-ship values (elite.asm
+; RotateIntroObj, AngleLR4Calc=0x94, AngleDU4Calc=0x8C -- a compound tumble
+; on both axes, not a single-axis spin), but with the sign bit flipped on
+; both: the real hardware spins counter-clockwise and this port spun
+; clockwise with the raw Z80 byte values, so both angles are negated here
+; to reverse the whole tumble's handedness and match the real direction.
+AngleLR: .BYTE 24			; 0x14 = 20. magnitude, positive (was 0x94 negative)
+AngleDU: .BYTE 14			; 0x0C = 12. magnitude, positive (was 0x8C negative)
 	.EVEN
 
 ;==============================================================================
