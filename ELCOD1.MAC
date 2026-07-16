@@ -18,12 +18,12 @@ SCRHEI = 208.
 .ENDM
 
 ;------------------------------------------------------------------------------
-; Переменные из ELBOOT
+; Variables from ELBOOT
 
-BTVARS   = 001764	; Адрес переменных
-BTVARL   = 6.		; Длина в словах
+BTVARS   = 001764	; Variable address
+BTVARL   = 6.		; Length in words
 
-; Переключение на основной режим памяти
+; Switch to primary memory mode
 .MACRO	MMODE1
 	MOV	@#UR4BAK, @#161230
 	MOV	@#UR5BAK, @#161232
@@ -34,34 +34,34 @@ BTVARL   = 6.		; Длина в словах
 	MOV	@#SCRUR5, @#161232
 .ENDM
 
-PXCONV = 001000			; Адрес таблицы конвертации пикселей
+PXCONV = 001000			; Address of the pixel-conversion table
 
 ;------------------------------------------------------------------------------
 
 	.=002000
 
-; Сюда приходим из LWBOOT; установлен основной режим памяти
+; Arrive here from ELBOOT; primary memory mode is set
 START::
 	MTPS	#340			; disable all interruptions
 	MOV	SP, OSTACK		; Save initial SP address
 	MOV	#1000, SP
 	;MMODE1				; Set primary memory mode
-; Копируем переменные из HWBOOT
-	MOV	#BTVARS, R0		; Откуда
-	MOV	#BTVARL, R1		; Сколько
-	MOV	#UR4BAK, R2		; Куда
+; Copy variables from HWBOOT
+	MOV	#BTVARS, R0		; From
+	MOV	#BTVARL, R1		; How many
+	MOV	#UR4BAK, R2		; To
 10$:	MOV	(R0)+, (R2)+
 	SOB	R1, 10$
-; Подготовительные операции перед стартом
+; Preparatory operations before startup
 	CALL	PREPAR
 ;
 	JMP	START2
 
-; Эти переменные мы копируем из HWBOOT
-UR4BAK:	.WORD	0		; Исходное значение UR4
-UR5BAK:	.WORD	0		; Исходное значение UR5
-SCRUR4:	.WORD	0		; Значение UR4 для экрана
-SCRUR5:	.WORD	0		; Значение UR5 для экрана
+; These variables are copied from HWBOOT
+UR4BAK:	.WORD	0		; Original UR4 value
+UR5BAK:	.WORD	0		; Original UR5 value
+SCRUR4:	.WORD	0		; UR4 value for the screen
+SCRUR5:	.WORD	0		; UR5 value for the screen
 AREAID:	.WORD	0		; Area ID
 VIEWID:	.WORD	0		; View ID
 
@@ -69,9 +69,9 @@ OSTACK:	.WORD	01000			; Saved initial SP
 ;
 EXIT:
 	CALL	CLS
-;TODO: Удалить VIEW и AREA
-;TODO: Освободить память
-	MOV	OSTACK, SP		; Восстанавливаем стек
+;TODO: Delete VIEW and AREA
+;TODO: Free memory
+	MOV	OSTACK, SP		; Restore the stack
 	HALT ;STUB
 ;
 ;------------------------------------------------------------------------------
@@ -93,51 +93,51 @@ WAITUP:	TSTB	@#177560
 	MOVB	@#177562, R0
 	BR	WAITUP
 
-; Подпрограмма: Ожидание символа с клавиатуры: R0 = полученный символ
+; Procedure: Wait for a keyboard character: R0 = the character received
 WTKEY:	TSTB	@#177560
 	BPL	WTKEY
 	CLR	R0
-	MOVB	@#177562, R0	; символ в R0
+	MOVB	@#177562, R0		; character into R0
 	CMPB	R0, #33
 	BEQ	ESCKEY
 	CMPB	R0, #128.
 	BHIS	WTKEYR
 	CMPB	R0, #140
 	BLO	WTKEYR
-	SUB	#32., R0	; lower -> upper
+	SUB	#32., R0		; lower -> upper
 	RETURN
 ESCKEY:	TSTB	@#177560
 	BPL	ESCKEY
-	MOVB	@#177562, R0	; символ в R0
-	BIS	#15400,R0	; #33 в верхний байт
+	MOVB	@#177562, R0		; character into R0
+	BIS	#15400, R0		; #33 into the high byte
 WTKEYR:	RETURN
-; Подпрограмма: Получение символа с клавиатуры: флаг Z=0 = есть символ, R0 = полученный символ
-GETKEY:	TSTB	@#177560	; есть символ?
-	BPL	10$		; нет символа => выходим
-	MOVB	@#177562, R0	; символ в R0
-	CMPB	R0, #33		; Esc ?
+; Procedure: Get a keyboard character: flag Z=0 = a character is available, R0 = the character received
+GETKEY:	TSTB	@#177560		; is a character available?
+	BPL	10$			; no character => exit
+	MOVB	@#177562, R0		; character into R0
+	CMPB	R0, #33			; Esc ?
 	BEQ	ESCKEY
 	RETURN
-10$:	CLR	R0		; возвращаем пустой код клавиши
+10$:	CLR	R0			; return an empty key code
 	RETURN
 
-; Подготовительные операции перед запуском основной программы
+; Preparatory operations before starting the main program
 PREPAR:
-; Создать таблицу PXCONV по адерсам 001000-002000, для конвертации пикселей
+; Build the PXCONV table at addresses 001000-002000, for pixel conversion
 	MOV	#002000, R2
-	MOV	#255., R3		; R3 бежит от 255. до 0
-1$:	CLR	R5			; в R5 будет готовое слово
-	MOV	#8., R4			; в R4 счётчик по разрядам
+	MOV	#255., R3		; R3 runs from 255. down to 0
+1$:	CLR	R5			; R5 will hold the finished word
+	MOV	#8., R4			; R4 is the bit counter
 	MOV	R3, R1
-2$:	ASR	R1			; 0-й бит идёт в C
-	ROR	R5			; забираем из C
+2$:	ASR	R1			; bit 0 goes into C
+	ROR	R5			; pick it up from C
 	ROR	R5
 	SOB	R4, 2$
-	MOV	R5, -(R2)		; записываем результат
+	MOV	R5, -(R2)		; store the result
 	SOB	R3, 1$
-	CLR	-(R2)			; 0-й элемент
+	CLR	-(R2)			; element 0
 ;
-; Завершили все подготовительные операции
+; All preparatory operations are complete
 	RETURN
 
 ; Procedure: Clear screen

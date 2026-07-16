@@ -1,5 +1,4 @@
 @echo off
-set rt11exe=C:\bin\rt11\rt11.exe
 
 rem Define ESCchar to use in ANSI escape sequences
 rem https://stackoverflow.com/questions/2048509/how-to-echo-with-different-colors-in-the-windows-command-line
@@ -47,7 +46,7 @@ echo ELCOD1 LINKED SUCCESSFULLY
 REM Get ELCOD1.SAV code size and cut off parts we don't need
 for /f "delims=" %%a in ('findstr /RC:"High limit = " ELCOD1.MAP') do set "codesizew=%%a"
 set "codesizew=%codesizew:~49,5%"
-echo Code limit %codesizew% words
+REM echo Code limit %codesizew% words
 set /a codesize="%codesizew% * 2"
 powershell gc ELCOD1.SAV -Encoding byte -TotalCount %codesize% ^| sc ELCODE.CO0 -Encoding byte
 set /a codesize="%codesize% - 1024"
@@ -65,28 +64,19 @@ REM echo Compressed size %codelzsize%
 rem Reuse VERSIO.MAC to pass parameters into ELBOOT.MAC
 echo ELLZSZ = %codelzsize%. >> VERSIO.MAC
 
-REM tools\macro11.exe ELBOOT.MAC -l ELBOOT.lst -o ELBOOT.obj -rt11 -se
-
-echo Compiling ELBOOT
-%rt11exe% MACRO/LIST:DK: ELBOOT.MAC
-
-for /f "delims=" %%a in ('findstr /B "Errors detected" ELBOOT.LST') do set "errdet=%%a"
-if "%errdet%"=="Errors detected:  0" (
-  echo ELBOOT COMPILED SUCCESSFULLY
-) ELSE (
-  findstr /RC:"^[ABDEILMNOPQRTUZ] " ELBOOT.LST
+REM echo Compiling ELBOOT
+tools\macro11.exe ELBOOT.MAC -l ELBOOT.lst -o ELBOOT.obj -rt11 -se -m SYSMAC.SML
+if errorlevel 1 (
+  findstr /RC:"^[ABDEILMNOPQRTUZ] " ELBOOT.lst
   echo ======= %errdet% =======
   goto :Failed
 )
+echo ELBOOT COMPILED SUCCESSFULLY
 
-REM tools\pclink11.exe /VERBOSITY:1 ELBOOT.obj /MAP /EXECUTE:ELBOOT.SAV
-
-%rt11exe% LINK ELBOOT /MAP:ELBOOT.MAP
+tools\pclink11.exe /VERBOSITY:1 ELBOOT.obj /MAP /EXECUTE:ELBOOT.SAV
 
 for /f "delims=" %%a in ('findstr /B "Undefined globals" ELBOOT.MAP') do set "undefg=%%a"
 if "%undefg%"=="" (
-  REM type ELBOOT.MAP
-  echo.
   echo ELBOOT LINKED SUCCESSFULLY
 ) ELSE (
   echo ======= LINK FAILED =======
@@ -94,6 +84,7 @@ if "%undefg%"=="" (
 )
 
 rename ELBOOT.SAV ELITE.SAV
+dir /-c ELITE.SAV|findstr /R /C:"ELITE.SAV"
 
 echo %ESCchar%[92mSUCCESS%ESCchar%[0m
 exit
