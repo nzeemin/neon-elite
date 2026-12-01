@@ -2,7 +2,7 @@
 	.MCALL	.SETTOP, .EXIT, .LOOKUP, .READW, .CLOSE
 
 WINTOP = 32.		; Window top row
-WINLFT = 9.		; Window left column
+WINLFT = 10.		; Window left column
 SCRHEI = 208.
 
 SCREEN = 100000

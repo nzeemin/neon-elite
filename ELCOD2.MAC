@@ -30,6 +30,11 @@ START2:
 ;     RotateIntroObj call after SetShip4Intro). ===
 	CALL	CLS
 	CALL	SetShip4Intro
+	BR	10$
+INTRO_STEP = 0			; 1 = one frame per key press (for comparisons)
+INTRO_DELAY = 0		; extra pause, ~0.38 ms per unit. 0 matches the Spectrum: its intro
+				; loop has no halt (~227 ms/frame, 44 frames in 10 s at 3.5 MHz) and
+				; Neon's drawing alone already takes ~233 ms/frame (emulated time)
 ; Z80's real per-frame order (RotateIntroObj, elite.asm:24921) is
 ; rotate-then-draw, not draw-then-rotate: the very first frame it ever
 ; shows already has one rotation+orthogonalization increment applied --
@@ -43,17 +48,31 @@ START2:
 	CALL	CorrAxisVector
 	CALL	CLS
 	CALL	DrawObject
-; Endless: any key shows the next frame, Esc quits. The key is read raw
-; here, not via WTKEY, whose Esc handling waits for a second character
-; (the tail of an escape sequence) and would block on a lone Esc. Keys
-; that send an escape sequence (arrows etc.) therefore also quit.
+; Endless. INTRO_STEP = 0: rotate on its own (optional pause between
+; frames) until any key is pressed; INTRO_STEP = 1: one frame per key press
+; (used for the frame-by-frame comparison against x-elite-zx/Intro), Esc
+; leaves. Leaving goes into the game: Commander info screen, then the
+; GameMain key loop. The key is read raw, not via WTKEY, whose Esc handling
+; waits for a second character and would block on a lone Esc.
+.IF EQ INTRO_STEP
+.IF NE INTRO_DELAY
+	MOV	#INTRO_DELAY, R1	; busy-wait pause (interrupts are off)
+21$:	MOV	#100., R2
+22$:	SOB	R2, 22$
+	SOB	R1, 21$
+.ENDC
+	TSTB	@#177560		; key available?
+	BPL	10$			; no -> next frame
+.IFF
 20$:	TSTB	@#177560		; key available?
 	BPL	20$
 	MOVB	@#177562, R0
 	CMPB	R0, #33			; Esc?
 	BNE	10$
+.ENDC
 ; === END TEST ===
-	JMP	EXIT
+	CALL	WAITUP			; drop the key (and any escape-sequence tail)
+	JMP	BeginGame		; -> Commander info, then GameMain
 
 ; --- Title screen (unreachable while TESTS AREA above ends in JMP EXIT;
 ;     to play the real game instead of testing, replace that JMP EXIT
@@ -397,6 +416,7 @@ BeginGame:
 ; result (which computes 4 for Lave).  Same class of discrepancy as PilotRnd.
 	MOVB	#5., PilotPlanetTechLvl
 	CALL	GenerateAnotherPrice	; build the starting market (PilotRnd = 0)
+	CALL	Cmd_L_PilotInfo		; first screen: Commander info
 GameMain:
 	CALL	WTKEY ;STUB
 	MOV	R0, -(SP)		; save the key code: AdvanceRnd clobbers R0/R1
@@ -1169,13 +1189,14 @@ PrintRamk:
 	MOV	#052525, (R4)+		; bottom edge 8 pixels
 	SOB	R2, 1$
 ; Left edge: column 0, 192. scan-lines, OR in the leftmost pixel (bit 0).
-; Right edge: column 31., 192. scan-lines, OR in the rightmost pixel (bit 7)
+; Right edge: column 31., 192. scan-lines, OR in the rightmost pixel (pixel 7)
 	MOV	#SCRTOP, R3
 	MOV	#<SCRTOP+<31.*2>>, R4
 	MOV	#SCRSTRD, R5
 	MOV	#192., R2		; 192. scan-lines
 3$:	BIS	#001, (R3)		; OR bit 0 = leftmost pixel
-	BIS	#100, (R4)		; OR bit 7 = rightmost pixel
+	BIS	#040000, (R4)		; OR pixel 7 = rightmost pixel (2 bits/pixel:
+					; PixelWordMask[7]; #100 would be pixel 3)
 	ADD	R5, R3			; next line
 	ADD	R5, R4			; next line
 	SOB	R2, 3$
@@ -2030,6 +2051,55 @@ halfNoClipFill:
 ;	DirPrnCircle: 0 = UP, 1 = DOWN
 ; Uses: R5 = Bresenham error (Z80 hl'); NoClipE (e'); NoClipC (bc')
 ; Uses: CircleRadius, CircleCrdYprn, CircleYtop, CircleYbot
+; CircFillToRight / CircFillFromLeft -- the Z80 circle routine's closing
+; fills (loc_8819, loc_87F4, loc_8808), on a Neon word (8 pixels, 2 bits
+; each, pixel 0 = leftmost = bits 0-1). Like the Z80 byte writes, the word is
+; REPLACED by a colour-1 run: ToRight = pixels 0..(rightmost lit pixel),
+; FromLeft = (leftmost lit pixel)..7; an empty word becomes all 8 pixels.
+; In: R0 = word address. Destroys R1, R5.
+CircFillToRight:
+	MOV	R4, -(SP)
+	MMODE5
+	MOV	(R0), R5
+	MMODE1
+	MOV	#052525, R1		; run of colour-1 pixels
+	TST	R5
+	BEQ	9$
+	MOV	#140000, R4		; probe pixel 7, moving left
+1$:	BIT	R4, R5
+	BNE	9$
+	BIC	R4, R1			; pixel not lit: drop it from the run
+	CLC
+	ROR	R4
+	CLC
+	ROR	R4
+	BR	1$
+9$:	MMODE5
+	MOV	R1, (R0)
+	MMODE1
+	MOV	(SP)+, R4
+	RETURN
+CircFillFromLeft:
+	MOV	R4, -(SP)
+	MMODE5
+	MOV	(R0), R5
+	MMODE1
+	MOV	#052525, R1
+	TST	R5
+	BEQ	9$
+	MOV	#000003, R4		; probe pixel 0, moving right
+1$:	BIT	R4, R5
+	BNE	9$
+	BIC	R4, R1
+	ASL	R4
+	ASL	R4
+	BR	1$
+9$:	MMODE5
+	MOV	R1, (R0)
+	MMODE1
+	MOV	(SP)+, R4
+	RETURN
+
 halfNoClipNoFill:
 	CMP	R2, R3			; Z80: sub e,l / jr nc -> exit if left >= right
 	BLO	halfNoClipNoFill_1	; left < right: proceed
@@ -2088,9 +2158,13 @@ halfNoClipNoFill_4:
 	ASL	R4
 	BNE	halfNoClipNoFill_5	; still nonzero: still in same word
 	CMP	R2, R3
-	BHI	halfNoClipNoFill_e
-	ADD	#2, R2			; left crossed into next word
+	BLOS	1$
+	JMP	halfNoClipNoFill_e	; (too far for a branch)
+1$:	ADD	#2, R2			; left crossed into next word
 	MOV	#1, R4			; reset to leftmost pixel of new word
+	CMP	R2, R3			; Z80 loc_8799: inc e / sub e / jr z -> exit
+	BNE	halfNoClipNoFill_5
+	JMP	halfNoClipNoFill_e
 halfNoClipNoFill_5:
 	CMP	R2, R3
 	BHI	halfNoClipNoFill_e
@@ -2102,7 +2176,9 @@ halfNoClipNoFill_5:
 	BHI	halfNoClipNoFill_e
 	SUB	#2, R3			; right crossed into previous word
 	MOV	#040000, R1		; reset to rightmost pixel of new word
-	BR	halfNoClipNoFill_6
+	CMP	R2, R3			; Z80 loc_87A0: dec l / sub e / jr z -> exit
+	BNE	halfNoClipNoFill_6
+	JMP	halfNoClipNoFill_e
 halfNoClipNoFill_5a:
 	MOV	R0, R1			; commit shifted mask
 halfNoClipNoFill_6:
@@ -2113,8 +2189,7 @@ halfNoClipNoFill_6:
 ; if R5 < 0: back to main loop; if R5 >= 0: another x-step needed
 halfNoClipNoFill_7:
 	ADD	NoClipC, R5
-	INC	NoClipC
-	BEQ	halfNoClipNoFill_e	; c' wrapped 0xFF->0x00: arc complete
+	INC	NoClipC			; (Z80 loc_878C has no wrap test here)
 	ADD	NoClipC, R5		; Z80 loc_878F: second add with updated bc'
 	TST	R5
 	BMI	halfNoClipNoFill_2	; R5 < 0: main loop (draw next row)
@@ -2135,6 +2210,11 @@ halfNoClipNoFill_8:
 	BHI	halfNoClipNoFill_e
 	ADD	#2, R2			; left crossed into next word
 	MOV	#1, R4			; reset to leftmost pixel of new word
+	CMP	R2, R3			; Z80 loc_87AD: met in one word -> loc_87F4
+	BNE	halfNoClipNoFill_9
+	MOV	R2, R0
+	CALL	CircFillToRight		; fill word: left edge .. rightmost lit pixel
+	JMP	halfNoClipNoFill_e
 halfNoClipNoFill_9:
 	CMP	R2, R3
 	BHI	halfNoClipNoFill_e
@@ -2146,7 +2226,11 @@ halfNoClipNoFill_9:
 	BHI	halfNoClipNoFill_e
 	SUB	#2, R3			; right crossed into previous word
 	MOV	#040000, R1		; reset to rightmost pixel of new word
-	BR	halfNoClipNoFill_10
+	CMP	R2, R3			; Z80 loc_87B4: met in one word -> loc_8808
+	BNE	halfNoClipNoFill_10
+	MOV	R2, R0
+	CALL	CircFillFromLeft	; fill word: leftmost lit pixel .. right edge
+	JMP	halfNoClipNoFill_e
 halfNoClipNoFill_9a:
 	MOV	R0, R1			; commit shifted mask
 halfNoClipNoFill_10:
@@ -2154,7 +2238,16 @@ halfNoClipNoFill_10:
 	BHI	halfNoClipNoFill_e
 	ADD	NoClipC, R5		; Z80 loc_87CC
 	INC	NoClipC
-	BEQ	halfNoClipNoFill_e
+	BNE	halfNoClipNoFill_10a
+; Z80 loc_8819: arc complete -- close the top/bottom run: right word filled
+; from its left edge to its rightmost lit pixel, left word from its leftmost
+; lit pixel to its right edge (whole word when it is still empty).
+	MOV	R3, R0
+	CALL	CircFillToRight
+	MOV	R2, R0
+	CALL	CircFillFromLeft
+	JMP	halfNoClipNoFill_e
+halfNoClipNoFill_10a:
 	ADD	NoClipC, R5		; Z80 loc_87D1: second add with updated bc'
 	TST	R5
 	BMI	halfNoClipNoFill_11	; R5 < 0: need Y step
