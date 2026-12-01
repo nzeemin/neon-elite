@@ -72,7 +72,13 @@ EXIT:
 ;TODO: Delete VIEW and AREA
 ;TODO: Free memory
 	MOV	OSTACK, SP		; Restore the stack
-	HALT ;STUB
+; CLS has already switched back to the primary memory mode (original
+; UR4/UR5). Re-enable interrupts (ELBOOT/START ran with MTPS #340) and
+; return to RT-11 the same way ELBOOT's FINISH does: R0 = 0 (close all
+; files), .EXIT = EMT 350.
+	MTPS	#0
+	CLR	R0
+	EMT	350			; .EXIT
 ;
 ;------------------------------------------------------------------------------
 
