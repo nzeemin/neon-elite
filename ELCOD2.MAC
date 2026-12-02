@@ -194,248 +194,105 @@ LTDone:
 .ENDC
 ; === END TEST ===
 
-; === TEST sun/planet projection (CalcPrnCrdSun, front view): the 33
-;     PlanetCrd records of x-elite-zx/PlanetFlight/trace.txt, one frame per
-;     key: clear the view, project, draw the planet (PrnCircleNoFill).
-;     Each record is followed by the ZX CircleCrdY, X, Flg, Radius; at the
-;     end the screen shows the number of frames whose values differ
-;     (expected 0), key, then the intro. PROJ_TEST = 1 runs it. ===
-PROJ_TEST = 1
-.IF NE PROJ_TEST
-	MOV	#PTData, PTPtr
-	MOV	#33., PTCount
-	CLR	PTBad
-1$:	CALL	TunnelClear
-	MOV	PTPtr, R5
-	CALL	CalcPrnCrdSun
-	MOV	PTPtr, R5
-	ADD	#9., R5
+; === SCENARIO TEST: replays a ZX scenario (docs/Scenario-Tests.md).
+;     tools/runscen.py turns scenarios/<Name>.txt into SCEN.MAC, sets
+;     SCENARIO = 1, builds, runs headless and compares every frame with the
+;     ZX screenshots. Per frame: apply the "set" records (controls, injected
+;     state), call the scenario's step routine (moves, clears the view,
+;     draws), compare the "expect" records, wait for a key. The last screen
+;     shows: mismatching frames, first bad frame, first bad record (1-based
+;     index among that frame's expect records); all 0 = pass. A key then
+;     starts the scenario over (it never goes on into the game).
+;     SCENARIO = 0: no scenario, the build starts on the intro. ===
+SCENARIO = 0		; 0 = none; n = scenario n (SCENnn.MAC, scenarios/NN-Name/scenario.txt)
+.IF NE SCENARIO
+ScnStart:
+	MOV	#ScnInit, R5
+	CALL	ScnApply
+	MOV	#ScnData, ScnPtr
+	CLR	ScnFrame
+	CLR	ScnBad
+	CLR	ScnFirstF
+	CLR	ScnFirstR
+1$:	INC	ScnFrame
+	MOV	ScnPtr, R5
+	CALL	ScnApply		; this frame's "set" records
+	MOV	R5, ScnPtr
+	CALL	@ScnStep
+	MOV	ScnPtr, R5
+	CALL	ScnCheck		; this frame's "expect" records
+	MOV	R5, ScnPtr
 	TST	R0
-	BEQ	3$			; ZX drew every frame
-	CLR	R1
-	BISB	(R5)+, R1
-	CMP	R1, CircleCrdY
-	BNE	3$
-	CLR	R1
-	BISB	(R5)+, R1
-	CMP	R1, CircleCrdX
-	BNE	3$
-	CLR	R1
-	BISB	(R5)+, R1
-	CMP	R1, CircleFlg
-	BNE	3$
-	CLR	R1
-	BISB	(R5)+, R1
-	CMP	R1, CircleRadius
-	BEQ	4$
-3$:	INC	PTBad
-4$:	TST	R0
-	BEQ	5$
-	CALL	PrnCircleNoFill
-5$:	CALL	WTKEY
-	ADD	#13., PTPtr
-	DEC	PTCount
-	BNE	1$
-	CALL	CLS
-	MOV	PTBad, R0
-	CALL	PrintNumber_A
-	CALL	WTKEY
-	JMP	PTDone
-PTPtr:	.WORD	0
-PTCount: .WORD	0
-PTBad:	.WORD	0
-PTData:	; X(lo med hi) Y Z, then CircleCrdY X Flg Radius (ZX)
-	.BYTE	000, 000, 000, 000, 000, 000, 100, 177, 001, 000, 000, 017, 153	; 01
-	.BYTE	000, 000, 000, 000, 000, 000, 060, 177, 001, 000, 000, 017, 153	; 02
-	.BYTE	000, 000, 000, 000, 000, 000, 040, 177, 001, 000, 000, 017, 153	; 03
-	.BYTE	000, 000, 000, 000, 000, 000, 020, 177, 001, 000, 000, 017, 153	; 04
-	.BYTE	000, 000, 000, 360, 012, 000, 000, 177, 001, 006, 000, 017, 153	; 05
-	.BYTE	000, 000, 000, 345, 025, 000, 230, 176, 001, 015, 000, 017, 153	; 06
-	.BYTE	000, 000, 000, 074, 054, 000, 077, 175, 001, 035, 000, 017, 153	; 07
-	.BYTE	000, 000, 000, 136, 102, 000, 246, 172, 001, 054, 000, 017, 154	; 08
-	.BYTE	000, 000, 000, 106, 130, 000, 301, 166, 001, 074, 000, 017, 155	; 09
-	.BYTE	000, 000, 000, 356, 155, 000, 224, 161, 001, 113, 000, 017, 157	; 10
-	.BYTE	000, 000, 000, 065, 203, 000, 023, 153, 001, 133, 000, 017, 161	; 11
-	.BYTE	000, 000, 000, 010, 230, 000, 123, 143, 001, 155, 000, 017, 163	; 12
-	.BYTE	000, 000, 000, 107, 254, 000, 152, 132, 001, 177, 000, 017, 166	; 13
-	.BYTE	000, 000, 000, 356, 277, 000, 121, 120, 001, 220, 000, 017, 171	; 14
-	.BYTE	000, 000, 000, 372, 322, 000, 002, 105, 001, 245, 000, 017, 176	; 15
-	.BYTE	000, 000, 000, 075, 345, 000, 244, 070, 001, 273, 000, 017, 203	; 16
-	.BYTE	000, 000, 000, 305, 366, 000, 046, 053, 001, 323, 000, 017, 211	; 17
-	.BYTE	000, 000, 000, 145, 007, 001, 260, 034, 001, 354, 000, 017, 220	; 18
-	.BYTE	000, 000, 000, 336, 365, 000, 017, 054, 001, 320, 000, 017, 210	; 19
-	.BYTE	000, 000, 000, 200, 343, 000, 147, 072, 001, 270, 000, 017, 202	; 20
-	.BYTE	000, 000, 000, 114, 320, 000, 253, 107, 001, 243, 000, 017, 175	; 21
-	.BYTE	000, 000, 000, 143, 274, 000, 300, 123, 001, 216, 000, 017, 171	; 22
-	.BYTE	024, 026, 200, 315, 271, 000, 260, 123, 001, 213, 020, 016, 171	; 23
-	.BYTE	274, 053, 200, 313, 264, 000, 240, 123, 001, 210, 037, 016, 171	; 24
-	.BYTE	354, 100, 200, 057, 255, 000, 220, 123, 001, 202, 060, 016, 171	; 25
-	.BYTE	031, 125, 200, 125, 243, 000, 200, 123, 001, 172, 077, 016, 171	; 26
-	.BYTE	037, 150, 200, 042, 227, 000, 160, 123, 001, 161, 116, 016, 171	; 27
-	.BYTE	267, 171, 200, 375, 210, 000, 140, 123, 001, 147, 132, 016, 171	; 28
-	.BYTE	267, 171, 200, 243, 164, 000, 110, 133, 001, 125, 130, 016, 166	; 29
-	.BYTE	267, 171, 200, 364, 137, 000, 376, 141, 001, 104, 127, 016, 164	; 30
-	.BYTE	267, 171, 200, 342, 112, 000, 216, 147, 001, 064, 125, 016, 162	; 31
-	.BYTE	267, 171, 200, 220, 065, 000, 322, 153, 001, 044, 124, 016, 161	; 32
-	.BYTE	267, 171, 200, 036, 040, 000, 345, 156, 001, 026, 123, 016, 157	; 33
-	.EVEN
-PTDone:
-.ENDC
-; === END TEST ===
-
-; === TEST sun/planet motion (CalcCrdSunPlanet) from the launch-end state:
-;     33 frames with the ZX controls of x-elite-zx/PlanetFlight/trace.txt;
-;     after each move SunCrd and PlanetCrd are compared with the ZX values,
-;     then the planet is drawn (one frame per key, compare with
-;     PlanetFlight/NN.PNG). At the end the screen shows the number of frames
-;     whose coordinates differ (expected 0), key, then the intro.
-;     FLIGHT_TEST = 1 runs it. ===
-FLIGHT_TEST = 0
-.IF NE FLIGHT_TEST
-	MOV	#FTInit, R0
-	MOV	#SunCrd, R1
-	MOV	#18., R2
-1$:	MOVB	(R0)+, (R1)+
-	SOB	R2, 1$
-	MOV	#FTData, FTPtr
-	MOV	#33., FTCount
-	CLR	FTBad
-2$:	MOV	FTPtr, R5
-	MOVB	(R5)+, HighAngleLR
-	MOVB	(R5)+, HighAngleDU
-	MOVB	(R5)+, HighDeltaSpeed
-	MOV	R5, FTPtr
-	CALL	CalcCrdSunPlanet
-	MOV	FTPtr, R5
-	MOV	#SunCrd, R1
-	MOV	#18., R2
-3$:	CMPB	(R5)+, (R1)+
-	BNE	4$
-	SOB	R2, 3$
-	BR	5$
-4$:	INC	FTBad
-5$:	ADD	#18., FTPtr
-	CALL	TunnelClear
-	MOV	#PlanetCrd, R5
-	CALL	CalcPrnCrdSun
-	TST	R0
-	BEQ	6$
-	CALL	PrnCircleNoFill
-6$:	CALL	WTKEY
-	DEC	FTCount
+	BEQ	2$
+	INC	ScnBad
+	TST	ScnFirstF
 	BNE	2$
+	MOV	ScnFrame, ScnFirstF
+	MOV	R0, ScnFirstR
+2$:	CALL	WTKEY
+	CMP	ScnFrame, ScnFrames
+	BLO	1$
 	CALL	CLS
-	MOV	FTBad, R0
-	CALL	PrintNumber_A
+	MOV	ScnBad, R3
+	CALL	PrintNumber_HL
+	CALL	PrintSymbol_SP
+	.WORD	40
+	MOV	ScnFirstF, R3
+	CALL	PrintNumber_HL
+	CALL	PrintSymbol_SP
+	.WORD	40
+	MOV	ScnFirstR, R3
+	CALL	PrintNumber_HL
 	CALL	WTKEY
-	JMP	FTDone
-FTPtr:	.WORD	0
-FTCount: .WORD	0
-FTBad:	.WORD	0
-FTInit:	.BYTE	047, 010, 001, 052, 115, 217, 242, 211, 205	; sun, launch end
-	.BYTE	000, 000, 000, 000, 000, 000, 120, 177, 001	; planet
-FTData:	; per frame: LR DU SP, then the ZX SunCrd and PlanetCrd after the move
-	.BYTE	000, 000, 007	; 01 LR DU SP
-	.BYTE	047, 010, 001, 052, 115, 217, 262, 211, 205	;    sun
-	.BYTE	000, 000, 000, 000, 000, 000, 100, 177, 001	;    planet
-	.BYTE	000, 000, 007	; 02 LR DU SP
-	.BYTE	047, 010, 001, 052, 115, 217, 302, 211, 205	;    sun
-	.BYTE	000, 000, 000, 000, 000, 000, 060, 177, 001	;    planet
-	.BYTE	000, 000, 007	; 03 LR DU SP
-	.BYTE	047, 010, 001, 052, 115, 217, 322, 211, 205	;    sun
-	.BYTE	000, 000, 000, 000, 000, 000, 040, 177, 001	;    planet
-	.BYTE	000, 000, 007	; 04 LR DU SP
-	.BYTE	047, 010, 001, 052, 115, 217, 342, 211, 205	;    sun
-	.BYTE	000, 000, 000, 000, 000, 000, 020, 177, 001	;    planet
-	.BYTE	000, 010, 007	; 05 LR DU SP
-	.BYTE	047, 010, 001, 336, 160, 217, 221, 027, 205	;    sun
-	.BYTE	000, 000, 000, 360, 012, 000, 000, 177, 001	;    planet
-	.BYTE	000, 010, 007	; 06 LR DU SP
-	.BYTE	047, 010, 001, 376, 225, 217, 032, 244, 204	;    sun
-	.BYTE	000, 000, 000, 345, 025, 000, 230, 176, 001	;    planet
-	.BYTE	000, 017, 007	; 07 LR DU SP
-	.BYTE	047, 010, 001, 331, 315, 217, 140, 272, 203	;    sun
-	.BYTE	000, 000, 000, 074, 054, 000, 077, 175, 001	;    planet
-	.BYTE	000, 017, 007	; 08 LR DU SP
-	.BYTE	047, 010, 001, 340, 365, 217, 140, 315, 202	;    sun
-	.BYTE	000, 000, 000, 136, 102, 000, 246, 172, 001	;    planet
-	.BYTE	000, 017, 007	; 09 LR DU SP
-	.BYTE	047, 010, 001, 342, 021, 220, 010, 336, 201	;    sun
-	.BYTE	000, 000, 000, 106, 130, 000, 301, 166, 001	;    planet
-	.BYTE	000, 017, 007	; 10 LR DU SP
-	.BYTE	047, 010, 001, 246, 040, 220, 014, 374, 200	;    sun
-	.BYTE	000, 000, 000, 356, 155, 000, 224, 161, 001	;    planet
-	.BYTE	000, 017, 007	; 11 LR DU SP
-	.BYTE	047, 010, 001, 040, 042, 220, 101, 031, 200	;    sun
-	.BYTE	000, 000, 000, 065, 203, 000, 023, 153, 001	;    planet
-	.BYTE	000, 017, 007	; 12 LR DU SP
-	.BYTE	047, 010, 001, 117, 026, 220, 240, 311, 000	;    sun
-	.BYTE	000, 000, 000, 010, 230, 000, 123, 143, 001	;    planet
-	.BYTE	000, 017, 007	; 13 LR DU SP
-	.BYTE	047, 010, 001, 075, 375, 217, 317, 253, 001	;    sun
-	.BYTE	000, 000, 000, 107, 254, 000, 152, 132, 001	;    planet
-	.BYTE	000, 017, 007	; 14 LR DU SP
-	.BYTE	047, 010, 001, 036, 330, 217, 225, 233, 002	;    sun
-	.BYTE	000, 000, 000, 356, 277, 000, 121, 120, 001	;    planet
-	.BYTE	000, 017, 007	; 15 LR DU SP
-	.BYTE	047, 010, 001, 025, 243, 217, 037, 211, 003	;    sun
-	.BYTE	000, 000, 000, 372, 322, 000, 002, 105, 001	;    planet
-	.BYTE	000, 017, 007	; 16 LR DU SP
-	.BYTE	047, 010, 001, 116, 144, 217, 235, 163, 004	;    sun
-	.BYTE	000, 000, 000, 075, 345, 000, 244, 070, 001	;    planet
-	.BYTE	000, 017, 007	; 17 LR DU SP
-	.BYTE	047, 010, 001, 021, 024, 217, 137, 132, 005	;    sun
-	.BYTE	000, 000, 000, 305, 366, 000, 046, 053, 001	;    planet
-	.BYTE	000, 017, 007	; 18 LR DU SP
-	.BYTE	047, 010, 001, 224, 274, 216, 155, 074, 006	;    sun
-	.BYTE	000, 000, 000, 145, 007, 001, 260, 034, 001	;    planet
-	.BYTE	000, 217, 007	; 19 LR DU SP
-	.BYTE	047, 010, 001, 375, 015, 217, 140, 155, 005	;    sun
-	.BYTE	000, 000, 000, 336, 365, 000, 017, 054, 001	;    planet
-	.BYTE	000, 217, 007	; 20 LR DU SP
-	.BYTE	047, 010, 001, 052, 116, 217, 176, 213, 004	;    sun
-	.BYTE	000, 000, 000, 200, 343, 000, 147, 072, 001	;    planet
-	.BYTE	000, 217, 007	; 21 LR DU SP
-	.BYTE	047, 010, 001, 344, 204, 217, 350, 245, 003	;    sun
-	.BYTE	000, 000, 000, 114, 320, 000, 253, 107, 001	;    planet
-	.BYTE	000, 217, 007	; 22 LR DU SP
-	.BYTE	047, 010, 001, 372, 253, 217, 035, 275, 002	;    sun
-	.BYTE	000, 000, 000, 143, 274, 000, 300, 123, 001	;    planet
-	.BYTE	017, 000, 007	; 23 LR DU SP
-	.BYTE	060, 317, 002, 321, 127, 217, 015, 275, 002	;    sun
-	.BYTE	024, 026, 200, 315, 271, 000, 260, 123, 001	;    planet
-	.BYTE	017, 000, 007	; 24 LR DU SP
-	.BYTE	135, 214, 004, 360, 316, 216, 375, 274, 002	;    sun
-	.BYTE	274, 053, 200, 313, 264, 000, 240, 123, 001	;    planet
-	.BYTE	017, 000, 007	; 25 LR DU SP
-	.BYTE	235, 110, 006, 104, 022, 216, 355, 274, 002	;    sun
-	.BYTE	354, 100, 200, 057, 255, 000, 220, 123, 001	;    planet
-	.BYTE	017, 000, 007	; 26 LR DU SP
-	.BYTE	301, 356, 007, 111, 053, 215, 335, 274, 002	;    sun
-	.BYTE	031, 125, 200, 125, 243, 000, 200, 123, 001	;    planet
-	.BYTE	017, 000, 007	; 27 LR DU SP
-	.BYTE	266, 154, 011, 076, 007, 214, 315, 274, 002	;    sun
-	.BYTE	037, 150, 200, 042, 227, 000, 160, 123, 001	;    planet
-	.BYTE	017, 000, 007	; 28 LR DU SP
-	.BYTE	210, 325, 012, 126, 302, 212, 275, 274, 002	;    sun
-	.BYTE	267, 171, 200, 375, 210, 000, 140, 123, 001	;    planet
-	.BYTE	000, 217, 007	; 29 LR DU SP
-	.BYTE	210, 325, 012, 210, 340, 212, 131, 045, 002	;    sun
-	.BYTE	267, 171, 200, 243, 164, 000, 110, 133, 001	;    planet
-	.BYTE	000, 217, 007	; 30 LR DU SP
-	.BYTE	210, 325, 012, 261, 367, 212, 061, 214, 001	;    sun
-	.BYTE	267, 171, 200, 364, 137, 000, 376, 141, 001	;    planet
-	.BYTE	000, 217, 007	; 31 LR DU SP
-	.BYTE	210, 325, 012, 332, 005, 213, 235, 361, 000	;    sun
-	.BYTE	267, 171, 200, 342, 112, 000, 216, 147, 001	;    planet
-	.BYTE	000, 217, 007	; 32 LR DU SP
-	.BYTE	210, 325, 012, 103, 012, 213, 065, 114, 000	;    sun
-	.BYTE	267, 171, 200, 220, 065, 000, 322, 153, 001	;    planet
-	.BYTE	000, 217, 007	; 33 LR DU SP
-	.BYTE	210, 325, 012, 007, 005, 213, 153, 131, 200	;    sun
-	.BYTE	267, 171, 200, 036, 040, 000, 345, 156, 001	;    planet
+	JMP	ScnStart		; play it again
+
+; Record list: .WORD dest, len, then len bytes (.EVEN); .WORD 0 ends it.
+; ScnApply copies each record to dest. In/out: R5. Destroys R1, R2.
+ScnApply:
+1$:	MOV	(R5)+, R1
+	BEQ	9$
+	MOV	(R5)+, R2
+2$:	MOVB	(R5)+, (R1)+
+	SOB	R2, 2$
+	INC	R5
+	BIC	#1, R5
+	BR	1$
+9$:	RETURN
+
+; ScnCheck compares each record with memory at dest.
+; In/out: R5. Out: R0 = 1-based index of the first differing record, 0 = all
+; equal. Destroys R1-R4.
+ScnCheck:
+	CLR	R0
+	CLR	R3
+1$:	MOV	(R5)+, R1
+	BEQ	9$
+	INC	R3
+	MOV	(R5)+, R2
+	CLR	R4
+2$:	CMPB	(R5)+, (R1)+
+	BEQ	3$
+	INC	R4
+3$:	SOB	R2, 2$
+	INC	R5
+	BIC	#1, R5
+	TST	R4
+	BEQ	1$
+	TST	R0
+	BNE	1$
+	MOV	R3, R0
+	BR	1$
+9$:	RETURN
+
+ScnPtr:	.WORD	0
+ScnFrame: .WORD	0
+ScnBad:	.WORD	0
+ScnFirstF: .WORD 0
+ScnFirstR: .WORD 0
+; The scenario data (ScnStep, ScnFrames, ScnInit, ScnData) is included at
+; the end of ELCOD1.MAC: kept here it would push the code past 100000,
+; which MMODE5 maps to the screen.
 	.EVEN
-FTDone:
 .ENDC
 ; === END TEST ===
 
@@ -447,7 +304,7 @@ FTDone:
 ;     (CalcAngSpeed4Prn), CalcCrdSunPlanet, clear the view, draw the planet.
 ;     No sun (filled circles are not ported), no stars, no double buffer
 ;     (flicker expected). FLY_TEST = 1 runs it. ===
-FLY_TEST = 1
+FLY_TEST = 0
 FLY_TICKS = 2			; KeyCtrl_Move runs per frame (Z80: 50 Hz)
 FLY_HOLD = 6			; frames a key counts as held after its character
 ; Hold latch (test-only): the keyboard delivers characters, not key
@@ -3856,7 +3713,7 @@ TunRings:	.WORD	0
 ; SUN / PLANET PROJECTION -- port of Z80 CalcPrnCrdSun (elite.asm:2945),
 ; front view only for now (WhatOnScreen <> 0 returns "cannot draw"), with
 ; CalcOnePrnCrdSun/sub_76D6 and Div_A0_B/Div_AE_B (elite.asm:3263-3439).
-; Verified against the 33 frames of x-elite-zx/PlanetFlight/trace.txt.
+; Verified against the 33 frames of scenarios/02-PlanetFlight/trace.txt.
 ;
 ; Coordinates are the Z80 9-byte records (SunCrd/PlanetCrd): per axis X, Y,
 ; Z the bytes low, med, hi; bit 7 of hi = sign (24-bit sign-magnitude).
@@ -3978,7 +3835,7 @@ CPCBit:	.WORD	0			; flag bit for |crd| <= Z (4 = X, 10 = Y)
 ; CalcNewCrdObj_Pl (24709), CalcNewCrdNobj (24798) and Mult_Ax2_sign
 ; (19986). Each frame the player's pitch (HighAngleDU), roll (HighAngleLR)
 ; and speed (HighDeltaSpeed) move both 9-byte records; verified against the
-; 33 frames of x-elite-zx/PlanetFlight/trace.txt (sun and planet).
+; 33 frames of scenarios/02-PlanetFlight/trace.txt (sun and planet).
 ;==============================================================================
 
 HighAngleLR:	.BYTE	0		; roll, bit 7 = sign, 00..0F
@@ -4319,6 +4176,274 @@ CalcAngSpeed4Prn:
 	SWAB	R0
 	MOVB	R0, HighDeltaSpeed
 	RETURN
+
+;==============================================================================
+; OBJECTS IN FLIGHT -- Z80-layout object slots and PrnObjIfVisible.
+; ZSlots holds the slots in the Spectrum's own 27h-byte layout (6048..),
+; so captured slot bytes load unchanged:
+;   +00..+08  X, Y, Z: magnitude word (lo, hi) + sign byte (bit 7)
+;   +0A..+1A  orientation V1 (+0A,+0C,+0E), V2 (+10..+14), V3 (+16..+1A),
+;             packed sign+magnitude, even offsets only
+;   +20       flags (bit 4 = destroyed, bit 3 = fires laser)
+;   +23/+24   blueprint address in the Spectrum memory (ZShipMap -> Ship_*)
+; Docs: docs/Elite-Z80-Ground-Truth.md ("Object slot").
+;==============================================================================
+
+ZSLOTLEN = 39.
+NZSLOTS = 3
+ZSlots:	.BLKB	ZSLOTLEN*NZSLOTS
+	.EVEN
+
+; Spectrum blueprint address -> Neon blueprint. Add ships as they appear.
+ZShipMap:
+	.WORD	27293., Ship_Coriolis		; 6A9D
+	.WORD	26854., Ship_PythonTrader	; 68E6
+	.WORD	0
+
+; Draw every used slot (blueprint address <> 0) for the current view.
+; Destroys R0-R5.
+DrawAllSlots:
+	MOV	#ZSlots, DASPtr
+	MOV	#NZSLOTS, DASCount
+1$:	MOV	DASPtr, R5
+	TSTB	35.(R5)
+	BNE	2$
+	TSTB	36.(R5)
+	BEQ	3$
+2$:	CALL	ObjPrnIfVisible
+3$:	ADD	#ZSLOTLEN, DASPtr
+	DEC	DASCount
+	BNE	1$
+	RETURN
+DASPtr:	.WORD	0
+DASCount: .WORD	0
+
+; ObjPrnIfVisible -- port of Z80 PrnObjIfVisible (elite.asm:24963) for the
+; front and rear views: the object must be ahead of the view (Z sign =
+; view bit 0), farther than its collision distance (blueprint field_1) and
+; not off the view sides; far objects (distance high byte >= field_B) are a
+; 2x2 XOR dot (objPrnPixel), the rest go through objPrnObj (DrawObject).
+; Not ported yet: left/right views, target lock (ObjInTarget), the
+; ECM-flag clear, explosions (bit 4 of +20h), enemy laser beams, cloaking.
+; In: R5 = slot. Destroys R0-R5.
+OPRet0:	RETURN
+ObjPrnIfVisible:
+	MOV	R5, OPSlot
+	CMPB	WhatOnScreen, #2
+	BHIS	OPRet0			; left/right/not a view: not ported
+	CALL	OPBlueprint		; R4 = Ship_* or 0
+	BEQ	OPRet0
+	MOV	R4, OPShip
+	MOV	OPSlot, R5
+	MOVB	8.(R5), R0		; Z sign must match the view
+	MOVB	WhatOnScreen, R1
+	SWAB	R1
+	ASR	R1			; view bit 0 -> bit 7
+	XOR	R1, R0
+	BIT	#200, R0
+	BNE	OPRet0			; behind this view
+	MOV	R5, R0
+	ADD	#6, R0
+	CALL	OPWord
+	MOV	R0, OPDist		; DistanceToObj
+	CLR	R1
+	BISB	1(R4), R1		; collision distance
+	CMP	R1, R0
+	BHIS	OPRet			; too close
+	MOV	R1, -(SP)
+	MOV	OPSlot, R0		; CrdXProjection = |X| / dist
+	CALL	OPWord
+	CALL	OPDivDist
+	MOV	R0, OPCrdX
+	MOV	OPSlot, R0		; CrdYProjection = |Y| / dist
+	ADD	#3, R0
+	CALL	OPWord
+	CALL	OPDivDist
+	MOV	R0, OPCrdY
+	MOV	(SP)+, R0		; RadiusBlast = collision / dist
+	CALL	OPDivDist
+	MOV	OPCrdY, R1		; off the top/bottom?
+	SUB	R0, R1
+	BLO	1$
+	SUB	#100, R1
+	BHIS	OPRet			; (enemy laser not ported)
+1$:	MOV	OPCrdX, R1		; off the sides?
+	SUB	R0, R1
+	BLO	2$
+	SUB	#200, R1
+	BHIS	OPRet
+2$:	MOV	OPSlot, R5
+	BITB	#20, 32.(R5)		; destroyed: explosion not ported
+	BNE	OPRet
+	MOV	OPDist, R0		; far: a dot
+	SWAB	R0
+	BIC	#177400, R0
+	MOV	OPShip, R4
+	CLR	R1
+	BISB	11.(R4), R1		; field_B
+	CMP	R0, R1
+	BLO	OPObj
+	CMP	OPCrdX, #177
+	BHIS	OPRet
+	CMP	OPCrdY, #77
+	BHIS	OPRet
+	CLR	R2			; CrdXYsign: bit 1 = X sign, bit 0 = Y sign
+	TSTB	2(R5)
+	BPL	3$
+	BIS	#2, R2
+3$:	TSTB	5(R5)
+	BPL	4$
+	BIS	#1, R2
+4$:	BITB	#1, WhatOnScreen
+	BEQ	5$
+	MOV	#2, R0
+	XOR	R0, R2			; rear view: X mirrored
+5$:	MOV	#177, R0		; c = 7F -/+ CrdX
+	BIT	#2, R2
+	BNE	6$
+	ADD	OPCrdX, R0
+	BR	7$
+6$:	SUB	OPCrdX, R0
+7$:	MOV	#77, R1			; b = 3F +/- CrdY
+	BIT	#1, R2
+	BEQ	8$
+	ADD	OPCrdY, R1
+	BR	9$
+8$:	SUB	OPCrdY, R1
+9$:	BIC	#177400, R0
+	BIC	#177400, R1
+	MOV	R0, OPPx
+	MOV	R1, OPPy
+	CALL	OPPixel			; (c, b)
+	INC	OPPy
+	CALL	OPPixel			; (c, b+1)
+	INC	OPPx
+	CALL	OPPixel			; (c+1, b+1)
+	DEC	OPPy
+	CALL	OPPixel			; (c+1, b)
+OPRet:	RETURN
+
+; objPrnObj: load the slot into ObjSlot_*, draw, store V3 back (the Z80
+; CalcMatrixRotate writes V3 into the slot).
+OPObj:	MOV	OPSlot, R5
+	MOV	OPShip, ObjSlot_BlueprintPtr
+	MOV	R5, R0
+	CALL	OPWord
+	MOV	R0, ObjSlot_PosX_mag
+	MOVB	2(R5), ObjSlot_PosX_sign
+	MOV	R5, R0
+	ADD	#3, R0
+	CALL	OPWord
+	MOV	R0, ObjSlot_PosY_mag
+	MOVB	5(R5), ObjSlot_PosY_sign
+	MOV	OPDist, ObjSlot_PosZ_mag
+	MOVB	8.(R5), ObjSlot_PosZ_sign
+	MOV	R5, R0
+	ADD	#10., R0
+	MOV	#ObjSlot_Orient, R1
+	MOV	#9., R2
+1$:	MOVB	(R0)+, (R1)+
+	INC	R0
+	SOB	R2, 1$
+	CALL	DrawObject
+	MOV	OPSlot, R5
+	MOVB	ObjSlot_Orient+6, 22.(R5)
+	MOVB	ObjSlot_Orient+7, 24.(R5)
+	MOVB	ObjSlot_Orient+8., 26.(R5)
+	RETURN
+
+; R4 = Neon blueprint of the slot at R5 (Z=0 when not in ZShipMap).
+OPBlueprint:
+	CLR	R0
+	BISB	36.(R5), R0
+	SWAB	R0
+	BISB	35.(R5), R0
+	MOV	#ZShipMap, R1
+1$:	MOV	(R1)+, R2
+	BEQ	2$
+	MOV	(R1)+, R4
+	CMP	R0, R2
+	BNE	1$
+	TST	R4
+	RETURN
+2$:	CLR	R4
+	RETURN
+
+; R0 = unaligned little-endian word at address R0. Destroys R1.
+OPWord:	MOV	R0, R1
+	CLR	R0
+	BISB	1(R1), R0
+	SWAB	R0
+	BISB	(R1), R0
+	RETURN
+
+; R0 = Div_C_DEc_HLa(DE = R0, c = 0, HL = OPDist, a = 0) (0.c, FFh if >= 1).
+OPDivDist:
+	MOV	R0, ZD_DE
+	CLR	ZD_C
+	MOV	OPDist, ZD_HL
+	CLR	ZD_A
+	CLR	ZD_Cin			; xor a
+	JMP	ZDiv
+
+; objPrnPixel: XOR one view pixel (x = OPPx 0..255, y = OPPy 0..127).
+OPPixel:
+	MOV	OPPy, R3
+	CMP	R3, #127.
+	BHI	9$
+	MUL	#SCRSTRD, R3
+	MOV	OPPx, R0
+	MOV	R0, R1
+	ASR	R1
+	ASR	R1
+	ASR	R1
+	ASL	R1			; word column * 2
+	ADD	R1, R3
+	ADD	#SCRTOP, R3
+	BIC	#177770, R0
+	ASL	R0			; 2 bits per pixel
+	MOV	#1, R1
+	ASH	R0, R1
+	MMODE5
+	XOR	R1, (R3)
+	MMODE1
+9$:	RETURN
+
+OPSlot:	.WORD	0
+OPShip:	.WORD	0
+OPDist:	.WORD	0
+OPCrdX:	.WORD	0
+OPCrdY:	.WORD	0
+OPPx:	.WORD	0
+OPPy:	.WORD	0
+
+;==============================================================================
+; SCENARIO STEP ROUTINES (see SCENARIO in the tests area). One per scenario
+; kind; each runs one game frame's worth of the ported pieces, clears the
+; view and draws it. Destroy all registers.
+;==============================================================================
+
+; Planet projection only: PlanetCrd comes from the scenario each frame.
+StepPlanetProj:
+	CALL	TunnelClear
+	BR	StepDrawPlanet
+
+; Planet flight: controls come from the scenario, sun and planet move.
+StepPlanet:
+	CALL	CalcCrdSunPlanet
+	CALL	TunnelClear
+StepDrawPlanet:
+	MOV	#PlanetCrd, R5
+	CALL	CalcPrnCrdSun
+	TST	R0
+	BEQ	1$
+	CALL	PrnCircleNoFill
+1$:	RETURN
+
+; Rear-view objects only: the slots come from the scenario each frame.
+StepRearDraw:
+	CALL	TunnelClear
+	JMP	DrawAllSlots
 
 ; CalcOnePrnCrdSun: one screen offset = crd / Z as an 8-bit value.
 ; In: R0 = crd hi:med (hi without sign), R1 = crd low << 8,
@@ -7706,6 +7831,19 @@ ZRotRow:
 	INC	ZR_K
 	CMP	ZR_K, #3
 	BLO	10$
+; Keep the three terms per matrix row (Z80 MatrixRotate+12h..17h, written by
+; RotateCrdN / RotateCrdN_Vertex for normals and vertices alike) for ZRotPrev.
+	MOV	ZR_Row, R5
+	SUB	#MatrixRotate, R5	; row offset 0/3/6
+	ASL	R5
+	ASL	R5			; x 12. bytes per row
+	ADD	#ZRCache, R5
+	MOV	ZR_TMag+0, (R5)+
+	MOV	ZR_TMag+2, (R5)+
+	MOV	ZR_TMag+4, (R5)+
+	MOV	ZR_TSgn+0, (R5)+
+	MOV	ZR_TSgn+2, (R5)+
+	MOV	ZR_TSgn+4, (R5)+
 	MOV	ZR_TSgn+2, R0		; HL = t2
 	MOV	ZR_TMag+2, R1
 	MOV	ZR_TSgn+0, R2		; DE = t1
@@ -7726,6 +7864,48 @@ ZR_M:	.WORD	0
 ZR_Shift: .WORD	0
 ZR_TMag: .BLKW	3
 ZR_TSgn: .BLKW	3
+ZRCache: .BLKW	3*6			; per row: mag t1..t3, sign t1..t3
+
+;------------------------------------------------------------------------------
+; ZRotPrev -- Z80 RotateCrdN_equ_Prev (elite.asm:26061) and the same shortcut
+; at the top of RotateCrdN_Vertex: the vertex has the same magnitudes as the
+; previous one, so the cached terms of this row are reused with their signs
+; flipped where the vertex signs differ. The sum order is NOT ZRotRow's:
+; AddSign_L_E(t1, t2), then (s12, t3). Equal magnitudes of opposite sign give
+; zero with the FIRST operand's sign, so the order decides the sign of a zero
+; coordinate -- which the vertex+position add turns into pos-1 (1 px).
+; In:  R3 = vertex record, R4 = matrix row ptr
+; Out: R0 = sign (bit7 only), R1 = magnitude
+; Destroys: R2-R5
+;------------------------------------------------------------------------------
+ZRotPrev:
+	CLR	R2
+	BISB	3(R3), R2
+	CLR	R0
+	BISB	-3(R3), R0
+	XOR	R0, R2			; b = flags ^ previous flags
+	SUB	#MatrixRotate, R4
+	ASL	R4
+	ASL	R4
+	ADD	#ZRCache+6, R4		; R4 -> cached signs t1..t3
+	MOV	#3, R5
+1$:	MOV	R2, R0
+	XOR	R0, (R4)
+	BIC	#177577, (R4)+		; sign_k ^= bit7(b), cache updated
+	ASL	R2			; rl b
+	SOB	R5, 1$
+	MOV	-6(R4), R0		; HL = t1
+	MOV	-14(R4), R1
+	MOV	-4(R4), R2		; DE = t2
+	MOV	-12(R4), R3
+	MOV	R4, -(SP)
+	CALL	AddSignLE
+	MOV	(SP)+, R4
+	MOV	-2(R4), R2		; DE = t3 (HL = s12)
+	MOV	-10(R4), R3
+	CALL	AddSignLE
+	BIC	#177577, R0
+	RETURN
 
 ;------------------------------------------------------------------------------
 ; AddSignHLDE -- Z80 AddSign_HL_DE: 16-bit sign(bit15)+magnitude add, result
@@ -8049,13 +8229,37 @@ ZMakeVertices:
 	TST	R0
 	BEQ	19$			; no visible face -> skip
 12$:	CALL	ZOneVertex
-19$:	ADD	#6, ZM_VPtr
+	CLR	ZM_VisPrev		; loc_E607
+	BR	20$
+19$:	MOV	#1, ZM_VisPrev		; loc_E330 (skipped vertex)
+20$:	ADD	#6, ZM_VPtr
 	INC	ZM_Idx
 	DEC	ZM_Count
 	BNE	10$
 	RETURN
 
 ZM_Count: .WORD	0
+ZM_VisPrev: .WORD 1			; Z80 VisiblePrevVertex (0 = previous done)
+
+; ZRotSel -- ZRotRow, or ZRotPrev when the Z80 would take its "same as the
+; previous vertex" shortcut: previous vertex processed (VisiblePrevVertex = 0)
+; and the same three magnitude bytes. DEVIATION: the Z80 also tests vertex 0
+; against the 6 blueprint bytes before its vertex table (and then reuses the
+; previous object's cache); the Neon blueprints differ there, so vertex 0
+; always rotates in full.
+ZRotSel:
+	TST	ZM_VisPrev
+	BNE	1$
+	TST	ZM_Idx
+	BEQ	1$
+	CMPB	(R3), -6(R3)
+	BNE	1$
+	CMPB	1(R3), -5(R3)
+	BNE	1$
+	CMPB	2(R3), -4(R3)
+	BNE	1$
+	JMP	ZRotPrev
+1$:	JMP	ZRotRow
 ZM_VPtr: .WORD	0
 ZM_Idx:	.WORD	0
 
@@ -8084,7 +8288,7 @@ ZOneVertex:
 	ADD	#MatrixRotate, R4
 	MOV	ZM_VPtr, R3
 	MOV	ZW_VIF, ZR_Shift
-	CALL	ZRotRow			; R0 = sign, R1 = 8-bit sum
+	CALL	ZRotSel			; R0 = sign, R1 = 8-bit sum
 	CLR	R2			; fraction byte
 	MOV	ZW_VIF, R3
 	BEQ	6$
@@ -8194,7 +8398,13 @@ ZOneVertex:
 91$:	BIT	#200, ZW_Sgn+2
 	BEQ	92$
 	BIS	#1, R0
-92$:	BIT	#200, ZW_Sgn+4
+92$:	MOV	ZW_Sgn+4, R1		; Z sign
+	BITB	#1, WhatOnScreen
+	BEQ	94$
+	MOV	#2, R4			; rear view: X mirrored (xor 2), and
+	XOR	R4, R0			; "in front" means Z negative
+	COM	R1
+94$:	BIT	#200, R1
 	BEQ	93$
 	MOV	#377, R0		; behind the viewer
 93$:	MOV	ZM_Idx, R2

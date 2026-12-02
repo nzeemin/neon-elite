@@ -1,0 +1,1 @@
+start x-emu80qt\emu80qt-mcp.exe -zx x-emu80qt\zx\ELITE128.TAP
