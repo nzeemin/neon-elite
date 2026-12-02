@@ -46,7 +46,7 @@ START::
 	MOV	SP, OSTACK		; Save initial SP address
 	MOV	#1000, SP
 	;MMODE1				; Set primary memory mode
-; Copy variables from HWBOOT
+; Copy variables from ELBOOT
 	MOV	#BTVARS, R0		; From
 	MOV	#BTVARL, R1		; How many
 	MOV	#UR4BAK, R2		; To
@@ -57,7 +57,7 @@ START::
 ;
 	JMP	START2
 
-; These variables are copied from HWBOOT
+; These variables are copied from ELBOOT
 UR4BAK:	.WORD	0		; Original UR4 value
 UR5BAK:	.WORD	0		; Original UR5 value
 SCRUR4:	.WORD	0		; UR4 value for the screen
