@@ -4137,7 +4137,7 @@ CalcNewCrdNobj:
 	BIS	CNSign, R2
 	ADD	R3, R2
 	ADD	R1, R4
-	BCC	2$
+	BCC	8$
 	INC	R2
 	INC	CNCY
 2$:	BR	8$
@@ -4258,7 +4258,7 @@ KCMAxis:
 	BNE	10$
 	MOV	R3, R0			; from zero: -step
 	BIS	#100000, R0
-	BR	99$
+	RETURN
 10$:	TST	R0
 	BPL	40$			; turning the other way: shrink
 	BR	30$			; grow
@@ -4268,7 +4268,7 @@ KCMAxis:
 	BIC	#100000, R5
 	BNE	21$
 	MOV	R3, R0			; from zero: +step
-	BR	99$
+	RETURN
 21$:	TST	R0
 	BMI	40$
 	BR	30$
@@ -4278,16 +4278,16 @@ KCMAxis:
 	BIT	#40000, R0		; went through zero
 	BEQ	99$
 	CLR	R0
-	BR	99$
+	RETURN
 30$:	ADD	R3, R0			; grow, magnitude below 1000h
 	BIT	#10000, R0
 	BEQ	99$
 	SUB	R3, R0
-	BR	99$
+	RETURN
 40$:	BITB	#4, FlagsSetUp		; shrink; "reaction": stop at once
 	BEQ	41$
 	CLR	R0
-	BR	99$
+	RETURN
 41$:	SUB	R3, R0
 	BIT	#40000, R0
 	BEQ	99$
@@ -4475,7 +4475,7 @@ ObjPrnIfVisible:
 	INC	OPPx
 	CALL	OPPixel			; (c+1, b+1)
 	DEC	OPPy
-	CALL	OPPixel			; (c+1, b)
+	BR	OPPixel			; (c+1, b)
 OPRet:	RETURN
 
 ; objPrnObj: load the slot into ObjSlot_*, draw, store V3 back (the Z80
@@ -5122,7 +5122,7 @@ ORF815:	MOV	ORSlot, R5
 ORF846:	BITB	#4, 38.(R5)		; +26 bit 2: station
 	BNE	23$
 	MOV	ORShip, R4
-	JMP	DirectObj
+	BR	DirectObj
 23$:	CMPB	nMissileObj, #4
 	BHIS	ORRet
 	MOV	#1, R0			; Cin = 1 (cp 4; ret nc)
@@ -5232,11 +5232,11 @@ DirectObj:
 DOFrom:	CLR	R1
 	CALL	DOFill
 	BISB	#40, 38.(R5)
-	JMP	MoveObject
+	BR	MoveObject
 DOTo:	MOV	#200, R1
 	CALL	DOFill
 	BICB	#40, 38.(R5)
-	JMP	MoveObject
+	BR	MoveObject
 DORet:	RETURN
 DOFill:	MOV	R5, R3
 	CALL	CrdDiv4
@@ -5593,9 +5593,9 @@ StepSunPlanet:
 	MOV	#SunCrd, R5
 	CALL	CalcPrnCrdSun
 	TST	R0
-	BEQ	1$
+	BEQ	StepDrawPlanet
 	CALL	PrnCircleFill
-1$:	BR	StepDrawPlanet
+	BR	StepDrawPlanet
 
 ; Planet flight: controls come from the scenario, sun and planet move.
 StepPlanet:
@@ -5606,7 +5606,7 @@ StepDrawPlanet:
 	CALL	CalcPrnCrdSun
 	TST	R0
 	BEQ	1$
-	CALL	PrnCircleNoFill
+	JMP	PrnCircleNoFill
 1$:	RETURN
 
 ; Rear-view objects only: the slots come from the scenario each frame.
@@ -5649,8 +5649,7 @@ COPLe:	BIS	CPCBit, CPCFlg
 	ASL	R3			; sla b
 	ROL	R2			; rl e / rl d
 	BCS	2$			; loc_776D
-	DEC	R5
-	BNE	1$
+	SOB	R5, 1$
 	MOV	R2, R0			; Z never carried: d
 	SWAB	R0
 	BIC	#177400, R0
@@ -5690,14 +5689,12 @@ COPGt:	CMP	R0, #400
 	BCS	COPOvf
 	ASL	R3			; sla b
 	ROL	R2			; rl e / rl d
-	DEC	R5
-	BNE	11$
+	SOB	R5, 11$
 20$:	MOV	#8., R5			; loc_7700
 21$:	ASL	R0			; add hl,hl
 	BCS	COPOvf
 	ASL	R2			; ex de,hl / add hl,hl
-	DEC	R5
-	BNE	21$
+	SOB	R5, 21$
 	MOV	#8., R5			; loc_770E
 30$:	MOV	R0, R4
 	CLRB	R4
@@ -5710,8 +5707,7 @@ COPGt:	CMP	R0, #400
 	BIC	#177400, R2
 	ASL	R4			; sla d
 	BIS	R4, R2
-	DEC	R5
-	BNE	30$
+	SOB	R5, 30$
 	MOV	R2, R0			; (not reached for crd > Z)
 	SWAB	R0
 	BIC	#177400, R0
@@ -8385,7 +8381,7 @@ TC_F042:
 	MOV	R2, R0
 	SUB	#100, R0
 	BIC	#177400, R0		; a = e - 40h
-	BIC	#377, R2
+	CLRB	R2
 	BIS	R0, R2			; e = a
 	MOV	R1, R3			; l = b
 	CALL	TC_Scale		; c = a * c (bit 4,b clear) or a / c
@@ -8484,7 +8480,7 @@ TC_Scale:
 TC_PackBC:
 	MOV	R1, R0
 	SWAB	R0
-	BIC	#377, R0
+	CLRB	R0
 	MOV	R4, -(SP)
 	BIC	#177400, (SP)
 	BIS	(SP)+, R0
