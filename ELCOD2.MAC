@@ -29,6 +29,7 @@ START2:
 ;     x-elite-zx/Intro/01..128.PNG bit for bit (frame N = N-th
 ;     RotateIntroObj call after SetShip4Intro). ===
 	CALL	CLS
+	MOV	#Ship_CobraTrader, R3	; Z80 CallFunctionObj(79h): type 7
 	CALL	SetShip4Intro
 	BR	10$
 INTRO_STEP = 0			; 1 = one frame per key press (for comparisons)
@@ -40,14 +41,7 @@ INTRO_DELAY = 0		; extra pause, ~0.38 ms per unit. 0 matches the Spectrum: its i
 ; shows already has one rotation+orthogonalization increment applied --
 ; there is no unrotated SKO4Intro frame visible on real hardware. Match
 ; that order here so frame 1 is a fair comparison against a Spectrum capture.
-10$:	CALL	RotateOrient			; RotateCrdNSCO x3 (fixed angle pair)
-	CALL	CorrOrthogonalizeV2		; CorrAxirY_SKO
-	MOV	#ObjSlot_Orient+0, R3
-	CALL	CorrAxisVector
-	MOV	#ObjSlot_Orient+3, R3
-	CALL	CorrAxisVector
-	CALL	CLS
-	CALL	DrawObject
+10$:	CALL	IntroFrame
 ; Endless. INTRO_STEP = 0: rotate on its own (optional pause between
 ; frames) until any key is pressed; INTRO_STEP = 1: one frame per key press
 ; (used for the frame-by-frame comparison against x-elite-zx/Intro), Esc
@@ -70,9 +64,65 @@ INTRO_DELAY = 0		; extra pause, ~0.38 ms per unit. 0 matches the Spectrum: its i
 	CMPB	R0, #33			; Esc?
 	BNE	10$
 .ENDC
-; === END TEST ===
 	CALL	WAITUP			; drop the key (and any escape-sequence tail)
+; Second intro loop (Z80 BeginGame loc_71CE..loc_71E5): the key that left
+; the Cobra picks the next ship of the preview cycle, which then spins
+; until Space. Its frames match x-elite-zx/IntroPython/ (first run: Python).
+	CALL	NextIntroShip
+	CALL	SetShip4Intro
+30$:	CALL	IntroFrame
+.IF EQ INTRO_STEP
+31$:	TSTB	@#177560		; key available?
+	BPL	30$			; no -> next frame
+	MOVB	@#177562, R0
+	CMPB	R0, #40			; Space starts the game
+	BNE	30$
+.IFF
+32$:	TSTB	@#177560		; INTRO_STEP: one frame per key, Esc leaves
+	BPL	32$
+	MOVB	@#177562, R0
+	CMPB	R0, #33
+	BNE	30$
+	CALL	WAITUP
+.ENDC
+; === END TEST ===
 	JMP	BeginGame		; -> Commander info, then GameMain
+
+; One intro frame, Z80 RotateIntroObj order: rotate, then draw.
+IntroFrame:
+	CALL	RotateOrient			; RotateCrdNSCO x3 (fixed angle pair)
+	CALL	CorrOrthogonalizeV2		; CorrAxirY_SKO
+	MOV	#ObjSlot_Orient+0, R3
+	CALL	CorrAxisVector
+	MOV	#ObjSlot_Orient+3, R3
+	CALL	CorrAxisVector
+	CALL	CLS
+	JMP	DrawObject
+
+; NextIntroShip -- Z80 BeginGame loc_71CE: nShipOnPreview += 1, then
+; type = (n & 7) + 1, + 0Ah if below 6; CallFunctionObj(type*16 + 9) puts
+; AdrDataShips[type + 2] into the intro slot. Done here as one table
+; indexed by n & 7.
+; Out: R3 = blueprint
+NextIntroShip:
+	INCB	nShipOnPreview
+	CLR	R3
+	BISB	nShipOnPreview, R3
+	BIC	#177770, R3
+	ASL	R3
+	MOV	IntroShips(R3), R3
+	RETURN
+nShipOnPreview:	.BYTE	6		; Z80 7286, starts at 6 (first pick: Python)
+	.EVEN
+IntroShips:
+	.WORD	Ship_AspMk2		; n&7 = 0: type 0Bh, d_ASP
+	.WORD	Ship_FerDeLance		; 1: type 0Ch
+	.WORD	Ship_Thargoid		; 2: type 0Dh, d_Targon
+	.WORD	Ship_Sidewinder		; 3: type 0Eh
+	.WORD	Ship_Krait		; 4: type 0Fh
+	.WORD	Ship_Viper		; 5: type 6
+	.WORD	Ship_CobraTrader	; 6: type 7, d_Cobra1
+	.WORD	Ship_PythonTrader	; 7: type 8, d_Python1
 
 ; --- Title screen (unreachable while TESTS AREA above ends in JMP EXIT;
 ;     to play the real game instead of testing, replace that JMP EXIT
@@ -6552,8 +6602,9 @@ ObjSlot_DistanceToObj: .WORD 0
 
 ;------------------------------------------------------------------------------
 ; SetShip4Intro -- port of Z80 SetShip4Intro (elite.asm:30516-30554), the
-; title-screen demo-ship spawn: Cobra Mk III trader (AdrDataShips index 9),
-; fixed orientation seed SKO4Intro, fixed position X=0/Y=0/Z=0x0200 (512.).
+; title-screen demo-ship spawn: the given blueprint (Cobra Mk III trader
+; first, then the NextIntroShip pick), fixed orientation seed SKO4Intro,
+; fixed position X=0/Y=0/Z=0x0200 (512.).
 ; Fully deterministic -- no PRNG, no player input -- same every run, same
 ; as the original.
 ;
@@ -6564,10 +6615,12 @@ ObjSlot_DistanceToObj: .WORD 0
 ; general random-scatter spawn path (still out of scope, per the original
 ; plan) just to replicate a step whose result gets discarded.
 ;
+; In:  R3 = blueprint (Ship_* header)
 ; Out: ObjSlot fully set up and ready for CalcMatrixRotate/DrawObject.
 ; Destroys: R0-R2
 ;------------------------------------------------------------------------------
 SetShip4Intro:
+	MOV	R3, ObjSlot_BlueprintPtr	; In: R3 = blueprint (Ship_*)
 	MOV	#SKO4Intro, R0
 	MOV	#ObjSlot_Orient, R1
 	MOV	#9., R2
@@ -6580,7 +6633,6 @@ SetShip4Intro:
 	CLRB	ObjSlot_PosZ_sign
 	MOV	#512., ObjSlot_PosZ_mag		; Z80 native 0x0200 (pixel-exact match target)
 	MOV	#0, ObjSlot_DistanceToObj	; closer than every edge's cull threshold
-	MOV	#Ship_CobraTrader, ObjSlot_BlueprintPtr
 	RETURN
 
 ; SKO4Intro (elite.asm:29740): 58h,44h,41h,98h,64h,CBh,5Ah,A7h,D1h

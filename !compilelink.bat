@@ -24,11 +24,9 @@ echo 	.ASCII /REV.%REVISION% %DATESTAMP%/ > VERSIO.MAC
 @if exist ELITE.SAV del ELITE.SAV
 
 tools\macro11.exe ELCOD1.MAC -l ELCOD1.lst -o ELCOD1.obj -rt11 -se -ysl 32 -yus
-if errorlevel 1 (
-  findstr /RC:"^[ABDEILMNOPQRTUZ] " ELCOD1.LST
-  echo ======= %errdet% =======
-  goto :Failed
-)
+if errorlevel 1 goto :Failed
+findstr /RC:"^[ABDEILMNOPQRTUZ\*] " ELCOD1.LST
+if %errorlevel%==0 goto :Failed
 echo ELCOD1 COMPILED SUCCESSFULLY
 
 tools\pclink11.exe /VERBOSITY:1 ELCOD1.obj /MAP /EXECUTE:ELCOD1.SAV
@@ -66,11 +64,9 @@ echo ELLZSZ = %codelzsize%. >> VERSIO.MAC
 
 REM echo Compiling ELBOOT
 tools\macro11.exe ELBOOT.MAC -l ELBOOT.lst -o ELBOOT.obj -rt11 -se -m SYSMAC.SML
-if errorlevel 1 (
-  findstr /RC:"^[ABDEILMNOPQRTUZ] " ELBOOT.lst
-  echo ======= %errdet% =======
-  goto :Failed
-)
+if errorlevel 1 goto :Failed
+findstr /RC:"^[ABDEILMNOPQRTUZ\*] " ELBOOT.lst
+if %errorlevel%==0 goto :Failed
 echo ELBOOT COMPILED SUCCESSFULLY
 
 tools\pclink11.exe /VERBOSITY:1 ELBOOT.obj /MAP /EXECUTE:ELBOOT.SAV
