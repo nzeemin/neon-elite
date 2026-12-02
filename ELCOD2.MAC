@@ -16,6 +16,184 @@ START2:
 ; (e.g. to isolate a regression). This area now goes straight to the
 ; current milestone's test.
 
+; === TEST PrnLine_TwoCrdClip: random lines with BOTH ends off screen,
+;     5 per screen, same data as the Emu80 driver (x-elite-zx/Lines2Clip/,
+;     00 = empty screen). LINE_TEST = 1 runs it: one screen per key, then
+;     the intro. Each line goes through PrnLineInBuf_clip exactly like
+;     PrintObject calls it (R3 = HL point1, R2 = DE point2, R4 = hint). ===
+LINE_TEST = 0
+.IF NE LINE_TEST
+	CALL	CLS
+	CALL	WTKEY
+	MOV	#LTData, LTPtr
+1$:	CALL	CLS
+2$:	MOV	LTPtr, R5
+	MOV	(R5)+, R3
+	CMP	R3, #-1
+	BEQ	3$
+	MOV	(R5)+, R2
+	MOV	(R5)+, R4
+	MOV	R5, LTPtr
+	CALL	PrnLineInBuf_clip
+	BR	2$
+3$:	ADD	#2, LTPtr
+	CALL	WTKEY
+	DEC	LTCount
+	BNE	1$
+	JMP	LTDone
+LTPtr:	.WORD	0
+LTCount: .WORD	LTFRAMES
+LTFRAMES = 24.
+LTData:
+	.WORD	107667, 163203, 5	; (143,183)-(230,131) h=5
+	.WORD	100044, 71747, 0	; (128,36)-(115,231) h=0
+	.WORD	100517, 124660, 7	; (129,79)-(169,176) h=7
+	.WORD	137501, 143376, 12	; (191,65)-(198,254) h=10
+	.WORD	100211, 130521, 0	; (128,137)-(177,81) h=0
+	.WORD	-1
+	.WORD	140351, 11320, 10	; (192,233)-(18,208) h=8
+	.WORD	140225, 100264, 17	; (192,149)-(128,180) h=15
+	.WORD	143460, 110140, 6	; (199,48)-(144,96) h=6
+	.WORD	167370, 101165, 3	; (238,248)-(130,117) h=3
+	.WORD	111376, 100522, 7	; (146,254)-(129,82) h=7
+	.WORD	-1
+	.WORD	127540, 110642, 7	; (175,96)-(145,162) h=7
+	.WORD	117771, 114757, 2	; (159,249)-(153,239) h=2
+	.WORD	177133, 120253, 11	; (254,91)-(160,171) h=9
+	.WORD	166540, 155335, 6	; (237,96)-(218,221) h=6
+	.WORD	104204, 122136, 2	; (136,132)-(164,94) h=2
+	.WORD	-1
+	.WORD	162263, 145143, 17	; (228,179)-(202,99) h=15
+	.WORD	154500, 135617, 2	; (217,64)-(187,143) h=2
+	.WORD	100774, 126525, 15	; (129,252)-(173,85) h=13
+	.WORD	101677, 112500, 10	; (131,191)-(149,64) h=8
+	.WORD	156624, 70100, 11	; (221,148)-(112,64) h=9
+	.WORD	-1
+	.WORD	136505, 116750, 0	; (189,69)-(157,232) h=0
+	.WORD	22355, 125750, 7	; (36,237)-(171,232) h=7
+	.WORD	125200, 172563, 12	; (170,128)-(245,115) h=10
+	.WORD	110577, 104363, 3	; (145,127)-(136,243) h=3
+	.WORD	43166, 126220, 16	; (70,118)-(172,144) h=14
+	.WORD	-1
+	.WORD	152110, 121722, 0	; (212,72)-(163,210) h=0
+	.WORD	131664, 161444, 3	; (179,180)-(227,36) h=3
+	.WORD	120711, 153562, 5	; (161,201)-(215,114) h=5
+	.WORD	160101, 126212, 5	; (224,65)-(172,138) h=5
+	.WORD	145140, 135062, 14	; (202,96)-(186,50) h=12
+	.WORD	-1
+	.WORD	123700, 100164, 14	; (167,192)-(128,116) h=12
+	.WORD	176617, 164367, 2	; (253,143)-(232,247) h=2
+	.WORD	125614, 115776, 4	; (171,140)-(155,254) h=4
+	.WORD	102371, 160676, 7	; (132,249)-(225,190) h=7
+	.WORD	107612, 140727, 14	; (143,138)-(193,215) h=12
+	.WORD	-1
+	.WORD	167734, 141605, 3	; (239,220)-(195,133) h=3
+	.WORD	100240, 100320, 2	; (128,160)-(128,208) h=2
+	.WORD	135251, 37671, 17	; (186,169)-(63,185) h=15
+	.WORD	15776, 100772, 0	; (27,254)-(129,250) h=0
+	.WORD	124771, 177225, 15	; (169,249)-(254,149) h=13
+	.WORD	-1
+	.WORD	150551, 156741, 6	; (209,105)-(221,225) h=6
+	.WORD	147326, 163630, 12	; (206,214)-(231,152) h=10
+	.WORD	114167, 100075, 3	; (152,119)-(128,61) h=3
+	.WORD	170253, 150376, 13	; (240,171)-(208,254) h=11
+	.WORD	140242, 114140, 4	; (192,162)-(152,96) h=4
+	.WORD	-1
+	.WORD	107064, 153140, 2	; (142,52)-(214,96) h=2
+	.WORD	124644, 100237, 5	; (169,164)-(128,159) h=5
+	.WORD	56375, 106303, 2	; (92,253)-(140,195) h=2
+	.WORD	155341, 145373, 10	; (218,225)-(202,251) h=8
+	.WORD	157776, 162624, 15	; (223,254)-(229,148) h=13
+	.WORD	-1
+	.WORD	131776, 14502, 1	; (179,254)-(25,66) h=1
+	.WORD	174366, 144156, 17	; (248,246)-(200,110) h=15
+	.WORD	154536, 147033, 14	; (217,94)-(206,27) h=12
+	.WORD	141376, 171527, 3	; (194,254)-(243,87) h=3
+	.WORD	100345, 130670, 1	; (128,229)-(177,184) h=1
+	.WORD	-1
+	.WORD	77253, 103611, 11	; (126,171)-(135,137) h=9
+	.WORD	100613, 132357, 14	; (129,139)-(180,239) h=12
+	.WORD	177101, 75200, 3	; (254,65)-(122,128) h=3
+	.WORD	100667, 147552, 1	; (129,183)-(207,106) h=1
+	.WORD	23540, 41743, 4	; (39,96)-(67,227) h=4
+	.WORD	-1
+LTData2:
+	.WORD	121615, 171536, 17	; (163,141)-(243,94) h=15
+	.WORD	103636, 142473, 5	; (135,158)-(197,59) h=5
+	.WORD	101514, 5174, 5	; (131,76)-(10,124) h=5
+	.WORD	24166, 105415, 12	; (40,118)-(139,13) h=10
+	.WORD	127406, 115134, 5	; (175,6)-(154,92) h=5
+	.WORD	-1
+	.WORD	152522, 4535, 17	; (213,82)-(9,93) h=15
+	.WORD	44613, 144407, 17	; (73,139)-(201,7) h=15
+	.WORD	145136, 27130, 17	; (202,94)-(46,88) h=15
+	.WORD	154026, 77531, 5	; (216,22)-(127,89) h=5
+	.WORD	72614, 153446, 17	; (117,140)-(215,38) h=15
+	.WORD	-1
+	.WORD	133543, 13144, 12	; (183,99)-(22,100) h=10
+	.WORD	51517, 165035, 17	; (83,79)-(234,29) h=15
+	.WORD	31610, 143101, 17	; (51,136)-(198,65) h=15
+	.WORD	107430, 105233, 0	; (143,24)-(138,155) h=0
+	.WORD	120076, 16524, 5	; (160,62)-(29,84) h=5
+	.WORD	-1
+	.WORD	32105, 131122, 12	; (52,69)-(178,82) h=10
+	.WORD	77651, 132146, 5	; (127,169)-(180,102) h=5
+	.WORD	116411, 114605, 12	; (157,9)-(153,133) h=10
+	.WORD	160535, 50104, 5	; (225,93)-(80,68) h=5
+	.WORD	117513, 140120, 5	; (159,75)-(192,80) h=5
+	.WORD	-1
+	.WORD	56534, 161055, 0	; (93,92)-(226,45) h=0
+	.WORD	15251, 155042, 0	; (26,169)-(218,34) h=0
+	.WORD	133122, 122171, 12	; (182,82)-(164,121) h=10
+	.WORD	165123, 5632, 5	; (234,83)-(11,154) h=5
+	.WORD	65206, 154426, 12	; (106,134)-(217,22) h=10
+	.WORD	-1
+	.WORD	124006, 15220, 5	; (168,6)-(26,144) h=5
+	.WORD	107145, 102154, 17	; (142,101)-(132,108) h=15
+	.WORD	120523, 112155, 5	; (161,83)-(148,109) h=5
+	.WORD	27647, 117440, 12	; (47,167)-(159,32) h=10
+	.WORD	100475, 43505, 17	; (129,61)-(71,69) h=15
+	.WORD	-1
+	.WORD	160464, 72246, 0	; (225,52)-(116,166) h=0
+	.WORD	36113, 152456, 0	; (60,75)-(213,46) h=0
+	.WORD	137034, 16636, 17	; (190,28)-(29,158) h=15
+	.WORD	67262, 121135, 17	; (110,178)-(162,93) h=15
+	.WORD	122230, 131005, 5	; (164,152)-(178,5) h=5
+	.WORD	-1
+	.WORD	53566, 123421, 5	; (87,118)-(167,17) h=5
+	.WORD	77163, 122075, 17	; (126,115)-(164,61) h=15
+	.WORD	63606, 161042, 5	; (103,134)-(226,34) h=5
+	.WORD	62256, 131114, 12	; (100,174)-(178,76) h=10
+	.WORD	30521, 107431, 17	; (49,81)-(143,25) h=15
+	.WORD	-1
+	.WORD	101144, 63246, 5	; (130,100)-(102,166) h=5
+	.WORD	30106, 161437, 0	; (48,70)-(227,31) h=0
+	.WORD	45611, 122116, 12	; (75,137)-(164,78) h=10
+	.WORD	114011, 22563, 12	; (152,9)-(37,115) h=10
+	.WORD	123136, 4267, 17	; (166,94)-(8,183) h=15
+	.WORD	-1
+	.WORD	75103, 103530, 0	; (122,67)-(135,88) h=0
+	.WORD	157502, 30263, 0	; (223,66)-(48,179) h=0
+	.WORD	165142, 6642, 12	; (234,98)-(13,162) h=10
+	.WORD	47115, 102127, 17	; (78,77)-(132,87) h=15
+	.WORD	116061, 53641, 0	; (156,49)-(87,161) h=0
+	.WORD	-1
+	.WORD	20225, 153072, 5	; (32,149)-(214,58) h=5
+	.WORD	103157, 135424, 17	; (134,111)-(187,20) h=15
+	.WORD	25164, 165543, 17	; (42,116)-(235,99) h=15
+	.WORD	20125, 161424, 0	; (32,85)-(227,20) h=0
+	.WORD	134141, 117152, 5	; (184,97)-(158,106) h=5
+	.WORD	-1
+	.WORD	11167, 165524, 5	; (18,119)-(235,84) h=5
+	.WORD	102423, 56173, 17	; (133,19)-(92,123) h=15
+	.WORD	165471, 12601, 5	; (235,57)-(21,129) h=5
+	.WORD	75267, 165033, 5	; (122,183)-(234,27) h=5
+	.WORD	35111, 153005, 0	; (58,73)-(214,5) h=0
+	.WORD	-1
+LTDone:
+.ENDC
+; === END TEST ===
+
 ; === TEST intro/title-screen demo ship (real-ship-data milestone): the
 ;     authentic Z80 title-screen ship, port of SetShip4Intro +
 ;     RotateIntroObj (elite.asm, docs/spectrum-elite/Object-Slots-Spectrum.md
@@ -5282,7 +5460,7 @@ PrnLineInBuf_clip_Reject:
 ;      reused as scratch inside CalcDeltaCrdLine2, so it can't be read
 ;      back from R3 after this returns; see CalcFirstAdr4Line, [step 3],
 ;      which recomputes what it needs from R2 fresh rather than from H/L)
-; Clobbers: R0, R2, R3, R5
+; Clobbers: R0, R3, R5. Keeps R2 (PrnLine_TwoCrdClip relies on it).
 ;
 ; NOTE on porting Z80 flags across this routine: Z80 `ld r,r'` does not
 ; affect flags, so code like `and 20h / ld a,d / jr z,...` relies on the
@@ -5829,497 +6007,323 @@ Mult_C_hiAmulCadd80:
 	MOV	R0, R4			; C := result
 	RETURN
 
-; Clip a line against two screen edges (port of Z80 PrnLine_TwoCrdClip,
-; elite.asm:28582). See Line-Drawing-Spectrum.md #6 and the step5b
-; planning/trace discussion.
+; Clip a line whose two ends are both off screen (literal port of Z80
+; PrnLine_TwoCrdClip, elite.asm:28582). Finds the edge the line enters
+; through, moves point2 (DE) onto that edge (loc_F042 = top/bottom edge,
+; loc_F080 = side edge), then draws it like the one-end case
+; (CalcFirstAdr4Line -> PrnLine_OneCrdClip). loc_F040 draws nothing.
 ;
-; Entered with A=1 or 2 (the reject-table value from step 1's
-; TablQuadrant rows 4-19, confirming the line MIGHT still cross the
-; screen), B=point2's classified quadrant code, C=point1's classified
-; quadrant code, and -- critically -- the stack STILL holding the 3 words
-; PrnLineInBuf_clip pushed ([DE,HL,BC] = [point2,point1,hint]), untouched.
-; Unlike PrnLine_OneCrdClip, this routine consumes that stack itself.
-;
-; A==1: one edge is actually relevant (despite the coarse 2-edge-ish
-; classification); either a single boundary-vs-point2 CalcVars4Line pass
-; decides directly (loc_EF96), or a fuller variant compares two passes'
-; fractions (mirroring PrnLine_OneCrdClip's "clean crossing" trick).
-; A==2: both edges may be relevant. A dense arithmetic decision tree
-; (loc_EFCC) -- add/xor/compare on the two quadrant codes, no simpler
-; closed form found, ported as pure mechanical arithmetic like
-; CalcVars4Line's bit tricks -- produces a 0..3 result folded into a
-; synthetic flags byte, feeding the same boundary-vs-real CalcVars4Line
-; pair, this time also consulting a second saved word (VarForClipLine2)
-; to pick between three further destinations, one of which (loc_F040) is
-; a bare early return: the refined check here can veto the cheap
-; reject-table's false positive and draw nothing at all.
-; Both branches converge on loc_F042/loc_F080 (X-edge/Y-edge), which
-; adjust the off-screen point's coordinate to the boundary (using
-; Mult_C_hiAmulCadd80 or CalcDeltaCrdLine depending on major axis), then
-; call CalcFirstAdr4Line -> PrnLine_OneCrdClip exactly like the one-edge
-; case does.
-;
-; In: R0=A(1 or 2), R1=B(point2 code), R4=C(point1 code), R2=DE=point2
-;     (still live); stack=[point2,point1,hint] pushed, not yet popped
+; Registers as in the Z80: A=R0, B=R1, C=R4, DE=R2, HL=R3; R5 = scratch/H.
+; In: R0 = TablQuadrant reject value (1 or 2), R1 = point2 code, R4 = point1
+;     code, R2 = point2; stack = [hint, point1, point2] as pushed by
+;     PrnLineInBuf_clip (consumed here).
+; Verified pixel-exact against Emu80 captures (x-elite-zx/Lines2Clip/).
 PrnLine_TwoCrdClip:
-	MOV	0(SP), R5		; peek the pushed hint (top of stack), no pop
-	BIC	#177400, R5
-	MOV	R5, TwoClip_HintLo	; save its low byte ("l") for whichever
-					; sub-path below needs it
+	MOV	(SP), R3		; pop hl / push hl: L = hint
 	DEC	R0
-	BEQ	TwoClip_A1
-	JMP	TwoClip_A2
-
-; --- A==1: one edge actually relevant -----------------------------------
-TwoClip_A1:
-	BIT	#1, R1			; bit0 of B
-	BNE	1$
-	JMP	TwoClip_A1_Simple	; bit0 clear -> loc_EF96
-1$:
-; bit0 set: build a synthetic B from the peeked hint low byte ("l")
-	MOV	TwoClip_HintLo, R0
-	BIC	#^C14, R0		; A = l & 014 (bits2,3)
-	MOV	TwoClip_HintLo, R1
-	ASR	R1
-	BIC	#177400, R1
-	ASR	R1
-	BIC	#177400, R1		; l >>= 2
-	BIS	R1, R0			; A |= l
-	MOV	R0, R1			; B := A (synthetic flags)
-	MOV	#<128.*256.+64.>, R3	; HL := (0x80,0x40) boundary reference
-	CALL	CalcVars4Line		; DE=R2(point2) unchanged
-; save (B,C) from the boundary call, packed high/low, to VarForClipLine1
-	MOV	R1, R5
-	SWAB	R5
-	BIC	#377, R5
-	MOV	R4, R0
-	BIC	#177400, R0
-	BIS	R0, R5
-	MOV	R5, VarForClipLine1
-; pop the real hint and point1; do the real CalcVars4Line call
-	MOV	(SP)+, R5		; pop hint (bc)
-	MOV	(SP)+, R3		; pop point1 (hl, real)
-	BIC	#177400, R5
-	MOV	R5, R1			; B := hint's low byte
-	CALL	CalcVars4Line		; DE=R2(point2, real) unchanged
-; compare major axis; force E to max if it differs from the boundary call
-	MOV	VarForClipLine1, R5
-	SWAB	R5
-	BIC	#177400, R5		; R5 = D (boundary call's B)
-	MOV	VarForClipLine1, R2	; R2 = E (boundary call's C) -- repurposed;
-	BIC	#177400, R2		; original point2 is safe on the stack (only
-					; the hint and point1 were popped above)
-	MOV	R1, R0
-	XOR	R5, R0
-	BIC	#^C20, R0
+	BEQ	1$
+	JMP	TC_EFA5
+1$:	BIT	#1, R1			; bit 0,b
+	BEQ	TC_EF96
+	MOV	R3, R0
+	BIC	#^C14, R0		; a = l & 0Ch
+	BIC	#177400, R3
+	ASR	R3
+	ASR	R3			; srl l / srl l
+	BIS	R3, R0
+	MOV	R0, R1			; b = a
+	MOV	#100100, R3		; hl = 8040h
+	CALL	CalcVars4Line
+	CALL	TC_SaveBC1		; (VarForClipLine1) = bc
+	MOV	(SP)+, R1		; pop bc
+	MOV	(SP)+, R3		; pop hl
+	BIC	#177400, R1		; b = c
+	CALL	CalcVars4Line
+	CALL	TC_LoadDE1		; de = (VarForClipLine1), e = FFh if axes differ
+	BIT	#20, R1			; bit 4,b
 	BEQ	2$
-	MOV	#377, R2		; force E := 0xFF
-2$:
-	BIT	#20, R1			; real flags' bit4
-	BEQ	3$
-	MOV	R4, R0			; A := C (real fraction)
-	SUB	R2, R0			; A -= E
-	BR	4$
-3$:	MOV	R2, R0			; A := E
-	SUB	R4, R0			; A -= C
-4$:	BCC	5$
-	JMP	TwoClip_ToF042
-5$:	JMP	TwoClip_ToF080
+	MOV	R4, R0
+	SUB	R5, R0			; a = c - e
+	BR	3$
+2$:	MOV	R5, R0
+	SUB	R4, R0			; a = e - c
+3$:	BCC	4$
+	JMP	TC_F042
+4$:	JMP	TC_F080
 
-TwoClip_A1_Simple:
-	MOV	(SP)+, R5		; pop hint
-	MOV	(SP)+, R3		; pop point1 (real)
-	BIC	#177400, R5
-	MOV	R5, R1			; B := hint's low byte
-	CALL	CalcVars4Line		; DE=R2(point2, real) unchanged
+TC_EF96:
+	MOV	(SP)+, R1		; pop bc
+	MOV	(SP)+, R3		; pop hl
+	BIC	#177400, R1		; b = c
+	CALL	CalcVars4Line
 	MOV	R2, R0
-	BIC	#177400, R0		; A = point2's raw Y
+	BIC	#177400, R0		; a = e
 	CMP	R0, #100
-	BHIS	6$
-	JMP	TwoClip_ToF080
-6$:	JMP	TwoClip_ToF042
+	BLO	1$
+	JMP	TC_F042
+1$:	JMP	TC_F080
 
-; --- A==2: both edges may be relevant ------------------------------------
-TwoClip_A2:
-; save (B,C) = (point2 code, point1 code) to VarForClipLine2, packed
-	MOV	R1, R5
-	SWAB	R5
-	BIC	#377, R5
+TC_EFA5:
+	CALL	TC_PackBC
+	MOV	R0, VarForClipLine2	; (VarForClipLine2) = bc
+	BIT	#1, R1			; bit 0,b
+	BEQ	TC_EFCC
+	MOV	(SP)+, R4		; pop bc: c = hint
+	MOV	(SP)+, R2		; pop de = point1
+	MOV	(SP)+, R3		; pop hl = point2
+	MOV	R2, -(SP)		; push de
+	MOV	R3, -(SP)		; push hl
+	BIC	#177400, R4
 	MOV	R4, R0
-	BIC	#177400, R0
-	BIS	R0, R5
-	MOV	R5, VarForClipLine2
-	BIT	#1, R1			; bit0 of B
-	BNE	7$
-	JMP	TwoClip_EFCC		; bit0 clear -> straight to the decision tree
-7$:
-; bit0 set: reconstruct C (nibble-swap trick, mirrors loc_EE77's C-swap),
-; restore the popped stack, and save a byte-swapped copy of VarForClipLine2
-	MOV	(SP)+, R5		; pop hint (unused after the earlier peek)
-	MOV	(SP)+, R2		; pop point2
-	MOV	(SP)+, R3		; pop point1
-	MOV	R2, -(SP)		; push point2 back
-	MOV	R3, -(SP)		; push point1 back
-	MOV	R4, R0
-	BIC	#177400, R0
 	ASR	R0
-	BIC	#177400, R0
-	ASR	R0
-	BIC	#177400, R0		; A = C >> 2
-	MOV	R4, R5
-	ASL	R5
-	ASL	R5
-	BIC	#177400, R5		; C' = C << 2 (mod 256)
-	BIS	R5, R0			; A |= C'
-	BIC	#177760, R0		; A &= 017
-	MOV	R0, R4			; C := reconstructed value
-	MOV	R4, TwoClip_HintLo	; L := C (Z80 "ld l,c"; TwoClip_HintLo now
-					; holds this, not the original hint, for
-					; whichever path below reads "l")
-	MOV	R1, R5
-	SWAB	R5
-	BIC	#377, R5
-	MOV	R4, R0
-	BIC	#177400, R0
-	BIS	R0, R5
-	MOV	R5, -(SP)		; push packed (B,C) -- matches Z80's 1-word "push bc"
+	ASR	R0			; a = c >> 2
+	ASL	R4
+	ASL	R4			; c <<= 2
+	BIS	R4, R0
+	BIC	#177760, R0		; a = (a | c) & 0Fh
+	MOV	R0, R4			; c = a (hint with the two points swapped)
+	BIC	#377, R3
+	BIS	R4, R3			; l = c
+	MOV	R4, -(SP)		; push bc
 	MOV	VarForClipLine2, R0
-	SWAB	R0			; swap the packed pair's two bytes in place
+	SWAB	R0			; swap b and c
 	MOV	R0, VarForClipLine2
+	MOV	R0, R4
+	BIC	#177400, R4		; c = old b
+	MOV	R0, R1
+	SWAB	R1
+	BIC	#177400, R1		; b = old c
 
-; loc_EFCC: dense arithmetic decision tree on B(R1)/C(R4) -> H(R5), 0..3.
-; Pure mechanical translation (add/xor/and/compare), like CalcVars4Line's
-; bit tricks -- no simpler geometric form found; see the trace discussion.
-TwoClip_EFCC:
+; loc_EFCC: pick the edge combination H (0..3) from the two point codes.
+TC_EFCC:
 	MOV	R1, R0
-	ADD	R4, R0			; A = B+C
-	CLR	R5			; H := 0
+	ADD	R4, R0			; a = b + c
+	BIC	#177400, R0
+	CLR	R5			; h = 0
 	CMP	R0, #7
-	BHIS	1$
-	JMP	TwoClip_HDone		; A<7 -> H=0
-1$:	MOV	#3, R5			; H := 3
-	CMP	R0, #14.
-	BLO	2$
-	JMP	TwoClip_HDone		; A>=12 -> H=3
-2$:
-; 7<=A<12
+	BLO	TC_F000
+	MOV	#3, R5			; h = 3
+	CMP	R0, #12.
+	BHIS	TC_F000
 	MOV	R1, R0
-	XOR	R4, R0			; A = B^C
-	DEC	R5			; H := 2
-	CMP	R0, #10.
-	BLO	3$
-	JMP	TwoClip_HDone		; (B^C)>=8 -> H=2
-3$:	DEC	R5			; H := 1
+	XOR	R4, R0			; a = b ^ c
+	DEC	R5			; h = 2
+	CMP	R0, #8.
+	BHIS	TC_F000
+	DEC	R5			; h = 1
 	CMP	R0, #4
-	BHIS	4$
-	JMP	TwoClip_HDone		; (B^C)<4 -> H=1
-4$:
-; 4<=(B^C)<8
+	BLO	TC_F000
 	CMP	R0, #5
-	BNE	5$
-	JMP	TwoClip_EFFA		; (B^C)==5 -> special case
-5$:
-	MOV	R1, R0
-	MOV	#6, R2
-	XOR	R2, R0			; A = B^6 (R2 free here: not repurposed to "E"
-					; until loc_F000/TwoClip_HDone runs)
-	MOV	#3, R5			; H := 3
-	MOV	R4, R2
-	COM	R2			; R2 = ~C
-	BIC	R2, R0			; A &= C  (A AND C, via A AND NOT(NOT C))
-	BNE	6$
-	JMP	TwoClip_HDone		; ((B^6)&C)==0 -> H=3
-6$:	MOV	R1, R0
-	MOV	#6, R2
-	XOR	R2, R0			; recompute A = B^6
+	BEQ	TC_EFFA
+	MOV	#6, R0
+	XOR	R1, R0			; a = b ^ 6
+	MOV	#3, R5			; h = 3
+	MOV	R4, -(SP)
+	COM	(SP)
+	BIC	(SP)+, R0		; and c
+	BEQ	TC_F000
 	CMP	R0, #6
-	BNE	7$
-	JMP	TwoClip_HDone		; (B^6)==6 -> H=3 (unchanged)
-7$:	CLR	R5			; else H := 0
-	JMP	TwoClip_HDone
-
-TwoClip_EFFA:
+	BEQ	TC_F000
+	CLR	R5			; h = 0
+	BR	TC_F000
+TC_EFFA:
 	CMP	R1, #2
-	BEQ	9$
-	JMP	TwoClip_HDone		; B!=2 -> H stays at 1
-9$:	INC	R5			; B==2 -> H := 1+1 = 2
+	BNE	TC_F000
+	INC	R5
 
-; loc_F000: build a new synthetic B from (l&0x0C)|H, boundary-vs-point2
-; CalcVars4Line, then real point1-vs-point2 CalcVars4Line, converging via
-; VarForClipLine2 and a fraction comparison (same shape as PrnLine_OneCrdClip)
-TwoClip_HDone:
-	MOV	TwoClip_HintLo, R0
-	BIC	#^C14, R0		; A = l & 014
-	BIS	R5, R0			; A |= H
-	MOV	R0, R1			; B := A
-	MOV	#<128.*256.+64.>, R3	; HL := (0x80,0x40)
-	CALL	CalcVars4Line		; DE=R2(point2) unchanged
-	MOV	R1, R5
-	SWAB	R5
-	BIC	#377, R5
-	MOV	R4, R0
-	BIC	#177400, R0
-	BIS	R0, R5
-	MOV	R5, VarForClipLine1
-	MOV	(SP)+, R5		; pop hint
-	MOV	(SP)+, R3		; pop point1 (real)
-	BIC	#177400, R5
-	MOV	R5, R1			; B := hint's low byte
-	CALL	CalcVars4Line		; DE=R2(point2, real) unchanged
-	MOV	VarForClipLine1, R5
-	SWAB	R5
-	BIC	#177400, R5		; R5 = D (boundary call's B)
-	MOV	VarForClipLine1, R2	; R2 = E (boundary call's C) -- repurposed;
-	BIC	#177400, R2		; original point2 already consumed above
-	MOV	R1, R0
-	XOR	R5, R0
-	BIC	#^C20, R0
-	BEQ	10$
-	MOV	#377, R2		; force E := 0xFF
-10$:
-	MOV	VarForClipLine2, R5
-	SWAB	R5
-	BIC	#177400, R5		; R5 = H (kept alive through this section)
-	BIT	#20, R1			; bit4 of real B
-	BEQ	11$
-	BIT	#2, R5			; bit1 of H
-	BNE	TwoClip_Loc_F032
-	JMP	TwoClip_Loc_F03C
-11$:	BIT	#2, R5
-	BEQ	TwoClip_Loc_F032
-	JMP	TwoClip_Loc_F03C
-
-TwoClip_Loc_F032:
-	MOV	R2, R0			; A := E
-	SUB	R4, R0			; A -= C (real fraction)
-	BCC	TwoClip_Loc_F040	; no borrow -> loc_F040 (native carry, safe: no
-					; intervening instruction before this branch)
-TwoClip_Loc_F036:
-	BIT	#2, R5			; bit1 of H
-	BEQ	12$
-	JMP	TwoClip_ToF042
-12$:	JMP	TwoClip_ToF080
-
-TwoClip_Loc_F03C:
-	MOV	R4, R0			; A := C
-	SUB	R2, R0			; A -= E
-	BCS	TwoClip_Loc_F036
-	JMP	TwoClip_Loc_F040
-
-TwoClip_Loc_F040:
-	MOV	(SP)+, R3		; pop the one remaining stack word (point2);
-	RETURN				; nothing to draw -- refined check vetoed it
-
-; --- Converge: adjust the off-screen point's coordinate to the boundary,
-;     then CalcFirstAdr4Line -> PrnLine_OneCrdClip. loc_F042 = X edge.
-TwoClip_ToF042:
-	MOV	(SP)+, R2		; pop point2 (de) -- matches Z80's "pop de"
-	MOV	R1, R5
-	SWAB	R5
-	BIC	#377, R5
-	MOV	R4, R0
-	BIC	#177400, R0
-	BIS	R0, R5
-	MOV	R5, -(SP)		; push bc (packed B,C)
-	MOV	R2, R0
-	BIC	#177400, R0		; A = E (point2's Y)
-	SUB	#100, R0		; A -= 0x40
-	BIC	#177400, R0
-	BIC	#377, R2
-	BIS	R0, R2			; E := new value
-	MOV	R1, R3
-	BIC	#177400, R3		; L := B (R3 as "L"; H no longer needed)
-	BIT	#20, R1			; bit4 of B
-	BNE	TwoClip_Loc_F052
-	MOV	R2, R0
-	BIC	#177400, R0		; A := E (still holds the value Mult wants)
-	CALL	Mult_C_hiAmulCadd80	; In: R0=A, R4=C; Out: R4 := result
-	JMP	TwoClip_Loc_F056
-TwoClip_Loc_F052:
-	MOV	R2, R0
-	BIC	#177400, R0		; A := E
-	MOV	R4, R1			; B := C
-	CALL	CalcDeltaCrdLine	; Out: R4 := fraction
-TwoClip_Loc_F056:
-; test (bit3 of L) XOR (bit1 of L) -- algebraically equivalent to Z80's
-; `rra;rra;xor l;and 2`: two RRAs move L's bit3 to bit1 (carry-in from
-; whatever preceded this is irrelevant, since carry only contaminates the
-; top 1-2 bits after 1-2 shifts, never bit1), then XOR with L and mask
-; bit1 gives (bit3 L) XOR (bit1 L) directly.
+TC_F000:
 	MOV	R3, R0
-	BIC	#177400, R0		; R0 = L
+	BIC	#^C14, R0		; a = l & 0Ch
+	BIS	R5, R0			; | h
+	MOV	R0, R1			; b = a
+	MOV	#100100, R3		; hl = 8040h
+	CALL	CalcVars4Line
+	CALL	TC_SaveBC1
+	MOV	(SP)+, R1		; pop bc
+	MOV	(SP)+, R3		; pop hl
+	BIC	#177400, R1		; b = c
+	CALL	CalcVars4Line
+	CALL	TC_LoadDE1		; R5 = e
+	MOV	VarForClipLine2, R3
+	SWAB	R3			; R3 low = h (point2 code)
+	BIT	#20, R1			; bit 4,b
+	BEQ	1$
+	BIT	#2, R3			; bit 1,h
+	BNE	TC_F032
+	BR	TC_F03C
+1$:	BIT	#2, R3
+	BNE	TC_F03C
+TC_F032:
+	MOV	R5, R0
+	SUB	R4, R0			; a = e - c
+	BCC	TC_F040
+TC_F036:
+	BIT	#2, R3			; bit 1,h
+	BNE	1$
+	JMP	TC_F080
+1$:	JMP	TC_F042
+TC_F03C:
+	MOV	R4, R0
+	SUB	R5, R0			; a = c - e
+	BCS	TC_F036
+TC_F040:
+	MOV	(SP)+, R3		; pop hl: nothing to draw
+	RETURN
+
+; loc_F042: point2 goes onto the top/bottom edge.
+TC_F042:
+	MOV	(SP)+, R2		; pop de
+	CALL	TC_PackBC
+	MOV	R0, -(SP)		; push bc
+	MOV	R2, R0
+	SUB	#100, R0
+	BIC	#177400, R0		; a = e - 40h
+	BIC	#377, R2
+	BIS	R0, R2			; e = a
+	MOV	R1, R3			; l = b
+	CALL	TC_Scale		; c = a * c (bit 4,b clear) or a / c
+	MOV	R3, R0
+	ASR	R0
+	ASR	R0
+	XOR	R3, R0
+	BIT	#2, R0			; bit 3 of l xor bit 1 of l
+	BNE	2$
+	MOV	R2, R0
+	SWAB	R0
+	BIC	#177400, R0
+	SUB	R4, R0			; a = d - c
+	BCC	1$
+	NEG	R0
+	MOV	#2, R5			; b ^= 2
+	BR	3$
+1$:	CLR	R5
+	BR	3$
+2$:	MOV	R2, R0			; loc_F07A: a = d + c
+	SWAB	R0
+	BIC	#177400, R0
+	ADD	R4, R0
+	CLR	R5
+3$:	BIC	#177400, R0		; d
+	CALL	TC_PopBC		; b, c from the stack, b ^= R5
+	CMP	R0, #200		; loc_F06B
+	BLO	4$
+	MOV	#177, R0		; d = 7Fh
+4$:	SWAB	R0
+	BIS	#77, R0			; e = 3Fh
+	MOV	R0, R2
+	MOV	R1, LineFlags
+	CALL	CalcFirstAdr4Line
+	JMP	PrnLine_OneCrdClip
+
+; loc_F080: point2 goes onto the side edge.
+TC_F080:
+	MOV	(SP)+, R2		; pop de
+	CALL	TC_PackBC
+	MOV	R0, -(SP)		; push bc
+	MOV	R2, R0
+	SWAB	R0
+	SUB	#200, R0
+	BIC	#177400, R0		; a = d - 80h
 	MOV	R0, R5
-	ASR	R5
-	ASR	R5			; R5 = L>>2 (bit1 = orig bit3)
-	XOR	R0, R5
-	BIT	#2, R5
-	BEQ	13$
-	JMP	TwoClip_Loc_F07A
-13$:
-	MOV	R2, R0
-	SWAB	R0
-	BIC	#177400, R0		; A := D (point2's X, high byte of R2)
-	SUB	R4, R0			; A -= C (fraction) -- sets carry (borrow)
-; BIC clears Carry unconditionally (Z80-to-PDP11.md pitfall), and we need
-; several BIC/SWAB ops before this borrow is tested, so save it as an
-; explicit boolean right now instead of relying on it surviving.
-	BCC	14$
-	MOV	#1, R5			; R5 := borrow-occurred boolean
-	BR	15$
-14$:	CLR	R5
-15$:	BIC	#177400, R0		; A mod 256
-	MOV	R0, R3			; save new D in R3 (L's old value no longer needed)
-	MOV	(SP)+, R1		; pop bc (packed) -- restore B; C is discarded
-	SWAB	R1
-	BIC	#177400, R1		; R1 := B (from the packed word's high byte)
-	TST	R5
-	BEQ	16$
-	NEG	R3
-	BIC	#177400, R3		; D := -A (mod 256)
-	MOV	#2, R0
-	XOR	R0, R1			; B ^= 2
-16$:	JMP	TwoClip_Loc_F06B
-TwoClip_Loc_F07A:
-	MOV	R2, R0
-	SWAB	R0
-	BIC	#177400, R0		; A := D
-	ADD	R4, R0			; A += C
-	BIC	#177400, R0
-	MOV	R0, R3			; new D
-	MOV	(SP)+, R1		; pop bc (packed) -- restore B
-	SWAB	R1
-	BIC	#177400, R1
-TwoClip_Loc_F06B:
-	BIC	#377, R2
+	SWAB	R5
+	BIC	#177400, R2
+	BIS	R5, R2			; d = a
+	MOV	R1, R3			; l = b
+	COM	R1			; TC_Scale tests bit 4 the other way here
+	CALL	TC_Scale
 	MOV	R3, R0
+	ASR	R0
+	ASR	R0
+	XOR	R3, R0
+	BIT	#1, R0			; bit 2 of l xor bit 0 of l
+	BNE	2$
+	MOV	R2, R0
+	BIC	#177400, R0
+	SUB	R4, R0			; a = e - c
+	BCC	1$
+	NEG	R0
+	MOV	#1, R5			; b ^= 1
+	BR	3$
+1$:	CLR	R5
+	BR	3$
+2$:	MOV	R2, R0			; loc_F0B8: a = e + c
+	BIC	#177400, R0
+	ADD	R4, R0
+	CLR	R5
+3$:	BIC	#177400, R0		; e
+	CALL	TC_PopBC
+	CMP	R0, #100		; loc_F0A9
+	BLO	4$
+	MOV	#77, R0			; e = 3Fh
+4$:	BIS	#77400, R0		; d = 7Fh
+	MOV	R0, R2
+	MOV	R1, LineFlags
+	CALL	CalcFirstAdr4Line
+	JMP	PrnLine_OneCrdClip
+
+; c = Mult_C_hiAmulCadd80(a, c) when bit 4 of R1 is clear, else
+; CalcDeltaCrdLine(a, c). R0 = a. Keeps R2 and R3.
+TC_Scale:
+	BIT	#20, R1
+	BNE	1$
+	JMP	Mult_C_hiAmulCadd80
+1$:	MOV	R4, R1			; b = c
+	MOV	R3, -(SP)		; CalcDeltaCrdLine clobbers R3 (= l)
+	CALL	CalcDeltaCrdLine
+	MOV	(SP)+, R3
+	RETURN
+
+; R0 = (b << 8) | c
+TC_PackBC:
+	MOV	R1, R0
 	SWAB	R0
 	BIC	#377, R0
-	BIS	R0, R2			; R2's high byte (D) := new value
-	BIS	#77, R2			; E := 0x3F (low byte)
-	MOV	R2, R0
-	SWAB	R0
-	BIC	#177400, R0		; A := D
-	CMP	R0, #200
-	BLO	TwoClip_Loc_F074
-	BIC	#377, R2
-	BIS	#177, R2		; D := 0x7F
-TwoClip_Loc_F074:
-	CALL	CalcFirstAdr4Line
-	JMP	PrnLine_OneCrdClip
+	MOV	R4, -(SP)
+	BIC	#177400, (SP)
+	BIS	(SP)+, R0
+	RETURN
 
-; loc_F080 = Y edge (mirrors loc_F042 with X/Y swapped: subtracts 0x80 from
-; D instead of 0x40 from E, tests bit0 of the rotated L instead of bit1,
-; adjusts E instead of D, fixes D=0x7F and clamps E against 0x40)
-TwoClip_ToF080:
-	MOV	(SP)+, R2		; pop point2 (de)
-	MOV	R1, R5
-	SWAB	R5
-	BIC	#377, R5
-	MOV	R4, R0
-	BIC	#177400, R0
-	BIS	R0, R5
-	MOV	R5, -(SP)		; push bc (packed B,C)
+; (VarForClipLine1) = bc
+TC_SaveBC1:
+	CALL	TC_PackBC
+	MOV	R0, VarForClipLine1
+	RETURN
+
+; de = (VarForClipLine1); e = FFh when its b and the current b differ in
+; bit 4 (major axis). Out: R2 = de, R5 = e.
+TC_LoadDE1:
+	MOV	VarForClipLine1, R2
 	MOV	R2, R0
 	SWAB	R0
-	BIC	#177400, R0		; A = D (point2's X)
-	SUB	#200, R0		; A -= 0x80
-	BIC	#177400, R0
-	BIC	#377, R2
-	MOV	R0, R5
-	SWAB	R5
-	BIC	#377, R5
-	BIS	R5, R2			; D := new value
-	MOV	R1, R3
-	BIC	#177400, R3		; L := B
-	BIT	#20, R1			; bit4 of B
-	BEQ	TwoClip_Loc_F090
-	MOV	R2, R0
-	SWAB	R0
-	BIC	#177400, R0		; A := D (still holds the value Mult wants)
-	CALL	Mult_C_hiAmulCadd80
-	JMP	TwoClip_Loc_F094
-TwoClip_Loc_F090:
-	MOV	R2, R0
-	SWAB	R0
-	BIC	#177400, R0		; A := D
-	MOV	R4, R1			; B := C
-	CALL	CalcDeltaCrdLine
-TwoClip_Loc_F094:
-; test (bit2 of L) XOR (bit0 of L): two RRAs move bit2->bit0, xor+mask bit0
-	MOV	R3, R0
-	BIC	#177400, R0		; R0 = L
-	MOV	R0, R5
-	ASR	R5
-	ASR	R5			; R5 = L>>2 (bit0 = orig bit2)
-	XOR	R0, R5
-	BIT	#1, R5
-	BEQ	14$
-	JMP	TwoClip_Loc_F0B8
-14$:
-	MOV	R2, R0
-	BIC	#177400, R0		; A := E (point2's Y)
-	SUB	R4, R0			; A -= C -- sets carry (borrow)
-; save the borrow as an explicit boolean before it's clobbered by the
-; upcoming BIC ops -- same reasoning as the X-edge mirror above.
-	BCC	17$
-	MOV	#1, R5
-	BR	18$
-17$:	CLR	R5
-18$:	BIC	#177400, R0		; A mod 256
-	MOV	R0, R3			; save new E in R3 (L's old value no longer needed)
-	MOV	(SP)+, R1		; pop bc (packed) -- restore B
+	XOR	R1, R0
+	BIT	#20, R0
+	BEQ	1$
+	BIS	#377, R2
+1$:	MOV	R2, R5
+	BIC	#177400, R5
+	RETURN
+
+; pop bc pushed by the caller before its own return address: R1 = b ^ R5,
+; R4 = c. Keeps R0 and R2.
+TC_PopBC:
+	MOV	2(SP), R1
+	MOV	(SP)+, (SP)		; drop the bc word under the return address
+	MOV	R1, R4
+	BIC	#177400, R4
 	SWAB	R1
 	BIC	#177400, R1
-	TST	R5
-	BEQ	19$
-	NEG	R3
-	BIC	#177400, R3		; E := -A (mod 256)
-	MOV	#1, R0
-	XOR	R0, R1			; B ^= 1
-19$:	JMP	TwoClip_Loc_F0A9
-TwoClip_Loc_F0B8:
-	MOV	R2, R0
-	BIC	#177400, R0		; A := E
-	ADD	R4, R0			; A += C
-	BIC	#177400, R0
-	MOV	R0, R3			; new E
-	MOV	(SP)+, R1		; pop bc (packed) -- restore B
-	SWAB	R1
-	BIC	#177400, R1
-TwoClip_Loc_F0A9:
-	BIC	#377, R2
-	BIS	R3, R2			; R2's low byte (E) := new value
-	BIC	#177400, R2
-	BIS	#<177.*256.>, R2	; D := 0x7F (high byte)
-	MOV	R2, R0
-	BIC	#177400, R0		; A := E
-	CMP	R0, #100
-	BLO	TwoClip_Loc_F0B2
-	BIC	#377, R2
-	BIS	#77, R2			; E := 0x3F
-TwoClip_Loc_F0B2:
-	CALL	CalcFirstAdr4Line
-	JMP	PrnLine_OneCrdClip
+	XOR	R5, R1
+	RETURN
 
 ; Snapshot of CalcVars4Line's flags (B), taken right before CalcFirstAdr4Line
 ; runs since that routine clobbers R1. See Line-Drawing-Spectrum.md #4 for
 ; the bit layout (bit4=X major, bit3=X2 left of X1, bit2=Y2 below Y1).
 LineFlags: .WORD 0
 
-; PrnLine_TwoCrdClip scratch (port of Z80 VarForClipLine1/VarForClipLine2,
-; elite.asm:28177-28180): each holds a packed (B<<8)|C pair from an
-; intermediate CalcVars4Line call, and TwoClip_HintLo holds whichever
-; "l" value the current sub-path needs (the peeked hint's low byte, or
-; a reconstructed value -- see PrnLine_TwoCrdClip's comments).
+; PrnLine_TwoCrdClip scratch (Z80 VarForClipLine1/VarForClipLine2,
+; elite.asm:28177): packed (B<<8)|C pairs.
 VarForClipLine1: .WORD 0
 VarForClipLine2: .WORD 0
-TwoClip_HintLo: .WORD 0
-
-; [TEST] diagnostics: snapshot of the length/flags ModifyAndPrnLineNeon
-; actually computed and dispatched on, for the step5a debug test.
-
-; [TEST] which exit path PrnLine_TwoCrdClip actually took, for step5b debug:
-; 0=not run, 1=loc_F040 veto (nothing drawn), 2=X-edge, 3=Y-edge.
 
 ;------------------------------------------------------------------------------
 ; Pixel-by-pixel line stepping (port of Z80 PrnLineDown2Up_vert/_hor,
