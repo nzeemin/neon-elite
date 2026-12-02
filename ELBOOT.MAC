@@ -127,8 +127,9 @@ UNLZSA:
 
 STBOOT:
 	MTPS	#340			; disable all interruptions
-	MOV	@#161230, @#UR4BAK	; Save the original UR4 value
-	MOV	@#161232, @#UR5BAK	; and UR5
+	MOV	@#161230, @#BTUR4	; Save the original UR4 value
+	MOV	@#161232, @#UR5BAK	; UR5
+	MOV	@#161234, @#UR6BAK	; and UR6 (the game maps the screen there)
 
 ; Determine the top boundary of memory
 	.SETTOP	#137776
@@ -149,12 +150,11 @@ STBOOT:
 	BCC	10$
 	JMP	ERROR			; C=1 - error
 10$:
-	MOV	R0, @#SCRUR4		; Save block number 0 for the screen
+	MOV	R0, @#SCRUR5		; Save block number 0 for the screen (game: UR5)
 	MOV	R0, @#161230		; enable the new block in UR4
 	ADD	#000040, R0		; next block
-	MOV	R0, @#SCRUR5		; Save block number 1 for the screen
+	MOV	R0, @#SCRUR6		; Save block number 1 for the screen (game: UR6)
 	MOV	R0, @#161232		; enable the new block in UR5
-;TODO: Save the block number for UR6
 ;; Clear these 16K
 ;	MOV	#100000, R0
 ;	MOV	#4096., R1
@@ -187,7 +187,7 @@ STBOOT:
 	NOP				;!
 
 ; Switch back to normal memory mode
-	MOV	@#UR4BAK, @#161230
+	MOV	@#BTUR4, @#161230
 	MOV	@#UR5BAK, @#161232
 
 ; Open and load the compressed code file
@@ -204,7 +204,7 @@ STBOOT:
 ERROR:	MOV	#ERRTXT, @#177566
 	NOP				;!
 FINISH:
-	MOV	@#UR4BAK, @#161230	; Restore UR4
+	MOV	@#BTUR4, @#161230	; Restore UR4
 	MOV	@#UR5BAK, @#161232	; and UR5
 	CLR	R0			; close all files
 	.EXIT
@@ -224,16 +224,18 @@ VIEW:	.WORD	4		; VWCRE command
 	.WORD	WINLFT,<WINLFT+18.>		; Left/right columns
 	.BYTE	1,2		; X/Y scale
 
-	.BLKW	9.	;!!! Chosen so that VARS = 001764, START = 002000
+BTUR4:	.WORD	0		; Original UR4 value (ELBOOT only: ARCRE maps the screen
+				; into UR4/UR5 at 100000, the game into UR5/UR6)
+	.BLKW	5.	;!!! Chosen so that VARS = 001764, START = 002000
 
 ;------------------------------------------------------------------------------
 ; These variables will be available to the main program
 
 VARS::
-UR4BAK:	.WORD	0		; Original UR4 value
 UR5BAK:	.WORD	0		; Original UR5 value
-SCRUR4:	.WORD	0		; UR4 value for the screen
-SCRUR5:	.WORD	0		; UR5 value for the screen
+UR6BAK:	.WORD	0		; Original UR6 value
+SCRUR5:	.WORD	0		; UR5 value for the screen (block 0, 120000)
+SCRUR6:	.WORD	0		; UR6 value for the screen (block 1, 140000)
 AREAID:	.WORD	0		; Area ID
 VIEWID:	.WORD	0		; View ID
 

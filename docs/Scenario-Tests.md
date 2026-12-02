@@ -72,8 +72,9 @@ in decimal with a dot.
 `SCENARIO = 0` (the committed default) means no scenario: the build starts on
 the intro. `SCENARIO = n` runs scenario n, whose `SCENnn.MAC` is included by a
 pair of lines at the end of `ELCOD1.MAC` (after `ELSHIP.MAC`: the data is
-only read in normal memory mode, and kept inside `ELCOD2.MAC` it pushed code
-past 100000, which `MMODE5` maps to the screen):
+only read in normal memory mode; all code and data must stay below 120000,
+where `MMODE5` maps the screen, and an assembly-time check after `STACK`
+fails the build otherwise):
 
 ```
 .IF EQ SCENARIO-2.

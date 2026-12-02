@@ -843,6 +843,12 @@ GameMain:
 	CALL	AdvanceRnd		; keep RndWord moving for future market regenerations
 	MOV	(SP)+, R0
 ;
+; Exit disabled: EXIT leaves the game's view window open (TODO in EXIT).
+;	CMP	R0, #15433		; Esc Esc - back to RT-11 (WTKEY puts the
+;					; Esc prefix of a sequence in the high byte)
+;	BNE	9$
+;	JMP	EXIT
+;9$:
 	CMP	R0, #114		; L - Pilot Info
 	BNE	10$
 	CALL	Cmd_L_PilotInfo
