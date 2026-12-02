@@ -4,6 +4,7 @@
 # trace.txt; V3 (+16h,+18h,+1Ah) is recomputed by CalcMatrixRotate and
 # compared for slots 0 and 1 (slot 1 only once a ship is there).
 step StepRearDraw
+capture RearLaunch              # frames + trace.txt in scenarios/RearLaunch
 frames 46                       # 1-30, every 5th 35-55, 60-70
 mask_rect 80 8 176 15
 init WhatOnScreen 01
