@@ -22,7 +22,7 @@ DBG = os.path.join(ROOT, 'x-neonbtl-debugger')
 def set_switch(value):
     with open(MAC, 'rb') as f:
         data = f.read()
-    new, n = re.subn(rb'(?m)^(SCENARIO\s*=\s*)\d+', rb'\g<1>' + str(value).encode(), data, count=1)
+    new, n = re.subn(rb'(?m)^(SCENARIO\s*=\s*)\d+\.?', rb'\g<1>' + (str(value) + ('.' if value else '')).encode(), data, count=1)
     if n != 1:
         raise SystemExit('SCENARIO line not found in ELCOD2.MAC')
     if new != data:
@@ -98,8 +98,8 @@ def main():
     sc = scen2mac.parse(scen)
     N = sc['frames']
     src = open(os.path.join(ROOT, 'ELCOD1.MAC'), errors='replace').read()
-    if not re.search(r'(?m)^\.IF EQ SCENARIO-%d\s*$' % sc['id'], src):
-        raise SystemExit('ELCOD1.MAC has no ".IF EQ SCENARIO-%d" block (.INCLUDE /%s/)'
+    if not re.search(r'(?m)^\.IF EQ SCENARIO-%d\.\s*$' % sc['id'], src):
+        raise SystemExit('ELCOD1.MAC has no ".IF EQ SCENARIO-%d." block (.INCLUDE /%s/)'
                          % (sc['id'], scen2mac.mac_name(sc)))
     scen2mac.write(scen, ROOT)
     set_switch(sc['id'])

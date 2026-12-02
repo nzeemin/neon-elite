@@ -102,7 +102,7 @@ per-object path of `MoveAllObjects` for an object in flight: `ReCalcCrdObj`
 own turn counters `+1D/+1E`, acceleration, `CalcNewCrdObjSpeed` x3 as
 `OMSpeedAxis`), then `CorrAxirY_SKO` + `CorrAxisVector` x3. Scenario 4
 (`RearStation`): the Coriolis slot matches the ZX byte for byte for 70
-frames, pictures 70/70. Not ported yet: `ReactionObject`, `MoveMissile`,
+frames, pictures 70/70. Not ported yet: `MoveMissile`,
 `CollisionWithObj`, `OffTargetMissiles`.
 
 Side views (2026-12-02): `ObjPrnIfVisible`, `DrawObject` and `ZOneVertex`
@@ -110,6 +110,24 @@ handle all four flight views as the Z80 does: depth = Z (front/rear) or X
 (left/right, view bit 1, `loc_E6AA`), screen X from X or Z, views 1 and 3
 mirrored (xor 2), "behind" when view bit1 ^ bit0 ^ depth sign. Scenario 5
 (`CoriolisRight`) 20/20, scenario 4 still 70/70.
+
+Object AI (2026-12-02, section OBJECT AI in `ELCOD2.MAC`): `ObjMoveAll`
+(`MoveAllObjects` loop: `FrameCounter`, `nMissileObj`, `ReactionObject`
+when `(inverse slot number xor FrameCounter) & 3 = 0`, then `ObjMove`),
+`ObjReact` (`ReactionObject`), `DirectObj` (`DirectObject`), `ObjInRadius`,
+`CrdDiv4`, `MoveObject`, `CalcLenVector` with `SqrWordHi`/`SqrtHHL`/`DivHLA`,
+`IntRndA2` (the Z80 carry in at each call site is passed in `R0`).
+Scenario 6 (`CoriolisRightAI`): all three slots, the `IntRnd_A2` seed and
+`FrameCounter` match for 20 frames, pictures 20/20. That capture exercises
+the schedule, the energy update and the station's `IntRnd_A2`; the Pythons
+are out of `TestObjInRadius` range and not aggressive, so `MoveObject`
+(and everything under it) was then verified by scenario 8
+(`PythonAttackRight`: an aggressive Python steering at the player, 15
+frames byte-exact incl. `LenVector`/`deltaCrd`); `PlayerPirate` /
+`J_Drive_Ready4` of the slot loop are ported. `NZSLOTS` = 4 (the
+`CoriolisPythonRight` SNA uses slot 3). Stubs: `ObjSpawn` (`CallFunctionObj`, always
+fails; the ZX station launches a ship in
+`PythonAttackRight` frame 16), the `FrameCounter = 0` spawn, `MoveMissile`, explosions.
 
 ## Fixed bugs (symptom -> root cause -> fix)
 
@@ -140,6 +158,7 @@ mirrored (xor 2), "behind" when view bit1 ^ bit0 ^ depth sign. Scenario 5
 | 22 | Off-centre circles crossing one side edge, or the top/bottom edge (with or without the sides), not drawn | One-side (`sub7EAE`/`L7EB8`), edge-only (`sub7F5F`) and corner (`sub7E60`/`L7E6A`, `sub7ED8`/`L7EE2`) paths were stubs; classifier tail (`L7D6B`/`L7D7E`/`L7DAE`) not literal (16-bit compares where the Z80 wraps 8-bit, carry chains lost) | Literal port incl. `CalcAddr_lClip/rClip`, `half_lClip_NoFill` (`ClipLHalf`), outline counters set by the caller (Z80 `SetVars4Circle`/`CalcAddr_noClip`), and `AF'`'s carry modelled (`SwapAF`/`ZC_F2`: `loc_7EE2`/`sub_7ED8` feed it into `CalcCatet`). All 14 capture frames (`x-elite-zx/Circles/`) pixel-exact |
 | 23 | Scenario build hung at the OS prompt (game never started) | `SCEN03.MAC` (~10 KB) included in the tests area pushed the code above 100000, which `MMODE5` maps to the screen | Scenario includes moved to the end of `ELCOD1.MAC`; scenario data limited to 8 KB |
 | 24 | Rear view: some Coriolis lines 1 px off (scenario 3, 9 frames) | Z80 `RotateCrdN_equ_Prev` / `RotateCrdN_Vertex` shortcut for a vertex with the previous vertex's magnitudes reuses cached products and adds them as (t1,t2),(s,t3), not (t2,t1),(t3,s); `AddSign_L_E` gives zero the first operand's sign, and a zero with the other sign makes the vertex+position add return pos-1 | `ZRotRow` caches the terms per matrix row (`ZRCache`), `ZRotSel`/`ZRotPrev` port the shortcut, `ZM_VisPrev` = `VisiblePrevVertex`; vertex 0 always rotates in full (documented deviation). Scenario 3 46/46, scenario 2 and intro 128/128 still exact |
+| 25 | Scenario 8: aggressive Python 2 px off from frame 5 (speed 0A+FE gave a wrong speed) | `ObjMove` called `OPBlueprint` for the speed limit, which destroys `R0` (the new speed); never hit before because the station's acceleration is 0 | Save `R0` around the call |
 
 Also done: Russian comments in `ELBOOT.MAC` and `ELCOD1.MAC` translated to
 English (comments only).

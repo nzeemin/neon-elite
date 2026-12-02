@@ -403,6 +403,23 @@ left edge. Slots 1 and 2 = two Python traders (`68E6`), far away and outside
 the view, both steered (`+20` = C0), so their `ReactionObject` runs; the seed
 changes only a few times (`7967` until frame 9, then `9160`, ...).
 
+## Coriolis and Python in the right view (Emu80 captures, 2026-12-02)
+
+`scenarios/CoriolisPythonRight/` from `x-elite-zx/ELITE128-CoriolisAndPython-Right.SNA`,
+same recipe as "Coriolis in the right view", 40 frames; `trace.txt` also has
+`60C8` (28 bytes) so slots 0-3 are complete. Slot 3 (`60BD`) is the visible
+Python (X +0B4F, Z +010E); slots 1-2 Pythons are off-view. No AI action:
+nobody within `TestObjInRadius`, nobody aggressive.
+
+`scenarios/PythonAttackRight/`: the same SNA with slot 3 `+21` (`60DE`) poked
+20 -> 24 (aggressive) after loading. Slot 3 runs `MoveObjToPlayer` and
+turns (`+1D`/`+1E` change every 4th frame), `PlayerPirate` = 1 makes slots
+0-2 aggressive from frame 2, slot 1 decelerates (`+1C` = FE). Frame 16:
+the station launches a new ship (slot 4, not in the trace). Measured in
+frame 5 at `MoveObject` (`F9FA`, `ld d,a` at `FA33`): slot 1 deltaCrd in
+`0948 8EC1 95B4`, normalized `2AAF C3DA E3D0`, `LenVector` `1BD5`,
+h/l/d = 7D/07/8E.
+
 ## Circle clipping captures (Emu80, 2026-12-02)
 
 Variables: `CircleCrdY` `7C3A` (c), `CircleCrdX` `7C3B` (b), `CircleFlg` `7C3C`

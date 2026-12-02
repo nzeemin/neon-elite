@@ -76,12 +76,14 @@ only read in normal memory mode, and kept inside `ELCOD2.MAC` it pushed code
 past 100000, which `MMODE5` maps to the screen):
 
 ```
-.IF EQ SCENARIO-2
+.IF EQ SCENARIO-2.
 .INCLUDE /SCEN02.MAC/
 .ENDC
 ```
 
-A new scenario needs a new number and a new such pair. `runscen.py` refuses to
+A new scenario needs a new number and a new such pair. The number is written
+decimal with a dot (`SCENARIO-8.`): the default radix is octal, so a bare `8`
+or `9` fails to assemble (`runscen.py` writes `SCENARIO = n.` too). `runscen.py` refuses to
 build when the pair for the number is missing.
 
 ## Result screen
@@ -109,7 +111,7 @@ Masks apply to both. A frame passes when the pixel sets are equal.
 3. Put the frame PNGs and `trace.txt` in a capture folder `scenarios/Name/`
    (no number; reuse an existing capture when it fits). Write
    `scenarios/NN-Name.txt` with a new number NN (usually generated from the
-   capture's `trace.txt`, with `capture Name`), add the `.IF EQ SCENARIO-n`
+   capture's `trace.txt`, with `capture Name`), add the `.IF EQ SCENARIO-n.`
    pair at the end of `ELCOD1.MAC` and commit the `.txt` (not `SCENnn.MAC`,
    which is generated and ignored).
 4. `python tools/runscen.py NN` (or the `.txt` path).
@@ -123,3 +125,6 @@ Masks apply to both. A frame passes when the pixel sets are equal.
 | `RearLaunch` | 3 | `StepRearDraw` | `RearLaunch`, 70 captured, 46 checked (1-30, 35-55 step 5, 60-70) | rear-view drawing of station + Python from slot data: `ZSlots` set per frame, V3 bytes expected; numbers and 46/46 pictures pass |
 | `RearStation` | 4 | `StepRearStation` | `RearLaunch`, 70 | station motion (`ObjMove`): slot 0 starts from trace line 0 and is expected whole (39 bytes) after every frame; the Python's slot is set from the trace. Note: a `trace.txt` line holds the slots in two 64-byte blocks (`6048`, `6088`), and line k is the state after frame k |
 | `CoriolisRight` | 5 | `StepRearStation` | `CoriolisRight`, 20 | right view (X = depth, Z = screen X, mirrored), ship stopped: station moves (`ObjMove`), slot 0 expected whole after every frame; the two off-view Pythons are set from the trace |
+| `CoriolisRightAI` | 6 | `StepAllMove` | `CoriolisRight`, 20 | same capture, every slot moves by itself (`ObjMoveAll`: `ReactionObject` schedule + `ObjMove`); all slots, `IntRndSeed` and `FrameCounter` expected after every frame |
+| `CoriolisPythonRight` | 7 | `StepAllMove` | `CoriolisPythonRight`, 40 | station plus a visible Python in slot 3 (4 slots); all objects move, AI out of range |
+| `PythonAttackRight` | 8 | `StepAllMove` | `PythonAttackRight`, 15 | as 7 with slot 3 poked aggressive (`+21` = 24): `MoveObject` turns it, `PlayerPirate` makes all slots aggressive; frame 16 the station launches a ship (spawn not ported) |
