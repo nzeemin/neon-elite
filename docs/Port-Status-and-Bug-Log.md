@@ -1,0 +1,257 @@
+# Port Status and Bug Log
+
+State of the port (as of 2026-12-02): intro ship, hyperjump tunnel and
+no-fill circle clipping; what was fixed and why, what was ruled out, and what
+is still open. Companion docs: `CLAUDE.md` (workflow/gotchas),
+`Elite-Z80-Ground-Truth.md` (capturing ground truth from the real Spectrum
+game in Emu80 over MCP; `ZESARUX-Remote-Control.md` is the older ZEsarUX
+route), `NeonBTL-Debugger.md` (headless Neon runs), `spectrum-elite/` (Z80
+algorithm notes).
+
+## Where things stand
+
+- **2026-12-02: planet-only test flight works (step 3).** `FLY_TEST = 1`:
+  launch-end state, keys N/M roll, S/X pitch, Space faster, / slower, Esc
+  to the intro. Controls are the Z80 `KeyCtrl_Move` (ramp, reaction,
+  auto-centring) + `CalcAngSpeed4Prn` (angle/speed part), then
+  `CalcCrdSunPlanet`, view clear and the planet circle. Checked by the user
+  in NeonBTL: roll and pitch work (feel not ideal until real key state, see
+  open items); speed keys not checked yet. No sun, stars, double buffer.
+- **2026-12-02: sun/planet motion is exact.** `CalcCrdSunPlanet` /
+  `CalcNewCrdObj_Pl` / `CalcNewCrdNobj` / `MultAx2Sign` (Z80 same names,
+  `Mult_Ax2_sign`) move `SunCrd`/`PlanetCrd` by `HighAngleLR/DU` and
+  `HighDeltaSpeed`. From the launch-end state with the ZX controls, all 33
+  frames of `scenarios/PlanetFlight/trace.txt` give the ZX coordinates
+  (sun and planet) and the planet frames are pixel-exact (`FLIGHT_TEST = 1`).
+  Kept quirk: `Mult_Ax2_sign` rotates the carry flag into bit 0; for the
+  third call that is the carry left by the X update (`CNCY`).
+- **2026-12-02: sun/planet projection (front view) is exact.**
+  `CalcPrnCrdSun` + `CalcOnePrnCrdSun` + `DivAEB` (Z80 `CalcPrnCrdSun`,
+  `sub_76D6`, `Div_AE_B`/`Div_A0_B`) turn a 9-byte SunCrd/PlanetCrd record
+  into CircleCrdY/X/Flg/Radius. All 33 records of
+  `scenarios/PlanetFlight/trace.txt` give the ZX values, and the drawn
+  planet matches all 33 frames pixel for pixel (`PROJ_TEST = 1`). The ZX
+  prints "Front View" with XOR after the planet, so compare the ZX frame
+  XOR frame 18 (empty view) with Neon. Rear/left/right views not ported
+  yet (they return "cannot draw"); the abort of `sub_76D6` (pop of the
+  return address) is a C=1 return here.
+- **2026-12-02: line clipping with both ends off screen is pixel-exact.**
+  `PrnLine_TwoCrdClip` was rewritten as a literal port (fix 23) and checked
+  against 24 Emu80 screens of 5 random lines each (`x-elite-zx/Lines2Clip/`,
+  `LINE_TEST = 1` in the tests area), with every branch hit (both A=1
+  paths, the A=2 swap, all four edge combinations, both edges, both
+  sign flips, the `loc_F040` veto). Intro Cobra 128/128 and Python 32/32
+  re-checked after the change.
+- **2026-12-02: second intro ship (Python) is pixel-exact.** After the
+  Cobra, any key picks the next ship of the Z80 preview cycle
+  (`NextIntroShip`, `nShipOnPreview` starts at 6: Python, Asp, Fer-de-Lance,
+  Thargoid, Sidewinder, Krait, Viper, Cobra), which spins until Space.
+  Python frames 1-32 match `x-elite-zx/IntroPython/` pixel for pixel,
+  including the frames clipped at the top edge. In the real flow the other
+  ships of the cycle are only reached on later runs of the title screen,
+  which the port does not have yet. Title texts ("Load New Commander",
+  "Press Space, Commander") are not drawn.
+- **2026-12-02: non-ship 3D objects are pixel-exact.** Missile, Escape pod,
+  Alloys, Cargo, Minerals, Asteroid2, Asteroid1: 16/16 frames each exact vs
+  `x-elite-zx/Intro<Name>/` (`INTRO_SHIP` = 9.-15.). No bugs found, nothing to
+  fix. Asteroid1 and Asteroid2 render identically on both machines.
+- **2026-12-02: all other intro ships are pixel-exact.**
+  `INTRO_SHIP = n` (top of the tests area; with `INTRO_STEP = 1`) forces
+  the second-loop ship: 0 Asp, 1 Fer-de-Lance, 2 Thargoid, 3 Sidewinder,
+  4 Krait, 5 Viper, 8. Coriolis (not in the real cycle; `IntroShips`
+  has a 9th entry for it; 9.-15. are the non-ship objects). Against the Emu80 sets `x-elite-zx/IntroAsp`
+  (18 frames), `IntroFDL` (17), `IntroThargoid`, `IntroSidewinder`,
+  `IntroKrait`, `IntroViper` (16 each) and `IntroCoriolis` (32, every
+  frame heavily line-clipped) every frame matches pixel for pixel, no
+  frame offset. The Asp and Fer-de-Lance sets first came out one frame
+  short (a capture-sequence slip, "frame 1" was really frame 2); they
+  were recaptured and renumbered. Nothing to fix.
+- **2026-12-02: no-fill circle clipping is pixel-exact.** Every path of
+  `PrnCircleClip` is a literal port: no clip, both side edges (`L7E1E`),
+  one side edge (`sub7EAE`/`L7EB8`), top/bottom edge only (`sub7F5F`), and
+  corners (`sub7E60`/`L7E6A`, `sub7ED8`/`L7EE2`). Verified on 14 Emu80
+  capture cases (`x-elite-zx/Circles/01..14.PNG`), the 66 tunnel frames and
+  the local-map circle. Filled circles (`PrnCircle_Fill`) are not ported.
+- **2026-12-02: hyperjump tunnel is pixel-exact.** `HyperTunnel` (Z80
+  `sub_79A3`, hyperjump settings) matches all 66 Spectrum frames
+  (`x-elite-zx/HyperJump/01..66.PNG`) pixel for pixel; it plays after the
+  jump is confirmed in `Cmd_H_HyperJump`. `TUN_STEP = 1` = one frame per key.
+- **2026-12-01: the intro ship is pixel-exact.** Neon frames 1-128 of the
+  title-screen Cobra match the real Spectrum (`x-elite-zx/Intro/01..128.PNG`,
+  128 consecutive frames captured in Emu80) pixel for pixel, including
+  frames 23-28 (and the matching later frames) where edges are clipped at the top/bottom of the viewport
+  (`PrnLine_OneCrdClip`). Every intermediate also matches:
+  orientation, `MatrixRotate`, `VergesVisible`, `TablCrdPrnVertex`.
+- Frame N on the Spectrum = the N-th `RotateIntroObj` call after
+  `SetShip4Intro` (first displayed frame = pass A). The old "pass A vs pass
+  B" confusion below is resolved: the intro loop at `71A2` has no `halt`, so
+  both passes are ordinary consecutive frames.
+- The 3D pipeline is now a literal port of the Z80 arithmetic (see fixes
+  9-17). The older approximate routines (`RotateCrdN`, `RotateCrdVertex`,
+  `RotateNormalVertex`, `AddNormalCrd`, the old `CalcVisibleVerges`,
+  `DotProduct3`, `DivideSignMag`, `ProjectVertex`, ...), the numeric debug
+  dumps and the line-drawing diagnostic markers were deleted on 2026-12-01
+  (git history has them). The intro now rotates until any key, then the game
+  starts (Commander info, `GameMain`). `INTRO_STEP = 1` gives one frame per
+  key for comparisons. `EXIT` returns to RT-11 via `.EXIT` but nothing in
+  the game calls it yet.
+
+Object motion (2026-12-02): `ObjMove` (ELCOD2, "OBJECT MOTION") ports the
+per-object path of `MoveAllObjects` for an object in flight: `ReCalcCrdObj`
+(`CalcNewCrdObj_Pl`, far-away removal, `RotateAxisSCO` x3 as `RotAxisSCO`,
+own turn counters `+1D/+1E`, acceleration, `CalcNewCrdObjSpeed` x3 as
+`OMSpeedAxis`), then `CorrAxirY_SKO` + `CorrAxisVector` x3. Scenario 4
+(`RearStation`): the Coriolis slot matches the ZX byte for byte for 70
+frames, pictures 70/70. Not ported yet: `ReactionObject`, `MoveMissile`,
+`CollisionWithObj`, `OffTargetMissiles`.
+
+Side views (2026-12-02): `ObjPrnIfVisible`, `DrawObject` and `ZOneVertex`
+handle all four flight views as the Z80 does: depth = Z (front/rear) or X
+(left/right, view bit 1, `loc_E6AA`), screen X from X or Z, views 1 and 3
+mirrored (xor 2), "behind" when view bit1 ^ bit0 ^ depth sign. Scenario 5
+(`CoriolisRight`) 20/20, scenario 4 still 70/70.
+
+## Fixed bugs (symptom -> root cause -> fix)
+
+| # | Symptom | Root cause | Fix |
+|---|---------|-----------|-----|
+| 1 | Ship drew off-center / lines misplaced | `ProjectVertex` output format did not match what `PrnLineInBuf_clip`'s fast path reconstructs (it can only rebuild specific sign directions) | `ProjectVertex` now emits raw magnitudes plus a separate sign nibble (`TablSgnPrnVertex`) like the Z80; `PrintObject` builds a real per-edge `hint` from both endpoints' signs |
+| 2 | Flattened/squashed ship at some orientations | `VertexIncFactor` precision pre/post scale missing from vertex rotation | Ported `CalcVertexIncFactor`, `PreScaleMag`, `PostScaleMag` into `RotateCrdN` (iteration cap inside the loop, an earlier version hung) |
+| 3 | Y axis ~4x too short after 90-degree rotation | `CrossAxisTerm` shifted `>>9` | Changed to `>>7` (verified with orthonormal unit-vector test) |
+| 4 | Normal contribution over-weighted | `dFactor` (blueprint field 13) scale-down missing in `AddNormalCrd` | Added `SHF_DFACTOR` + `ANScaleMag` |
+| 5 | Only a few faces ever visible, not tracking rotation | Culling sign inverted: ported as positive = visible | **Negative dot product = visible.** Confirmed on real hardware: face 0 had `HL=8007` (bit 7 of H set) and was visible; the `SLA H` carry test then does `INC A`. An earlier "identity orientation looks right" test had been masked by bugs 6 and 7 |
+| 6 | Normals rotated with vertex-only precision trick | Neon reused one rotate routine for vertices and normals; Z80 uses `RotateCrdN_Vertex` (with `VertexIncFactor`) for vertices but plain `RotateCrdN` for normals | `RotateNormalVertex` = `RotateCrdVertex` with `VertexIncFactor` forced to 0; `RotateAllNormals` calls it. No visible change for face 0 (its magnitudes are small enough that scaling was lossless) but it is the correct algorithm |
+| 7 | Every face after face 0 rotated the wrong normal | `RotateAllNormals` advanced the **source** pointer by 6 bytes; blueprint normal records are **4** bytes (`Xmag,Ymag,Zmag,flags`). Destination `RotatedNormals` is 6 bytes/record. Face 0 hid it (offset 0) | Source stride 4, destination stride 6. Moved culling from 7/13 to 9/13 matches and fixed the render |
+| 8 | Test harness compared against a frame that never exists on hardware | Real game does **rotate-then-draw** (`RotateIntroObj`: rotate, `CorrAxirY_SKO`, 2x `CorrAxisVector`, then draw); harness drew first | Harness order changed to rotate-then-draw |
+| 9 | Every multiply slightly off (orientation drifted by 1) | `SqrTable` had 55 wrong entries out of 256 (e.g. 22^2 stored as 580) | Regenerated from exact n^2; Z80 `BE`/`BF` pages verified to be exact lo/hi(n^2) |
+| 10 | Ship spun the wrong way from frame 1 | `RotateCrdNSCO` negates the angle (`xor 80h`) on its first two of four `CalcNewCrdNAxis` calls; port used one sign for all four (and "fixed" it by flipping the angle bytes) | Literal angle signs, original bytes `0x94`/`0x8C` |
+| 11 | Orientation rounding off | `CalcNewCrdNAxis` is `(2D +/- 2*hi(2B*angle)) >> 1` with 0xFF saturate and a specific zero-sign rule | `CombineSM` + `CalcNewCrdAxis` literal port |
+| 12 | V2 renormalization wrong | `ScalarMultVectors`/`Mult_HL_A2_B2` doubles both operands and returns MINUS the dot; port halved them | Literal `ScalarMultAxis` + `CorrOrthogonalizeV2` |
+| 13 | V3 / matrix cross terms had the wrong sign and were 1 off | `loc_E849` takes products of doubled magnitudes, `>>9`, sign `NOT s1` (stores V2xV1) | Literal `CrossAxisTerm` |
+| 14 | Face visibility wrong (face 7) | `RotateCrdN_Normal` scale/halving and `ScalarMultVectors16_8` (16x8 products, `adc hl,hl` restore) not ported exactly | `ZCalcVisible` |
+| 15 | Ship exactly half size; vertex rounding | `AddCrdNobj_CrdNvertex` doubles the rotated vertex (pulling in the fraction's top bit); near path keeps a fraction byte and never rounds; `DistanceToObj` = hi(2Z)-2 (= 2 for the intro), not 0; projection divide normalises first | `ZRotRow`, `ZMakeVertices`, `ZDiv`, Z80 `DistanceToObj` in `DrawObject` |
+| 23 | Lines with both ends off screen drawn in the wrong place, or the program crashed (RT-11 trap) | `PrnLine_TwoCrdClip` port: A=2 swap path rebuilt the hint from the point code instead of the hint and did not swap B/C; `cp 0Ch` written as 14.; `cp 6` tested `b^6` instead of `(b^6)&c`; the decision tree used R2 (point2) as scratch; `CalcDeltaCrdLine` destroyed L (R3); D was ORed into the old D; the `d >= 80h` clamp wrote E; `c` was lost after `pop bc`; `LineFlags` never set before `CalcFirstAdr4Line` | Literal rewrite with Z80 register mapping (A=R0, B=R1, C=R4, DE=R2, HL=R3); 24 Emu80 screens pixel-exact |
+| 16 | Lines one pixel off along their length | Z80 `PrintObject` passes HL = the edge's SECOND vertex (hint bits 0-1) and DE = the first (bits 2-3); port had them swapped, so lines were walked from the other end | Swapped in `PrintObject` |
+| 17 | Clipped edges drawn as 45-degree diagonals, one pixel too long (intro frames 23-28) | `PrnLine_OneCrdClip` handed its synthetic/refined value to the stepper as the fraction increment; Z80 always steps with the original line's fraction (parked in shadow E by `CalcFirstAdr4Line`). Also Z80 `ModifyAndPrnLine` plots max(A,2)-1 pixels: the unclipped caller passes delta+1, the clip path passes A raw | `OneCrdClipFinish` restores the original fraction and passes A-1 |
+| 18 | Local-map circle open at the top and bottom centre pixel | `halfNoClipNoFill` exited when the counter wrapped and drew none of the Z80's closing fills (`loc_8819`: right byte left-edge..pixel, left byte pixel..right-edge; `loc_87F4`/`loc_8808` when both ends meet in one byte); it also tested the wrap in the outer loop, which the Z80 does not | `CircFillToRight` / `CircFillFromLeft` + literal exit conditions; circle now matches the ZX pixel for pixel |
+| 19 | Frame's right edge at x=251, horizontal lines overshoot by 4 px | `PrintRamk` set `#100` (pixel 3 at 2 bits/pixel) instead of `#040000` (pixel 7) | Fixed mask |
+| 20 | Big circles (radius >= 120, crossing both side edges) not drawn at all | `loc_7E1E` path: `CalcCatet`, `CalcAddr_lrClip*`, `NoFillBuff*`, `half_rClip_NoFill` were stubs, and the dispatcher's register use was wrong | Literal port (`L7E1E`/`ClipBothHalf`/`CalcCatet`/`ClipRHalf`), 8-bit `inc c`/`inc e` counters (`INCB`), entry into the two-sided loop at `loc_878F`/`loc_87D1`; verified on all 66 hyperjump tunnel frames |
+| 21 | Tunnel rings drawn above the 3D box (rows above SCRTOP) | `halfNoClipNoFill`'s row-limit checks used unsigned branches (`BHIS`/`BLO`), so row -1 (177777) passed the top limit; the map's top limit is 24, so it never showed there | Signed branches (`BGE`/`BLE`/`BLT`/`BGT`); tunnel re-verified with no pixels outside rows 0..127 |
+| 22 | Off-centre circles crossing one side edge, or the top/bottom edge (with or without the sides), not drawn | One-side (`sub7EAE`/`L7EB8`), edge-only (`sub7F5F`) and corner (`sub7E60`/`L7E6A`, `sub7ED8`/`L7EE2`) paths were stubs; classifier tail (`L7D6B`/`L7D7E`/`L7DAE`) not literal (16-bit compares where the Z80 wraps 8-bit, carry chains lost) | Literal port incl. `CalcAddr_lClip/rClip`, `half_lClip_NoFill` (`ClipLHalf`), outline counters set by the caller (Z80 `SetVars4Circle`/`CalcAddr_noClip`), and `AF'`'s carry modelled (`SwapAF`/`ZC_F2`: `loc_7EE2`/`sub_7ED8` feed it into `CalcCatet`). All 14 capture frames (`x-elite-zx/Circles/`) pixel-exact |
+| 23 | Scenario build hung at the OS prompt (game never started) | `SCEN03.MAC` (~10 KB) included in the tests area pushed the code above 100000, which `MMODE5` maps to the screen | Scenario includes moved to the end of `ELCOD1.MAC`; scenario data limited to 8 KB |
+| 24 | Rear view: some Coriolis lines 1 px off (scenario 3, 9 frames) | Z80 `RotateCrdN_equ_Prev` / `RotateCrdN_Vertex` shortcut for a vertex with the previous vertex's magnitudes reuses cached products and adds them as (t1,t2),(s,t3), not (t2,t1),(t3,s); `AddSign_L_E` gives zero the first operand's sign, and a zero with the other sign makes the vertex+position add return pos-1 | `ZRotRow` caches the terms per matrix row (`ZRCache`), `ZRotSel`/`ZRotPrev` port the shortcut, `ZM_VisPrev` = `VisiblePrevVertex`; vertex 0 always rotates in full (documented deviation). Scenario 3 46/46, scenario 2 and intro 128/128 still exact |
+
+Also done: Russian comments in `ELBOOT.MAC` and `ELCOD1.MAC` translated to
+English (comments only).
+
+## Ruled out (do not re-investigate without new evidence)
+
+- **Cross-term sign flip** in `CrossAxisTerm` (V1xV2 vs V2xV1): tried, made
+  face 9 worse, reverted. The 3 cross terms are within 1 of `-V3` of the
+  static `SKO4Intro` placeholder, but that V3 is overwritten on every
+  `CalcMatrixRotate` call and is not authoritative.
+- **Octal `+10` offset** for `MatrixRotate`/`ObjSlot_Orient` index 8: rewritten
+  as `+8.`; byte-identical output, octal parsing was already correct.
+  (Both forms now use `+8.`.)
+- **"V1.Z = 5 instead of 65"** in `CalcMatrixRotate`: display artifact. The
+  last screen column is cropped, `65` printed as `5`. `CalcMatrixRotate` is
+  correct (raw V1/V2 copies match `SKO4Intro` exactly).
+- **`AddNormalCrd` "Z=253 is too large"**: position Z is 256 in `SetShip4Intro`
+  (an old note said 320). Position dominating the dot product is by design:
+  it approximates `dot(ObjectPosition, Normal)` for a camera at the origin.
+- **`CalcVisibleVerges` dot-product math**: internally consistent with its own
+  inputs; the sign test was the bug (#5), not the arithmetic.
+- **Shadow registers (`AF'` etc.) as "still frame 1"**: unreliable after the
+  first check (see `ZESARUX-Remote-Control.md` 6a). There are two
+  `CalcVisibleVerges` passes with zero interrupts elapsed.
+- **Crash `Trap to 10` inside `PrintMessageHL`** while dumping faces: caused
+  by a runaway pointer loop in the dump routine corrupting memory, not by the
+  print routines. Which registers survive `PrintNumber_*`/`PrintMessageHL`
+  calls was never pinned down; the working dump routines save `R1`/`R2` on
+  the stack around every print and keep per-call parameters in memory
+  variables.
+
+## Reference frame (real Spectrum, captured via ZEsarUX)
+
+**Caveat: the Neon side of this section used pass A orientation, the
+Spectrum side (except face 0) is pass B — the two columns below are not
+comparable.** See `Elite-Z80-Ground-Truth.md` for both passes' raw data.
+
+Neon was forced to (packed sign+mag bytes; `173` = -45, `194` = -66):
+V1 = `86,77,58`, V2 = `173,99,194` (= pass A). Neon `MatrixRotate` for that
+input: `211 173 86 24 99 77 92 194 58` (rows `[cross, V2.axis, V1.axis]`).
+Pass B bytes to force instead: V1 = `79,85,51`, V2 = `194,93,183`.
+
+Spectrum pass B `MatrixRotate` first 18 bytes (24-byte table, real values at
+odd offsets): `7E 49 81 C2 F3 4F 81 87 7E 5D F3 55 F2 E5 F2 B7 F3 33`.
+
+Rotated normal (X,Y,Z), Spectrum (pass B, face 0 pass A) vs Neon (pass A, after
+fix #7). Neon sign byte: bit7 X, bit6 Y, bit5 Z negative:
+
+| Face | Spectrum | Neon | Spectrum dot HL | Visible (Spec) |
+|------|----------|------|-----------------|----------------|
+| 0 | +1, +33, -9 | +1, +33, -9 | 8007 | 1 |
+| 1 | -14, +25, -1 | +2, +25, -16 | 0000 | 0 |
+| 3 | -13, +24, 0 | 0, +22, -16 | 0001 | 0 |
+| 5 | -16, +17, -5 | -3, +17, -17 | 8004 | 1 |
+| 7 | -43, +38, +3 | +3, +34, -48 | 0008 | 0 |
+| 8 | -9, +34, -45 | -37, +44, -4 | 8027 | 1 |
+| 9 | -24, -26, -16 | -26, -23, -18 | 800D | 1 |
+
+Face 0 and face 9 agree; Y often agrees; X/Z for faces 1, 3, 5, 7, 8 do not.
+Spectrum `AddNormalCrd` (X,Y,Z) for the same faces: 0:(0,16,251) 1:(-7,12,255)
+3:(-6,12,256) 5:(-8,8,253) 7:(-21,19,257) 8:(-4,17,233) 9:(-12,-13,248).
+
+## Open items
+- **TODO: real key state for flight controls.** The Neon keyboard only
+  delivers characters (first auto-repeat after a pause, then repeats), not
+  key up/down, while the Z80 `KeyCtrl_Move` needs "held this 50 Hz tick".
+  The step-3 test loop (`FLY_TEST`) fakes it with a hold latch (`FLY_HOLD`
+  frames per character) and runs `KeyCtrl_Move` `FLY_TICKS` times per
+  frame. Proper fix: a PP-side handler that reports held keys (or reads
+  the key matrix), polled from a 50 Hz timer like the Spectrum interrupt.
+
+1. RESOLVED (all intro frames pixel-exact). **Re-run the comparison with pass B orientation.** Force V1 = `79,85,51`
+   (`4F 55 33`), V2 = `194,93,183` (`C2 5D B7`) in the `START2:` block, rebuild,
+   compare `VergesVisible` against `1 0 1 0 1 1 1 0 1 1 0 0 0` and the pass B
+   face table in `Elite-Z80-Ground-Truth.md`. Alternative that also tests the
+   rotation math: run `RotateOrient` + `CorrOrthogonalizeV2` + 2x
+   `CorrAxisVector` twice from `SKO4Intro` and check V1/V2 land on the pass B
+   bytes. If everything matches, no code bug remains in culling.
+2. **If faces still disagree after item 1.** Hypotheses not yet tested: `MultMagByte`
+   rounding vs the Z80's `Mult_A_hiB_C` (hi-byte-of-product, squares-table
+   approximation), pairwise `AddSignCrdVertex` sum order vs Z80
+   `AddSign_L_E`, truncation differences in `RotateCrdN`. Suggested method:
+   capture Z80 term-by-term intermediates for one failing face (face 1) at a
+   breakpoint inside `RotateCrdN` (E52A) with a compound condition pinned to the
+   reference pass, and compare with Neon's `RCN_T1/2/3` values.
+3. **Rotation direction.** RESOLVED (fix 10). Real hardware spins counter-clockwise, Neon
+   clockwise. `AngleLR`/`AngleDU` were changed to the sign-flipped bytes
+   (`24`, `14` octal = magnitude 20 and 12, positive; originals `0x94`/`0x8C`).
+   **Untested** — user must rebuild and confirm the direction matches.
+4. RESOLVED: Z is back to the native 512. **Zoom.** `SetShip4Intro` used Z = 256 (Z80 native is 512) as a deliberate
+   zoom-in. Does not affect `RotatedNormals`; affects `AddNormalTable` only.
+5. RESOLVED: debug scaffolding removed.
+6. RESOLVED: dead code removed.
+7. **Known unfixed limitation:** `PrnLine_OneCrdClip` clips only against the
+   major axis boundary, so a very close/large object can draw wild stray
+   lines (seen with Coriolis at close range). It now matches the Z80 for the
+   intro frames; check against the Z80 (Emu80, `EE10`) before "fixing" it --
+   the original may behave the same way.
+8. RESOLVED (fix 23): `PrnLine_TwoCrdClip` verified against Emu80.
+   Pixels lying on the ZX view box (x 8/247, rows 0/127) were not compared,
+   since the test screen has no box.
+9. `EXIT` leaves the game's screen area/view allocated (blank window stays
+   on screen after Esc); the delete commands for the `177530` interface are
+   not known yet.
+10. **Circle clipping: filled variants still unported** (`*_Fill`, `FillUp`/
+    `FillDown`, `PrnCircle_Clip_2/_3` fill branches, `CalcAddr_*` fill
+    branches). All no-fill paths are ported and verified (14 Emu80 capture
+    frames in `x-elite-zx/Circles/`, driver in `docs/Elite-Z80-Ground-Truth.md`).
+11. **TODO: page flipping via Neon's display list.** Frames are drawn straight
+    onto the visible screen (`CLS`, then `DrawObject`), so at real speed the
+    clear and the line-by-line redraw are visible as flicker. The Spectrum
+    draws into a back buffer (`ClearScrBuffer` at `C000`, `CopyBuf2Screen`).
+    Plan: two screen pages, draw into the hidden one, then switch the
+    display list to show it -- no copy. (Fallback if that stalls: back
+    buffer in RAM + copy of the 128 viewport rows, ~8 KB per frame.)

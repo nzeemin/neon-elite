@@ -1,0 +1,125 @@
+# Scenario tests
+
+A scenario replays a piece of real ZX Elite play on the Neon port and checks
+it frame by frame against Emu80 captures: numbers (state bytes after each
+frame) and pictures (the 3D view, pixel for pixel).
+
+## Pieces
+
+| Piece | Where | Job |
+|---|---|---|
+| `scenarios/NN-Name.txt` | repo | the scenario: step routine, initial state, per-frame sets and expects |
+| `tools/scen2mac.py` | repo | `NN-Name.txt` -> `SCENnn.MAC` (MACRO-11 data, `nn` = the two-digit number at the start of the file name); takes the file or a number; `--all` regenerates every `scenarios/NN-*.txt`. The generated files are not committed (`.gitignore`): `runscen.py` regenerates its file on every run; for a plain `!compilelink.bat` with `SCENARIO = n`, run `python tools/scen2mac.py n` first |
+| `RunScenario` (`SCENARIO = n`) | `ELCOD2.MAC` tests area | loads the state, runs the frames, counts mismatches |
+| `Step<Name>` routines | `ELCOD2.MAC`, "SCENARIO STEP ROUTINES" | one game frame of the ported pieces: move, clear view, draw |
+| `tools/runscen.py` | repo | generate, build, run headless, compare screenshots, report |
+| `scenarios/Name/frameNN.png` (+ `trace.txt`) | repo | a capture: ZX frames, 256x192 crops, `NN` = frame number, and the capture data scenarios are generated from. A folder without a number; each capture is stored once and shared by the scenarios that name it with `capture Name` |
+
+## Scenario file format
+
+The file is `scenarios/NN-Name.txt`; `NN` (01..99, unique) from the file
+name is the scenario number (`SCENARIO = NN`, `SCENNN.MAC`). There is no `id`
+directive and no `frames_dir` (both are errors).
+Plain text, one directive per line, `#` starts a comment, hex bytes.
+
+```
+step StepPlanet                 # Neon step routine (global label)
+capture PlanetFlight            # required: frames + trace.txt in
+                                #   scenarios/PlanetFlight
+frames 33                       # number of frames
+wait 60                         # optional: debugger cf per frame (default 60)
+mask_xor_frame 18               # optional: ZX frame that shows only the
+                                #   view title; XORed out of every ZX frame
+mask_rect 80 8 176 15           # optional, repeatable: x0 y0 x1 y1 (view
+                                #   coords, inclusive) ignored in both images
+init SunCrd 27 08 01 2A 4D 8F A2 89 85
+init WhatOnScreen 00
+frame 1
+set HighAngleLR 00              # before the step
+expect PlanetCrd 00 00 00 00 00 00 40 7F 01   # after the step
+frame 2
+...
+```
+
+- `init LABEL bytes...`: copied once before frame 1.
+- `frame N`: starts ZX frame N. Numbers must rise but may skip (scenario 3
+  checks 1-30, every 5th, 60-70); `frames` is the count of `frame` lines.
+  Each listed frame is one key press on the Neon and is compared with
+  `frameNN.png` of its own number. Its `set` records are applied before the step
+  routine, its `expect` records compared after it. A frame that skips others
+  must therefore `set` the whole state it needs.
+- `LABEL` is a Neon label (byte or word variable, or a record); bytes go to
+  `LABEL`, `LABEL+1`, ... A word variable takes its low byte first.
+  `LABEL+n` is allowed (offset in decimal).
+- A frame with no `expect` checks nothing (pictures only).
+- **Limit: 8 KB of test data** (`ScnInit` + `ScnData`, as counted by
+  `scen2mac.py`, which refuses more). Check fewer frames or smaller records
+  rather than raising it.
+
+## SCENnn.MAC (generated)
+
+```
+ScnStep:   .WORD StepPlanet
+ScnFrames: .WORD 33.
+ScnInit:   records
+ScnData:   per frame: set records, .WORD 0, expect records, .WORD 0
+```
+
+A record is `.WORD dest, len` + `len` bytes + `.EVEN`; a list ends with
+`.WORD 0`. Bytes are written in octal (default radix), lengths and counts
+in decimal with a dot.
+
+`SCENARIO = 0` (the committed default) means no scenario: the build starts on
+the intro. `SCENARIO = n` runs scenario n, whose `SCENnn.MAC` is included by a
+pair of lines at the end of `ELCOD1.MAC` (after `ELSHIP.MAC`: the data is
+only read in normal memory mode, and kept inside `ELCOD2.MAC` it pushed code
+past 100000, which `MMODE5` maps to the screen):
+
+```
+.IF EQ SCENARIO-2
+.INCLUDE /SCEN02.MAC/
+.ENDC
+```
+
+A new scenario needs a new number and a new such pair. `runscen.py` refuses to
+build when the pair for the number is missing.
+
+## Result screen
+
+After the last frame `RunScenario` clears the screen and prints three
+numbers: mismatching frames, first bad frame, first bad record (1-based
+index among that frame's `expect` records). The first bad frame is the
+run step (1 = first listed frame), not the ZX frame number. `0 0 0` = all numbers matched.
+After the result screen a key restarts the scenario (it loops forever and
+never enters the game). `runscen.py` checks the screen against
+`tools/scen_pass.png`.
+
+## Picture comparison
+
+ZX: pixels of the view inside the box (x 9..246, y 1..126) of
+`frameNN.png`; Neon: the screenshot taken after frame N, mapped with
+`(x, y) = ((px-320)/2, (py-66)/2 - 7)` (see `docs/NeonBTL-Debugger.md`).
+Masks apply to both. A frame passes when the pixel sets are equal.
+
+## Adding a scenario
+
+1. Capture in Emu80 (recipes in `docs/Elite-Z80-Ground-Truth.md`): frames
+   plus the state needed for `init`/`set`/`expect`.
+2. Port the pieces, add a `Step<Name>` routine.
+3. Put the frame PNGs and `trace.txt` in a capture folder `scenarios/Name/`
+   (no number; reuse an existing capture when it fits). Write
+   `scenarios/NN-Name.txt` with a new number NN (usually generated from the
+   capture's `trace.txt`, with `capture Name`), add the `.IF EQ SCENARIO-n`
+   pair at the end of `ELCOD1.MAC` and commit the `.txt` (not `SCENnn.MAC`,
+   which is generated and ignored).
+4. `python tools/runscen.py NN` (or the `.txt` path).
+
+## Scenarios
+
+| Scenario | No. | Step | Frames | Checks |
+|---|---|---|---|---|
+| `PlanetProj` | 1 | `StepPlanetProj` | `PlanetFlight`, 33 | projection only: `PlanetCrd` set per frame, `CircleCrdY/X/Flg/Radius` expected |
+| `PlanetFlight` | 2 | `StepPlanet` | `PlanetFlight`, 33 | motion: controls set per frame, `SunCrd`/`PlanetCrd` expected |
+| `RearLaunch` | 3 | `StepRearDraw` | `RearLaunch`, 70 captured, 46 checked (1-30, 35-55 step 5, 60-70) | rear-view drawing of station + Python from slot data: `ZSlots` set per frame, V3 bytes expected; numbers and 46/46 pictures pass |
+| `RearStation` | 4 | `StepRearStation` | `RearLaunch`, 70 | station motion (`ObjMove`): slot 0 starts from trace line 0 and is expected whole (39 bytes) after every frame; the Python's slot is set from the trace. Note: a `trace.txt` line holds the slots in two 64-byte blocks (`6048`, `6088`), and line k is the state after frame k |
+| `CoriolisRight` | 5 | `StepRearStation` | `CoriolisRight`, 20 | right view (X = depth, Z = screen X, mirrored), ship stopped: station moves (`ObjMove`), slot 0 expected whole after every frame; the two off-view Pythons are set from the trace |

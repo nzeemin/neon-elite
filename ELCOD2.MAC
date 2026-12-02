@@ -4229,21 +4229,37 @@ DASCount: .WORD	0
 OPRet0:	RETURN
 ObjPrnIfVisible:
 	MOV	R5, OPSlot
-	CMPB	WhatOnScreen, #2
-	BHIS	OPRet0			; left/right/not a view: not ported
+	CMPB	WhatOnScreen, #4
+	BHIS	OPRet0			; not a flight view
 	CALL	OPBlueprint		; R4 = Ship_* or 0
 	BEQ	OPRet0
 	MOV	R4, OPShip
 	MOV	OPSlot, R5
-	MOVB	8.(R5), R0		; Z sign must match the view
-	MOVB	WhatOnScreen, R1
+; Depth axis: Z in the front/rear view, X in the left/right view (view
+; bit 1); its sign must be (bit1 ^ bit0) of the view: + front/right, - rear/left.
+	CLR	OPSide
+	MOV	#6, OPDOff		; depth at +6 (Z), screen X from +0 (X)
+	CLR	OPXOff
+	BITB	#2, WhatOnScreen
+	BEQ	10$
+	INC	OPSide
+	CLR	OPDOff			; side view: depth at +0 (X), screen X from +6 (Z)
+	MOV	#6, OPXOff
+10$:	MOV	R5, R3
+	ADD	OPDOff, R3
+	CLR	R0
+	BISB	2(R3), R0		; depth sign byte
+	CLR	R1
+	BISB	WhatOnScreen, R1
+	MOV	R1, R2
+	ASR	R2
+	XOR	R2, R1			; bit 0 = view bit1 ^ bit0
 	SWAB	R1
-	ASR	R1			; view bit 0 -> bit 7
+	ASR	R1			; -> bit 7
 	XOR	R1, R0
 	BIT	#200, R0
 	BNE	OPRet0			; behind this view
-	MOV	R5, R0
-	ADD	#6, R0
+	MOV	R3, R0
 	CALL	OPWord
 	MOV	R0, OPDist		; DistanceToObj
 	CLR	R1
@@ -4251,7 +4267,8 @@ ObjPrnIfVisible:
 	CMP	R1, R0
 	BHIS	OPRet			; too close
 	MOV	R1, -(SP)
-	MOV	OPSlot, R0		; CrdXProjection = |X| / dist
+	MOV	OPSlot, R0		; CrdXProjection = |X| (side: |Z|) / dist
+	ADD	OPXOff, R0
 	CALL	OPWord
 	CALL	OPDivDist
 	MOV	R0, OPCrdX
@@ -4287,8 +4304,10 @@ ObjPrnIfVisible:
 	BHIS	OPRet
 	CMP	OPCrdY, #77
 	BHIS	OPRet
-	CLR	R2			; CrdXYsign: bit 1 = X sign, bit 0 = Y sign
-	TSTB	2(R5)
+	CLR	R2			; CrdXYsign: bit 1 = X (side: Z) sign, bit 0 = Y sign
+	MOV	R5, R0
+	ADD	OPXOff, R0
+	TSTB	2(R0)
 	BPL	3$
 	BIS	#2, R2
 3$:	TSTB	5(R5)
@@ -4297,7 +4316,7 @@ ObjPrnIfVisible:
 4$:	BITB	#1, WhatOnScreen
 	BEQ	5$
 	MOV	#2, R0
-	XOR	R0, R2			; rear view: X mirrored
+	XOR	R0, R2			; rear/right view: X mirrored
 5$:	MOV	#177, R0		; c = 7F -/+ CrdX
 	BIT	#2, R2
 	BNE	6$
@@ -4336,7 +4355,10 @@ OPObj:	MOV	OPSlot, R5
 	CALL	OPWord
 	MOV	R0, ObjSlot_PosY_mag
 	MOVB	5(R5), ObjSlot_PosY_sign
-	MOV	OPDist, ObjSlot_PosZ_mag
+	MOV	R5, R0
+	ADD	#6, R0
+	CALL	OPWord
+	MOV	R0, ObjSlot_PosZ_mag
 	MOVB	8.(R5), ObjSlot_PosZ_sign
 	MOV	R5, R0
 	ADD	#10., R0
@@ -4415,6 +4437,9 @@ OPDist:	.WORD	0
 OPCrdX:	.WORD	0
 OPCrdY:	.WORD	0
 OPPx:	.WORD	0
+OPSide:	.WORD	0			; 1 = left/right view
+OPDOff:	.WORD	0			; slot offset of the depth coordinate
+OPXOff:	.WORD	0			; slot offset of the screen-X coordinate
 OPPy:	.WORD	0
 
 ;==============================================================================
@@ -4711,7 +4736,7 @@ StepRearDraw:
 	CALL	TunnelClear
 	JMP	DrawAllSlots
 
-; Rear view, station moving: slot 0 moves by itself (ObjMove), the other
+; Station moving (any view): slot 0 moves by itself (ObjMove), the other
 ; slots come from the scenario each frame.
 StepRearStation:
 	MOV	#ZSlots, R5
@@ -8644,18 +8669,29 @@ ZOneVertex:
 	INC	ZW_A
 	CMP	ZW_A, #3
 	BLO	7$
-; ---- projection (front view): X = VX/VZ, Y = VY/VZ ----
-	MOV	ZW_Crd+0, ZD_DE
-	MOV	ZW_Low+0, ZD_C
-	MOV	ZW_Crd+4, ZD_HL
-	MOV	ZW_Low+4, ZD_A
+; ---- projection: front/rear X = VX/VZ, Y = VY/VZ; left/right (view bit 1,
+; Z80 loc_E6AA) X = VZ/VX, Y = VY/VX. R4/R5 = word offsets of the screen-X
+; and the depth coordinate in ZW_Crd/ZW_Low/ZW_Sgn.
+	CLR	R4			; screen X from X
+	MOV	#4, R5			; depth Z
+	BITB	#2, WhatOnScreen
+	BEQ	90$
+	MOV	#4, R4			; screen X from Z
+	CLR	R5			; depth X
+90$:	MOV	R4, ZW_HOff
+	MOV	R5, ZW_DOff
+	MOV	ZW_Crd(R4), ZD_DE
+	MOV	ZW_Low(R4), ZD_C
+	MOV	ZW_Crd(R5), ZD_HL
+	MOV	ZW_Low(R5), ZD_A
 	MOV	ZW_Cin, ZD_Cin
 	CALL	ZDiv
 	MOV	R0, ZW_PX
+	MOV	ZW_DOff, R5
 	MOV	ZW_Crd+2, ZD_DE
 	MOV	ZW_Low+2, ZD_C
-	MOV	ZW_Crd+4, ZD_HL
-	MOV	ZW_Low+4, ZD_A
+	MOV	ZW_Crd(R5), ZD_HL
+	MOV	ZW_Low(R5), ZD_A
 	CLR	ZD_Cin
 	CALL	ZDiv
 	MOV	R0, R1			; Y
@@ -8666,25 +8702,37 @@ ZOneVertex:
 	ASL	R2
 	MOV	R0, TablCrdPrnVertex(R2)
 	CLR	R0
-	BIT	#200, ZW_Sgn+0
+	MOV	ZW_HOff, R4
+	BIT	#200, ZW_Sgn(R4)
 	BEQ	91$
 	BIS	#2, R0
 91$:	BIT	#200, ZW_Sgn+2
 	BEQ	92$
 	BIS	#1, R0
-92$:	MOV	ZW_Sgn+4, R1		; Z sign
-	BITB	#1, WhatOnScreen
+92$:	BITB	#1, WhatOnScreen
 	BEQ	94$
-	MOV	#2, R4			; rear view: X mirrored (xor 2), and
-	XOR	R4, R0			; "in front" means Z negative
-	COM	R1
-94$:	BIT	#200, R1
+	MOV	#2, R4			; rear/right view: X mirrored (xor 2)
+	XOR	R4, R0
+; behind the viewer when view bit1 ^ bit0 ^ depth sign = 1 (front: Z < 0,
+; rear: Z >= 0, left: X >= 0, right: X < 0)
+94$:	CLR	R1
+	BISB	WhatOnScreen, R1
+	MOV	R1, R2
+	ASR	R2
+	XOR	R2, R1
+	MOV	ZW_DOff, R5
+	BIT	#200, ZW_Sgn(R5)
+	BEQ	95$
+	INC	R1
+95$:	BIT	#1, R1
 	BEQ	93$
 	MOV	#377, R0		; behind the viewer
 93$:	MOV	ZM_Idx, R2
 	MOVB	R0, TablSgnPrnVertex(R2)
 	RETURN
 
+ZW_HOff: .WORD	0
+ZW_DOff: .WORD	0
 ZW_VIF:	.WORD	0
 ZW_A:	.WORD	0
 ZW_Cin:	.WORD	0
@@ -8705,10 +8753,14 @@ ZW_Sgn:	.BLKW	3
 ;------------------------------------------------------------------------------
 DrawObject:
 	CALL	CalcMatrixRotate
-; DistanceToObj, as objPrnObj derives it from the slot's Z (front view):
-; h = high byte of 2*Z (0x1F if that overflows or exceeds 0x1F), minus 2,
-; floored at 0.
+; DistanceToObj, as objPrnObj derives it from the depth (PrnObjIfVisible:
+; Z in the front/rear view, X in the left/right view): h = high byte of
+; 2*depth (0x1F if that overflows or exceeds 0x1F), minus 2, floored at 0.
 	MOV	ObjSlot_PosZ_mag, R0
+	BITB	#2, WhatOnScreen
+	BEQ	4$
+	MOV	ObjSlot_PosX_mag, R0
+4$:
 	ASL	R0
 	BCS	1$
 	SWAB	R0
