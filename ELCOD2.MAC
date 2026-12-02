@@ -1514,8 +1514,10 @@ CircleDeltaY:	.WORD	0
 DirPrnCircle:	.WORD	0
 FillCircle:	.WORD	0
 CircleDrawY:	.WORD	0		; current scanline Y being drawn
-CircleYtop:	.WORD	24.		; map top boundary (pixel row, inclusive)
-CircleYbot:	.WORD	190.		; map bottom boundary (pixel row, inclusive)
+CircleYtop:	.WORD	0		; top row, inclusive (3D view 0, map 24.)
+CircleYbot:	.WORD	127.		; bottom row, inclusive (3D view 127., map 190.)
+; (Patched by PatchCircleProc like the Z80's buffer row limits BFh/CFh for the
+; 3D view vs 3Fh/57h for the map; the 3D-view values are the defaults.)
 NoClipErrHL:	.WORD	0		; Bresenham error (Z80 hl')
 NoClipE:	.WORD	0		; Y-step counter (Z80 e')
 NoClipC:	.WORD	0		; x-step value init=-(Radius) (Z80 bc')
@@ -1642,23 +1644,29 @@ PatchCircleProc:
 	SOB	R0, 10$			; loop until all patched
 	RETURN
 
-byte7C4A:	.WORD	8. ;TODO 32.
+byte7C4A:	.WORD	13.		; patch sites in use (Z80 patches 32; the rest are
+				; Spectrum buffer/screen address bytes or not yet ported)
 Data4CircleMap:
 	.WORD	96., 96., 128., 128., 128., 200, 200
 	.WORD	177
+	.WORD	24., 190.		; CircleYtop, CircleYbot
+	.WORD	200, 377, 0		; L803A (88h/80h), ZC_RX (F7h/FFh), ZC_LCol2
 	.WORD	037, 000, 000, 000, 000, 000, 200, 000
 	.WORD	377, 000, 000, 050, 377, 000, 000, 130
 	.WORD	127, 077, 077, 127, 127, 077, 130, 077
 Data4CircleEngine:
 	.WORD	64., 64., 120., 120., 120., 210, 170
 	.WORD	167
+	.WORD	0, 127.			; CircleYtop, CircleYbot
+	.WORD	210, 367, 2		; L803A, ZC_RX, ZC_LCol2
 	.WORD	036, 001, 313, 374, 313, 374, 210, 001
 	.WORD	367, 313, 374, 300, 367, 313, 374, 320
 	.WORD	317, 277, 277, 317, 317, 277, 320, 277
 AdrProcCircle:
 	.WORD	L7D1A+2, L7D33+2, L7D39+2, L7D5A+2, L7D63+2, L7E1E+2, L7E23+2
 	.WORD	L7EB9+2
-	;TODO
+	.WORD	CircleYtop, CircleYbot
+	.WORD	L803A+2, ZC_RX, ZC_LCol2
 
 
 PrnCircleFill:
@@ -1686,6 +1694,7 @@ PrnCircleClip:
 	MOV	CircleCrdY, R4		; R4 = Y offset (was C in Z80)
 	MOV	CircleCrdX, R3		; R3 = X offset (was B, loaded as high byte)
 	MOV	R4, CircleCrdYtemp	; save Y offset for later use
+	MOVB	R3, CircleCrdXtemp	; ...and X (Z80: ld (CircleCrdY_temp),bc)
 	MOV	CircleFlg, R5		; R5 = flags (was E)
 ; Calculate print Y coordinate
 L7D1A:	MOV	#64., R0		; !!MUT-ARG!! base Y = 0x40 (center in print coords)
@@ -1820,7 +1829,8 @@ L7DAE:					; Y >= 0x40 AND X >= 0x78
 	BCS	L7DDC			; if 8-bit overflow: jump
 	CALL	SqrDEA			; R0 = (X offset - 0x78 + 0xF8)^2
 	SUB	R0, R1			; R1 = Radius^2 - dY^2 - dX2^2
-	BCC	sub7E60			; if >= 0: jump
+	BCS	L7DDC			; if >= 0: jump to sub7E60 (too far for BCC)
+	JMP	sub7E60
 L7DDC:	JMP	sub7ED8			; jump
 ; End of function PrnCircleClip
 PrnClipReturn:
@@ -1835,75 +1845,196 @@ sub7DE8:
 	; R4 = left byte, R2 = left addr, R1 = right byte, R3 = right addr
 	JMP	halfNoClipDown
 
+; Circle crosses BOTH X edges -- literal port of Z80 sub_7E14 / loc_7E1E
+; (elite.asm:5409). In: R3 = B (X offset from screen centre), CircleRadius,
+; CircleCrdYprn, CircleFlg. A' (the c' value at which the clipped side comes
+; back on screen) is kept in ZC_Ap; the Z80 carry out of `add a,b` feeds
+; CalcCatet's first `sbc` and is kept in ZC_Cin.
 sub7E14:
-; Prepare X offset for both boundaries clipping
-	MOV	R1, R0			; R0 = BC
-	SWAB	R0			; shift high byte (B=X) to low byte
-	BIC	#177400, R0		; mask to 8 bits
-	ADD	#170, R0		; R0 = X + 0x78
-	MOVB	R0, CircleCrdXtemp	; store temp X offset
-	BIC	#177400, R1		; clear high byte of R1 (B)
-	MOV	R0, R3
-	SWAB	R3			; move new X to high byte
-	BIS	R3, R1			; update B in R1
-	CLR	R0			; R0 = 0
-	BR	L7E22
-L7E1E:	MOV	#210, R0		; !!MUT-ARG!! base = 0x88 (0x80 for map)
-	; add a, b (add X offset)
-	MOV	R1, R3
-	SWAB	R3
+	ADD	#170, R3		; b += 78h
 	BIC	#177400, R3
+	MOVB	R3, CircleCrdXtemp
+	CLR	ZC_Ap			; xor a / ex af,af'
+	BR	L7E23
+L7E1E:	MOV	#210, R0		; !!MUT-ARG!! 88h (map 80h)
 	ADD	R3, R0
-	INC	R0			; base + X + 1
-L7E22:	; Emulate EX AF, AF' by pushing R0 to stack
-	MOV	R0, -(SP)		; save A' (not actually used later, but keeps stack balanced)
-L7E23:	MOV	#170, R0		; !!MUT-ARG!! base = 0x78 (modified to 0x80 for map)
-	; add a, b (add X offset)
-	MOV	R1, R3
-	SWAB	R3
-	BIC	#177400, R3
-	ADD	R3, R0
-	CALL	CalcCatet		; calculate Y delta via Pythagorean theorem
-	MOVB	R0, CircleDeltaY	; save intersection Y delta
-; Draw TOP half
-	; Z80: LD B, A \ LD A, (CircleCrdY_prn)
-	BIC	#177400, R1		; clear B
-	MOV	R0, R3
-	SWAB	R3
-	BIS	R3, R1			; B = Y delta
-	MOVB	CircleCrdYprn, R0	; A = center Y
-	CALL	FillUp			; fill up to center Y
-	CALL	CalcAddrlrClip1
-	CALL	CalcAddrlrClip2
-; Conditional calls based on X direction (bit 0 of Flags)
-	MOV	CircleFlg, R0
-	BIT	#1, R0			; test bit 0
-	BNE	1$
-	CALL	halflClipUp		; if Z (bit 0 = 0): left clip
-	BR	2$
-1$:	CALL	halfrClipUp		; if NZ (bit 0 = 1): right clip
-2$:
-; Draw BOTTOM half
-	MOVB	CircleDeltaY, R0	; reload Y delta
-	BIC	#177400, R1		; clear B
-	MOV	R0, R3
-	SWAB	R3
-	BIS	R3, R1			; B = Y delta
-	MOVB	CircleCrdYprn, R0	; A = center Y
-	CALL	FillDown		; fill down from center Y
-	CALL	CalcAddrlrClip1
-	CALL	CalcAddrlrClip2
-; Conditional calls based on X direction (bit 0 of Flags)
-	MOV	CircleFlg, R0
-	BIT	#1, R0			; test bit 0
-	BNE	3$
-	CALL	halflClipDown		; if Z (bit 0 = 0): left clip
-	BR	4$
-3$:
-	CALL	halfrClipDown		; if NZ (bit 0 = 1): right clip
-4$:
-; Pop the unused "A'" to restore stack balance
+	INC	R0			; a = 88h + b + 1
+	BIC	#177400, R0
+	MOV	R0, ZC_Ap
+L7E23:	MOV	#170, R0		; !!MUT-ARG!! 78h (map 80h)
+	ADD	R3, R0			; a = 78h + b, carry -> CalcCatet
+	CLR	ZC_Cin
+	BIT	#400, R0
+	BEQ	1$
+	INC	ZC_Cin
+1$:	BIC	#177400, R0
+	CALL	CalcCatet		; R0 = CircleDeltaY
+	MOV	R0, CircleDeltaY
+; upper half: start on the row deltaY above the centre (NoFillBuffUp)
+	MOV	CircleCrdYprn, R0
+	SUB	CircleDeltaY, R0
+	CLR	DirPrnCircle
+	CALL	ClipBothHalf
+; lower half (NoFillBuffDown)
+	MOV	CircleCrdYprn, R0
+	ADD	CircleDeltaY, R0
+	MOV	#1, DirPrnCircle
+	JMP	ClipBothHalf
+
+; One half of a both-edges circle: CalcAddr_lrClip1/3 + half_lClip/rClip_Up
+; or _Down. The Z80 picks half_lClip_* when CircleFlg bit 0 is clear and
+; half_rClip_* when it is set (the `call z` / `call nz` pair).
+; In: R0 = start row, DirPrnCircle.
+ClipBothHalf:
+	CMP	R0, CircleYtop		; row left the view: the Z80's NoFillBuff*
+	BLT	ClipBothRet		; stops past the buffer edge and the half-
+	CMP	R0, CircleYbot		; circle routine then refuses to draw
+	BGT	ClipBothRet
+	MOV	R0, CircleDrawY
+	MOV	R0, R1			; Y
+	MOV	ZC_RX, R0		; X of the right edge point (F7h)
+	CALL	PIXEL			; R3 = right word, R0 = its pixel mask
+	MOV	R0, R1			; right mask (Z80 c)
+	MOV	R3, R2
+	BIC	#77, R2			; row start (rows are 64 bytes, aligned)
+	ADD	ZC_LCol2, R2		; left word: column 1 (map: 0) (Z80 e)
+	MOV	#1, R4			; left mask: leftmost pixel (Z80 b = 80h)
+	CLR	R5			; hl' = 0
+	MOV	CircleDeltaY, NoClipE	; de' = 0:deltaY
+	CLR	R0
+	BISB	CircleCrdXtemp, R0
+L803A:	MOV	#210, NoClipC		; !!MUT-ARG!! 88h (map 80h)
+	SUB	R0, NoClipC		; c' = 88h - b
+	BIC	#177400, NoClipC
+	BIS	#177400, NoClipC	; b' = FFh
+	BIT	#1, CircleFlg
+	BEQ	1$
+	JMP	ClipRHalf		; half_rClip_NoFill
+1$:	JMP	ClipLHalf		; half_lClip_NoFill
+ClipBothRet:
+	RETURN
+
+ZC_Ap:	.WORD	0		; Z80 A' for the clipped half routines
+ZC_Cin:	.WORD	0		; carry into CalcCatet
+ZC_RX:	.WORD	367		; !!MUT-ARG!! right edge X: F7h (map FFh)
+ZC_LCol2: .WORD	2		; !!MUT-ARG!! left edge word offset: column 1 (map 0)
+
+; CalcCatet -- Z80 CalcCatet (elite.asm:6362): floor(sqrt(R^2 - a^2 - cin))
+; over the 16-bit wrapped difference, by the Z80's 8-step binary search.
+; In: R0 = a, CircleRadius, ZC_Cin. Out: R0. Destroys R1-R5.
+CalcCatet:
+	MOV	R0, R5
+	CLR	R0
+	BISB	CircleRadius, R0
+	CALL	SqrDEA
+	MOV	R0, R4			; hl = R^2
+	MOV	R5, R0
+	CALL	SqrDEA
+	SUB	R0, R4			; sbc hl,de
+	SUB	ZC_Cin, R4
+	CLR	R2			; a = 0
+	MOV	#200, R3		; b = 80h
+1$:	MOV	R2, R0
+	ADD	R3, R0			; a + b
+	MOV	R0, -(SP)
+	CALL	SqrDEA
+	CMP	R4, R0			; hl - (a+b)^2 (unsigned)
 	MOV	(SP)+, R0
+	BLO	2$
+	MOV	R0, R2			; keep the bit
+2$:	ASR	R3
+	BNE	1$
+	MOV	R2, R0
+	RETURN
+
+; ClipRHalf -- Z80 half_rClip_NoFill (elite.asm:7859): the right side is
+; off screen, so only the LEFT point is plotted, until the x-step counter c'
+; reaches A' (the right side is back on screen); from there the ordinary
+; two-sided loop of halfNoClipNoFill takes over (Z80 jp loc_878F/loc_87D1).
+; State as in halfNoClipNoFill: R2/R4 left word/mask, R3/R1 right word/mask,
+; R5 = hl', NoClipE = de', NoClipC = bc' (8-bit c', b' = FFh), CircleDrawY.
+ClipRHalf:
+; main loop (loc_86B4): plot left, step a row
+1$:	MMODE5
+	BIS	R4, (R2)
+	MMODE1
+	TST	DirPrnCircle
+	BNE	2$
+	SUB	#SCRSTRD, R2
+	SUB	#SCRSTRD, R3
+	DEC	CircleDrawY
+	CMP	CircleDrawY, CircleYtop
+	BLT	99$
+	BR	3$
+2$:	ADD	#SCRSTRD, R2
+	ADD	#SCRSTRD, R3
+	INC	CircleDrawY
+	CMP	CircleDrawY, CircleYbot
+	BGT	99$
+3$:	ADD	NoClipE, R5		; loc_86D0
+	INCB	NoClipE
+	ADD	NoClipE, R5
+	TST	R5
+	BMI	1$
+	ASL	R4			; rrc b: left point one pixel right
+	ASL	R4
+	BNE	4$
+	ADD	#2, R2			; loc_86ED: inc e
+	MOV	#1, R4
+	CMP	R2, R3			; sub e / jr c -> done
+	BHI	99$
+4$:	ADD	NoClipC, R5		; loc_86DD
+	INCB	NoClipC
+	CMPB	NoClipC, ZC_Ap
+	BNE	5$
+	JMP	halfNoClipNoFill_7b	; loc_86F4 -> loc_878F
+5$:	ADD	NoClipC, R5
+	TST	R5
+	BMI	1$
+; secondary loop (loc_8709): plot left, step x, maybe a row
+10$:	MMODE5
+	BIS	R4, (R2)
+	MMODE1
+	ASL	R4
+	ASL	R4
+	BNE	11$
+	ADD	#2, R2			; loc_8702
+	MOV	#1, R4
+	CMP	R2, R3
+	BHI	99$
+11$:	ADD	NoClipC, R5		; loc_8713
+	INCB	NoClipC
+	BEQ	99$			; c' wrapped: done
+	CMPB	NoClipC, ZC_Ap
+	BNE	12$
+	JMP	halfNoClipNoFill_10a	; loc_86F8 -> loc_87D1
+12$:	ADD	NoClipC, R5
+	TST	R5
+	BPL	10$
+	ADD	NoClipE, R5
+	INCB	NoClipE
+	ADD	NoClipE, R5
+	TST	DirPrnCircle
+	BNE	13$
+	SUB	#SCRSTRD, R2
+	SUB	#SCRSTRD, R3
+	DEC	CircleDrawY
+	CMP	CircleDrawY, CircleYtop
+	BLT	99$
+	BR	10$
+13$:	ADD	#SCRSTRD, R2
+	ADD	#SCRSTRD, R3
+	INC	CircleDrawY
+	CMP	CircleDrawY, CircleYbot
+	BGT	99$
+	BR	10$
+99$:	RETURN
+
+; ClipLHalf -- Z80 half_lClip_NoFill (elite.asm:8323): mirror image, the left
+; side is off screen, only the RIGHT point is plotted.
+; TODO: port when a left-clipped case is captured (not used by the tunnel:
+; its rings have CircleFlg bit 0 set).
+ClipLHalf:
 	RETURN
 
 sub7E60:
@@ -2022,16 +2153,7 @@ CalcRightAddrCircle:
 	MOV	R0, R1
 	RETURN
 
-CalcAddrlrClip1:
-;TODO
-	RETURN
-CalcAddrlrClip2:
-;TODO
-	RETURN
 
-CalcCatet:
-;TODO
-	RETURN
 
 ; Print half-circle with FILL by OR, no clipping by X
 ; In:	R4 = byte to print at left
@@ -2127,21 +2249,21 @@ halfNoClipNoFill_2:
 	SUB	#SCRSTRD, R3
 	DEC	CircleDrawY
 	CMP	CircleDrawY, CircleYtop	; DrawY < top boundary?
-	BHIS	halfNoClipNoFill_4	; DrawY >= top: continue
+	BGE	halfNoClipNoFill_4	; DrawY >= top: continue (signed: row -1 must stop)
 	JMP	halfNoClipNoFill_e	; DrawY < top: exit (too far for branch)
 halfNoClipNoFill_3:
 	ADD	#SCRSTRD, R2		; DOWN: both addresses forward one scanline
 	ADD	#SCRSTRD, R3
 	INC	CircleDrawY
 	CMP	CircleDrawY, CircleYbot	; DrawY > bottom boundary?
-	BLOS	halfNoClipNoFill_4	; DrawY <= bot: continue
+	BLE	halfNoClipNoFill_4	; DrawY <= bot: continue
 	JMP	halfNoClipNoFill_e	; DrawY > bot: exit (too far for branch)
 
 ; Z80 loc_877B: Y Bresenham — R5 += e'; e'++; R5 += e'
 ; if R5 < 0: draw next row; if R5 >= 0: x-step needed
 halfNoClipNoFill_4:
 	ADD	NoClipE, R5
-	INC	NoClipE
+	INCB	NoClipE
 	ADD	NoClipE, R5
 	TST	R5
 	BMI	halfNoClipNoFill_2	; R5 < 0: next row, no x-step
@@ -2189,7 +2311,8 @@ halfNoClipNoFill_6:
 ; if R5 < 0: back to main loop; if R5 >= 0: another x-step needed
 halfNoClipNoFill_7:
 	ADD	NoClipC, R5
-	INC	NoClipC			; (Z80 loc_878C has no wrap test here)
+	INCB	NoClipC			; (Z80 loc_878C: inc c, no wrap test here)
+halfNoClipNoFill_7b:
 	ADD	NoClipC, R5		; Z80 loc_878F: second add with updated bc'
 	TST	R5
 	BMI	halfNoClipNoFill_2	; R5 < 0: main loop (draw next row)
@@ -2237,7 +2360,7 @@ halfNoClipNoFill_10:
 	CMP	R2, R3
 	BHI	halfNoClipNoFill_e
 	ADD	NoClipC, R5		; Z80 loc_87CC
-	INC	NoClipC
+	INCB	NoClipC			; inc c: 8-bit, b' stays FFh
 	BNE	halfNoClipNoFill_10a
 ; Z80 loc_8819: arc complete -- close the top/bottom run: right word filled
 ; from its left edge to its rightmost lit pixel, left word from its leftmost
@@ -2256,7 +2379,7 @@ halfNoClipNoFill_10a:
 ; Y step from secondary loop (Z80: EXX, Y Bresenham, step Y, goto loc_87BB)
 halfNoClipNoFill_11:
 	ADD	NoClipE, R5		; Y Bresenham (keeps error consistent)
-	INC	NoClipE
+	INCB	NoClipE
 	ADD	NoClipE, R5
 	TST	DirPrnCircle
 	BNE	halfNoClipNoFill_12
@@ -2264,14 +2387,14 @@ halfNoClipNoFill_11:
 	SUB	#SCRSTRD, R3
 	DEC	CircleDrawY
 	CMP	CircleDrawY, CircleYtop
-	BLO	halfNoClipNoFill_e
+	BLT	halfNoClipNoFill_e
 	BR	halfNoClipNoFill_8
 halfNoClipNoFill_12:
 	ADD	#SCRSTRD, R2		; one line down
 	ADD	#SCRSTRD, R3
 	INC	CircleDrawY
 	CMP	CircleDrawY, CircleYbot
-	BHI	halfNoClipNoFill_e
+	BGT	halfNoClipNoFill_e
 	BR	halfNoClipNoFill_8
 
 halfNoClipNoFill_e:
@@ -2814,6 +2937,112 @@ Cmd_B_Cursor2Start:
 
 
 ;==============================================================================
+; HYPER JUMP TUNNEL -- port of Z80 sub_79A3 with its hyperjump settings
+; (elite.asm:4060; FlgJumpDocking = 1, NumOfCircle = 10h, byte_7ADF = 42h):
+; 66 frames of 16 concentric outline rings centred in the 3D view. Each
+; frame every ring's depth (byte_7AE0) drops by 1 and its radius is
+; 1.0/depth as an 8-bit fraction (Stars_Div_C_A0_B); rings with radius < 4
+; are skipped. Depths wrap through 0, so rings fly past and come back far
+; away. The Spectrum clears its buffer each frame, which also redraws the
+; 3D view's box (x 8..247, rows 0..127); TunnelClear does the same here.
+; TUN_STEP = 1 waits for a key after every frame (frame comparisons).
+;==============================================================================
+TUN_STEP = 0
+
+HyperTunnel:
+	MOV	#TunDepthInit, R0
+	MOV	#TunDepth, R1
+	MOV	#8., R2
+1$:	MOV	(R0)+, (R1)+		; fresh depth table (the Z80 restores its
+	SOB	R2, 1$			; table at the end instead)
+	MOV	#102, TunCount		; byte_7ADF = 42h
+10$:	CALL	TunnelClear
+	MOV	#TunDepth, TunPtr
+	MOV	#16., TunRings
+20$:	MOVB	@TunPtr, R0
+	DECB	R0			; depth - 1
+	MOVB	R0, @TunPtr
+	INC	TunPtr
+	BIC	#177400, R0
+	MOV	R0, R1			; b = depth
+	MOV	#1, R0			; a = 1
+	CALL	StarsDivA0B		; R0 = c = a.0 / 0.b
+	CMP	R0, #4
+	BLO	30$			; radius < 4: skip
+	MOVB	R0, CircleRadius
+	CLR	CircleCrdY		; ring centred in the view
+	CLR	CircleCrdX
+	MOV	#17, CircleFlg		; 1111b
+	CALL	PrnCircleNoFillNoRadius
+30$:	DEC	TunRings
+	BNE	20$
+.IF NE TUN_STEP
+	CALL	WTKEY
+.ENDC
+	DEC	TunCount		; dec a / cp 1 / jr c -> done
+	BNE	10$
+	JMP	TunnelClear
+
+; Stars_Div_C_A0_B (elite.asm): c = a.0 / 0.b, an 8-bit restoring divide
+; with a sentinel bit (c starts at FEh).
+; In: R0 = a, R1 = b. Out: R0 = c. Destroys R2.
+StarsDivA0B:
+	MOV	#376, R2
+1$:	ASL	R0			; add a,a
+	BIT	#400, R0
+	BNE	2$			; carry
+	CMP	R0, R1
+	BHIS	2$			; a >= b
+	ASL	R2			; sla c
+	BIT	#400, R2
+	BEQ	9$			; ret nc
+	BIC	#177400, R2
+	BR	1$
+2$:	SUB	R1, R0			; sub b
+	BIC	#177400, R0
+	ASL	R2			; scf / rl c
+	INC	R2
+	BIT	#400, R2
+	BEQ	9$
+	BIC	#177400, R2
+	BR	1$
+9$:	BIC	#177400, R2
+	MOV	R2, R0
+	RETURN
+
+; Clear the 3D view (rows 0..127) and draw its box, like the Z80
+; ClearScrBuffer pattern: rows 0 and 127 from x=8 to 247, columns x=8 and
+; x=247 on every row.
+TunnelClear:
+	MMODE5
+	MOV	#SCRTOP, R3
+	MOV	#<128.*32.>, R2
+1$:	CLR	(R3)+
+	SOB	R2, 1$
+	MOV	#<SCRTOP+2>, R3		; rows 0 and 127, columns 1..30 (x 8..247)
+	MOV	#<SCRTOP+<127.*SCRSTRD>+2>, R4
+	MOV	#30., R2
+2$:	MOV	#052525, (R3)+
+	MOV	#052525, (R4)+
+	SOB	R2, 2$
+	MOV	#SCRTOP, R3
+	MOV	#128., R2
+3$:	BIS	#000001, 2(R3)		; x = 8: column 1, pixel 0
+	BIS	#040000, 74(R3)		; x = 247: column 30, pixel 7
+	ADD	#SCRSTRD, R3
+	SOB	R2, 3$
+	MMODE1
+	RETURN
+
+TunDepthInit:
+	.BYTE	036, 041, 043, 046, 050, 053, 055, 060
+	.BYTE	062, 065, 067, 072, 074, 077, 101, 104
+TunDepth:	.BLKB	16.
+TunCount:	.WORD	0
+TunPtr:		.WORD	0
+TunRings:	.WORD	0
+
+;==============================================================================
 ; HYPER JUMP - 'H' key.  Orig GoJump (Hyper Drive branch) + sub_D65A (fuel
 ; deduction) + sub_D6B3 (arrival), stripped of everything flight-sim/
 ; animation specific: no JumpCountdown, no docked/undocked distinction, no
@@ -2868,6 +3097,8 @@ Cmd_H_HyperJump:
 	BISB	PlanetGovernment, R0
 	MOVB	R0, PilotPlanetGov
 	CALL	GenerateProductPrice	; fresh market for the new system
+	CALL	CLS
+	CALL	HyperTunnel		; the jump itself (Z80 sub_79A3 tunnel)
 	JMP	Cmd_P_InfoPlanet	; tail: land on Planet Info
 8$:	RETURN
 9$:	CALL	Clear2ZnkLine
