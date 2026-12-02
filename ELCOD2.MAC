@@ -194,6 +194,324 @@ LTDone:
 .ENDC
 ; === END TEST ===
 
+; === TEST sun/planet projection (CalcPrnCrdSun, front view): the 33
+;     PlanetCrd records of x-elite-zx/PlanetFlight/trace.txt, one frame per
+;     key: clear the view, project, draw the planet (PrnCircleNoFill).
+;     Each record is followed by the ZX CircleCrdY, X, Flg, Radius; at the
+;     end the screen shows the number of frames whose values differ
+;     (expected 0), key, then the intro. PROJ_TEST = 1 runs it. ===
+PROJ_TEST = 1
+.IF NE PROJ_TEST
+	MOV	#PTData, PTPtr
+	MOV	#33., PTCount
+	CLR	PTBad
+1$:	CALL	TunnelClear
+	MOV	PTPtr, R5
+	CALL	CalcPrnCrdSun
+	MOV	PTPtr, R5
+	ADD	#9., R5
+	TST	R0
+	BEQ	3$			; ZX drew every frame
+	CLR	R1
+	BISB	(R5)+, R1
+	CMP	R1, CircleCrdY
+	BNE	3$
+	CLR	R1
+	BISB	(R5)+, R1
+	CMP	R1, CircleCrdX
+	BNE	3$
+	CLR	R1
+	BISB	(R5)+, R1
+	CMP	R1, CircleFlg
+	BNE	3$
+	CLR	R1
+	BISB	(R5)+, R1
+	CMP	R1, CircleRadius
+	BEQ	4$
+3$:	INC	PTBad
+4$:	TST	R0
+	BEQ	5$
+	CALL	PrnCircleNoFill
+5$:	CALL	WTKEY
+	ADD	#13., PTPtr
+	DEC	PTCount
+	BNE	1$
+	CALL	CLS
+	MOV	PTBad, R0
+	CALL	PrintNumber_A
+	CALL	WTKEY
+	JMP	PTDone
+PTPtr:	.WORD	0
+PTCount: .WORD	0
+PTBad:	.WORD	0
+PTData:	; X(lo med hi) Y Z, then CircleCrdY X Flg Radius (ZX)
+	.BYTE	000, 000, 000, 000, 000, 000, 100, 177, 001, 000, 000, 017, 153	; 01
+	.BYTE	000, 000, 000, 000, 000, 000, 060, 177, 001, 000, 000, 017, 153	; 02
+	.BYTE	000, 000, 000, 000, 000, 000, 040, 177, 001, 000, 000, 017, 153	; 03
+	.BYTE	000, 000, 000, 000, 000, 000, 020, 177, 001, 000, 000, 017, 153	; 04
+	.BYTE	000, 000, 000, 360, 012, 000, 000, 177, 001, 006, 000, 017, 153	; 05
+	.BYTE	000, 000, 000, 345, 025, 000, 230, 176, 001, 015, 000, 017, 153	; 06
+	.BYTE	000, 000, 000, 074, 054, 000, 077, 175, 001, 035, 000, 017, 153	; 07
+	.BYTE	000, 000, 000, 136, 102, 000, 246, 172, 001, 054, 000, 017, 154	; 08
+	.BYTE	000, 000, 000, 106, 130, 000, 301, 166, 001, 074, 000, 017, 155	; 09
+	.BYTE	000, 000, 000, 356, 155, 000, 224, 161, 001, 113, 000, 017, 157	; 10
+	.BYTE	000, 000, 000, 065, 203, 000, 023, 153, 001, 133, 000, 017, 161	; 11
+	.BYTE	000, 000, 000, 010, 230, 000, 123, 143, 001, 155, 000, 017, 163	; 12
+	.BYTE	000, 000, 000, 107, 254, 000, 152, 132, 001, 177, 000, 017, 166	; 13
+	.BYTE	000, 000, 000, 356, 277, 000, 121, 120, 001, 220, 000, 017, 171	; 14
+	.BYTE	000, 000, 000, 372, 322, 000, 002, 105, 001, 245, 000, 017, 176	; 15
+	.BYTE	000, 000, 000, 075, 345, 000, 244, 070, 001, 273, 000, 017, 203	; 16
+	.BYTE	000, 000, 000, 305, 366, 000, 046, 053, 001, 323, 000, 017, 211	; 17
+	.BYTE	000, 000, 000, 145, 007, 001, 260, 034, 001, 354, 000, 017, 220	; 18
+	.BYTE	000, 000, 000, 336, 365, 000, 017, 054, 001, 320, 000, 017, 210	; 19
+	.BYTE	000, 000, 000, 200, 343, 000, 147, 072, 001, 270, 000, 017, 202	; 20
+	.BYTE	000, 000, 000, 114, 320, 000, 253, 107, 001, 243, 000, 017, 175	; 21
+	.BYTE	000, 000, 000, 143, 274, 000, 300, 123, 001, 216, 000, 017, 171	; 22
+	.BYTE	024, 026, 200, 315, 271, 000, 260, 123, 001, 213, 020, 016, 171	; 23
+	.BYTE	274, 053, 200, 313, 264, 000, 240, 123, 001, 210, 037, 016, 171	; 24
+	.BYTE	354, 100, 200, 057, 255, 000, 220, 123, 001, 202, 060, 016, 171	; 25
+	.BYTE	031, 125, 200, 125, 243, 000, 200, 123, 001, 172, 077, 016, 171	; 26
+	.BYTE	037, 150, 200, 042, 227, 000, 160, 123, 001, 161, 116, 016, 171	; 27
+	.BYTE	267, 171, 200, 375, 210, 000, 140, 123, 001, 147, 132, 016, 171	; 28
+	.BYTE	267, 171, 200, 243, 164, 000, 110, 133, 001, 125, 130, 016, 166	; 29
+	.BYTE	267, 171, 200, 364, 137, 000, 376, 141, 001, 104, 127, 016, 164	; 30
+	.BYTE	267, 171, 200, 342, 112, 000, 216, 147, 001, 064, 125, 016, 162	; 31
+	.BYTE	267, 171, 200, 220, 065, 000, 322, 153, 001, 044, 124, 016, 161	; 32
+	.BYTE	267, 171, 200, 036, 040, 000, 345, 156, 001, 026, 123, 016, 157	; 33
+	.EVEN
+PTDone:
+.ENDC
+; === END TEST ===
+
+; === TEST sun/planet motion (CalcCrdSunPlanet) from the launch-end state:
+;     33 frames with the ZX controls of x-elite-zx/PlanetFlight/trace.txt;
+;     after each move SunCrd and PlanetCrd are compared with the ZX values,
+;     then the planet is drawn (one frame per key, compare with
+;     PlanetFlight/NN.PNG). At the end the screen shows the number of frames
+;     whose coordinates differ (expected 0), key, then the intro.
+;     FLIGHT_TEST = 1 runs it. ===
+FLIGHT_TEST = 0
+.IF NE FLIGHT_TEST
+	MOV	#FTInit, R0
+	MOV	#SunCrd, R1
+	MOV	#18., R2
+1$:	MOVB	(R0)+, (R1)+
+	SOB	R2, 1$
+	MOV	#FTData, FTPtr
+	MOV	#33., FTCount
+	CLR	FTBad
+2$:	MOV	FTPtr, R5
+	MOVB	(R5)+, HighAngleLR
+	MOVB	(R5)+, HighAngleDU
+	MOVB	(R5)+, HighDeltaSpeed
+	MOV	R5, FTPtr
+	CALL	CalcCrdSunPlanet
+	MOV	FTPtr, R5
+	MOV	#SunCrd, R1
+	MOV	#18., R2
+3$:	CMPB	(R5)+, (R1)+
+	BNE	4$
+	SOB	R2, 3$
+	BR	5$
+4$:	INC	FTBad
+5$:	ADD	#18., FTPtr
+	CALL	TunnelClear
+	MOV	#PlanetCrd, R5
+	CALL	CalcPrnCrdSun
+	TST	R0
+	BEQ	6$
+	CALL	PrnCircleNoFill
+6$:	CALL	WTKEY
+	DEC	FTCount
+	BNE	2$
+	CALL	CLS
+	MOV	FTBad, R0
+	CALL	PrintNumber_A
+	CALL	WTKEY
+	JMP	FTDone
+FTPtr:	.WORD	0
+FTCount: .WORD	0
+FTBad:	.WORD	0
+FTInit:	.BYTE	047, 010, 001, 052, 115, 217, 242, 211, 205	; sun, launch end
+	.BYTE	000, 000, 000, 000, 000, 000, 120, 177, 001	; planet
+FTData:	; per frame: LR DU SP, then the ZX SunCrd and PlanetCrd after the move
+	.BYTE	000, 000, 007	; 01 LR DU SP
+	.BYTE	047, 010, 001, 052, 115, 217, 262, 211, 205	;    sun
+	.BYTE	000, 000, 000, 000, 000, 000, 100, 177, 001	;    planet
+	.BYTE	000, 000, 007	; 02 LR DU SP
+	.BYTE	047, 010, 001, 052, 115, 217, 302, 211, 205	;    sun
+	.BYTE	000, 000, 000, 000, 000, 000, 060, 177, 001	;    planet
+	.BYTE	000, 000, 007	; 03 LR DU SP
+	.BYTE	047, 010, 001, 052, 115, 217, 322, 211, 205	;    sun
+	.BYTE	000, 000, 000, 000, 000, 000, 040, 177, 001	;    planet
+	.BYTE	000, 000, 007	; 04 LR DU SP
+	.BYTE	047, 010, 001, 052, 115, 217, 342, 211, 205	;    sun
+	.BYTE	000, 000, 000, 000, 000, 000, 020, 177, 001	;    planet
+	.BYTE	000, 010, 007	; 05 LR DU SP
+	.BYTE	047, 010, 001, 336, 160, 217, 221, 027, 205	;    sun
+	.BYTE	000, 000, 000, 360, 012, 000, 000, 177, 001	;    planet
+	.BYTE	000, 010, 007	; 06 LR DU SP
+	.BYTE	047, 010, 001, 376, 225, 217, 032, 244, 204	;    sun
+	.BYTE	000, 000, 000, 345, 025, 000, 230, 176, 001	;    planet
+	.BYTE	000, 017, 007	; 07 LR DU SP
+	.BYTE	047, 010, 001, 331, 315, 217, 140, 272, 203	;    sun
+	.BYTE	000, 000, 000, 074, 054, 000, 077, 175, 001	;    planet
+	.BYTE	000, 017, 007	; 08 LR DU SP
+	.BYTE	047, 010, 001, 340, 365, 217, 140, 315, 202	;    sun
+	.BYTE	000, 000, 000, 136, 102, 000, 246, 172, 001	;    planet
+	.BYTE	000, 017, 007	; 09 LR DU SP
+	.BYTE	047, 010, 001, 342, 021, 220, 010, 336, 201	;    sun
+	.BYTE	000, 000, 000, 106, 130, 000, 301, 166, 001	;    planet
+	.BYTE	000, 017, 007	; 10 LR DU SP
+	.BYTE	047, 010, 001, 246, 040, 220, 014, 374, 200	;    sun
+	.BYTE	000, 000, 000, 356, 155, 000, 224, 161, 001	;    planet
+	.BYTE	000, 017, 007	; 11 LR DU SP
+	.BYTE	047, 010, 001, 040, 042, 220, 101, 031, 200	;    sun
+	.BYTE	000, 000, 000, 065, 203, 000, 023, 153, 001	;    planet
+	.BYTE	000, 017, 007	; 12 LR DU SP
+	.BYTE	047, 010, 001, 117, 026, 220, 240, 311, 000	;    sun
+	.BYTE	000, 000, 000, 010, 230, 000, 123, 143, 001	;    planet
+	.BYTE	000, 017, 007	; 13 LR DU SP
+	.BYTE	047, 010, 001, 075, 375, 217, 317, 253, 001	;    sun
+	.BYTE	000, 000, 000, 107, 254, 000, 152, 132, 001	;    planet
+	.BYTE	000, 017, 007	; 14 LR DU SP
+	.BYTE	047, 010, 001, 036, 330, 217, 225, 233, 002	;    sun
+	.BYTE	000, 000, 000, 356, 277, 000, 121, 120, 001	;    planet
+	.BYTE	000, 017, 007	; 15 LR DU SP
+	.BYTE	047, 010, 001, 025, 243, 217, 037, 211, 003	;    sun
+	.BYTE	000, 000, 000, 372, 322, 000, 002, 105, 001	;    planet
+	.BYTE	000, 017, 007	; 16 LR DU SP
+	.BYTE	047, 010, 001, 116, 144, 217, 235, 163, 004	;    sun
+	.BYTE	000, 000, 000, 075, 345, 000, 244, 070, 001	;    planet
+	.BYTE	000, 017, 007	; 17 LR DU SP
+	.BYTE	047, 010, 001, 021, 024, 217, 137, 132, 005	;    sun
+	.BYTE	000, 000, 000, 305, 366, 000, 046, 053, 001	;    planet
+	.BYTE	000, 017, 007	; 18 LR DU SP
+	.BYTE	047, 010, 001, 224, 274, 216, 155, 074, 006	;    sun
+	.BYTE	000, 000, 000, 145, 007, 001, 260, 034, 001	;    planet
+	.BYTE	000, 217, 007	; 19 LR DU SP
+	.BYTE	047, 010, 001, 375, 015, 217, 140, 155, 005	;    sun
+	.BYTE	000, 000, 000, 336, 365, 000, 017, 054, 001	;    planet
+	.BYTE	000, 217, 007	; 20 LR DU SP
+	.BYTE	047, 010, 001, 052, 116, 217, 176, 213, 004	;    sun
+	.BYTE	000, 000, 000, 200, 343, 000, 147, 072, 001	;    planet
+	.BYTE	000, 217, 007	; 21 LR DU SP
+	.BYTE	047, 010, 001, 344, 204, 217, 350, 245, 003	;    sun
+	.BYTE	000, 000, 000, 114, 320, 000, 253, 107, 001	;    planet
+	.BYTE	000, 217, 007	; 22 LR DU SP
+	.BYTE	047, 010, 001, 372, 253, 217, 035, 275, 002	;    sun
+	.BYTE	000, 000, 000, 143, 274, 000, 300, 123, 001	;    planet
+	.BYTE	017, 000, 007	; 23 LR DU SP
+	.BYTE	060, 317, 002, 321, 127, 217, 015, 275, 002	;    sun
+	.BYTE	024, 026, 200, 315, 271, 000, 260, 123, 001	;    planet
+	.BYTE	017, 000, 007	; 24 LR DU SP
+	.BYTE	135, 214, 004, 360, 316, 216, 375, 274, 002	;    sun
+	.BYTE	274, 053, 200, 313, 264, 000, 240, 123, 001	;    planet
+	.BYTE	017, 000, 007	; 25 LR DU SP
+	.BYTE	235, 110, 006, 104, 022, 216, 355, 274, 002	;    sun
+	.BYTE	354, 100, 200, 057, 255, 000, 220, 123, 001	;    planet
+	.BYTE	017, 000, 007	; 26 LR DU SP
+	.BYTE	301, 356, 007, 111, 053, 215, 335, 274, 002	;    sun
+	.BYTE	031, 125, 200, 125, 243, 000, 200, 123, 001	;    planet
+	.BYTE	017, 000, 007	; 27 LR DU SP
+	.BYTE	266, 154, 011, 076, 007, 214, 315, 274, 002	;    sun
+	.BYTE	037, 150, 200, 042, 227, 000, 160, 123, 001	;    planet
+	.BYTE	017, 000, 007	; 28 LR DU SP
+	.BYTE	210, 325, 012, 126, 302, 212, 275, 274, 002	;    sun
+	.BYTE	267, 171, 200, 375, 210, 000, 140, 123, 001	;    planet
+	.BYTE	000, 217, 007	; 29 LR DU SP
+	.BYTE	210, 325, 012, 210, 340, 212, 131, 045, 002	;    sun
+	.BYTE	267, 171, 200, 243, 164, 000, 110, 133, 001	;    planet
+	.BYTE	000, 217, 007	; 30 LR DU SP
+	.BYTE	210, 325, 012, 261, 367, 212, 061, 214, 001	;    sun
+	.BYTE	267, 171, 200, 364, 137, 000, 376, 141, 001	;    planet
+	.BYTE	000, 217, 007	; 31 LR DU SP
+	.BYTE	210, 325, 012, 332, 005, 213, 235, 361, 000	;    sun
+	.BYTE	267, 171, 200, 342, 112, 000, 216, 147, 001	;    planet
+	.BYTE	000, 217, 007	; 32 LR DU SP
+	.BYTE	210, 325, 012, 103, 012, 213, 065, 114, 000	;    sun
+	.BYTE	267, 171, 200, 220, 065, 000, 322, 153, 001	;    planet
+	.BYTE	000, 217, 007	; 33 LR DU SP
+	.BYTE	210, 325, 012, 007, 005, 213, 153, 131, 200	;    sun
+	.BYTE	267, 171, 200, 036, 040, 000, 345, 156, 001	;    planet
+	.EVEN
+FTDone:
+.ENDC
+; === END TEST ===
+
+; === TEST planet-only flight (step 3): from the launch-end state, fly with
+;     the Spectrum keys: N/M roll left/right, S/X pitch up/down, Space
+;     faster, / slower (Symbol Shift on the Spectrum), Esc leaves to the
+;     intro. Per frame, like GameMain: controls (KeyCtrl_Move, FLY_TICKS
+;     times -- the Z80 runs it at 50 Hz from the interrupt), angles/speed
+;     (CalcAngSpeed4Prn), CalcCrdSunPlanet, clear the view, draw the planet.
+;     No sun (filled circles are not ported), no stars, no double buffer
+;     (flicker expected). FLY_TEST = 1 runs it. ===
+FLY_TEST = 1
+FLY_TICKS = 2			; KeyCtrl_Move runs per frame (Z80: 50 Hz)
+FLY_HOLD = 6			; frames a key counts as held after its character
+; Hold latch (test-only): the keyboard delivers characters, not key
+; up/down, and a held key repeats only after a pause, so each key counts as
+; held for FLY_HOLD frames after its last character. TODO: real key state
+; (docs/Port-Status-and-Bug-Log.md, open items).
+.IF NE FLY_TEST
+	CALL	CLS
+1$:	TSTB	@#177560		; read every pending key (raw: a lone
+	BPL	5$			; Esc must not block)
+	MOVB	@#177562, R0
+	BIC	#177400, R0
+	CMP	R0, #33
+	BEQ	FlyDone
+	CMP	R0, #140
+	BLO	3$
+	SUB	#40, R0			; lower case -> upper case
+3$:	MOV	#FlyKeys, R2
+	CLR	R3			; key index
+4$:	MOVB	(R2)+, R4
+	BEQ	1$			; not a flight key
+	TSTB	(R2)+
+	CMP	R0, R4
+	BEQ	41$
+	INC	R3
+	BR	4$
+41$:	MOVB	#FLY_HOLD, FlyHold(R3)	; (re)start this key's hold
+	BR	1$
+5$:	CLR	R1			; keys held this frame
+	MOV	#FlyKeys, R2
+	CLR	R3
+51$:	TSTB	(R2)+
+	BEQ	53$
+	MOVB	(R2)+, R4
+	TSTB	FlyHold(R3)
+	BEQ	52$
+	BIS	R4, R1
+	DECB	FlyHold(R3)
+52$:	INC	R3
+	BR	51$
+53$:	MOV	#FLY_TICKS, FlyTick
+6$:	MOVB	R1, ControlKeyMove
+	MOV	R1, -(SP)
+	CALL	KeyCtrl_Move
+	MOV	(SP)+, R1
+	DEC	FlyTick
+	BNE	6$
+	CALL	CalcAngSpeed4Prn
+	CALL	CalcCrdSunPlanet
+	CALL	TunnelClear
+	MOV	#PlanetCrd, R5
+	CALL	CalcPrnCrdSun
+	TST	R0
+	BEQ	1$
+	CALL	PrnCircleNoFill
+	BR	1$
+FlyTick: .WORD	0
+FlyKeys: .BYTE	'N, 1, 'M, 2, 'X, 4, 'S, 10, 40, 20, '/, 40, 0
+FlyHold: .BYTE	0, 0, 0, 0, 0, 0
+	.EVEN
+FlyDone:
+.ENDC
+; === END TEST ===
+
 ; === TEST intro/title-screen demo ship (real-ship-data milestone): the
 ;     authentic Z80 title-screen ship, port of SetShip4Intro +
 ;     RotateIntroObj (elite.asm, docs/spectrum-elite/Object-Slots-Spectrum.md
@@ -209,6 +527,7 @@ LTDone:
 	CALL	CLS
 	MOV	#Ship_CobraTrader, R3	; Z80 CallFunctionObj(79h): type 7
 	CALL	SetShip4Intro
+INTRO_SHIP = -1			; test: >= 0 forces the 2nd-loop ship (IntroShips index; 8. = Coriolis, 9.-15. = Missile, EscapePod, Alloys, Cargo, Minerals, Asteroid2, Asteroid1)
 INTRO_STEP = 0			; 1 = one frame per key press (for comparisons)
 INTRO_DELAY = 0		; extra pause, ~0.38 ms per unit. 0 matches the Spectrum: its intro
 				; loop has no halt (~227 ms/frame, 44 frames in 10 s at 3.5 MHz) and
@@ -282,6 +601,10 @@ IntroFrame:
 ; indexed by n & 7.
 ; Out: R3 = blueprint
 NextIntroShip:
+.IF GE INTRO_SHIP
+	MOV	IntroShips+<INTRO_SHIP*2>, R3	; test: forced ship (8 = Coriolis)
+	RETURN
+.ENDC
 	INCB	nShipOnPreview
 	CLR	R3
 	BISB	nShipOnPreview, R3
@@ -300,6 +623,14 @@ IntroShips:
 	.WORD	Ship_Viper		; 5: type 6
 	.WORD	Ship_CobraTrader	; 6: type 7, d_Cobra1
 	.WORD	Ship_PythonTrader	; 7: type 8, d_Python1
+	.WORD	Ship_Coriolis		; 8: only via INTRO_SHIP = 8 (test; not in the real cycle)
+	.WORD	Ship_Missile		; 9: test only (INTRO_SHIP = 9.)
+	.WORD	Ship_EscapePod		; 10: test only (INTRO_SHIP = 10.)
+	.WORD	Ship_Alloys		; 11: test only (INTRO_SHIP = 11.)
+	.WORD	Ship_Cargo		; 12: test only (INTRO_SHIP = 12.)
+	.WORD	Ship_Minerals		; 13: test only (INTRO_SHIP = 13.)
+	.WORD	Ship_Asteroid2		; 14: test only (INTRO_SHIP = 14.)
+	.WORD	Ship_Asteroid1		; 15: test only (INTRO_SHIP = 15.)
 
 ; --- Title screen (unreachable while TESTS AREA above ends in JMP EXIT;
 ;     to play the real game instead of testing, replace that JMP EXIT
@@ -3520,6 +3851,628 @@ TunDepth:	.BLKB	16.
 TunCount:	.WORD	0
 TunPtr:		.WORD	0
 TunRings:	.WORD	0
+
+;==============================================================================
+; SUN / PLANET PROJECTION -- port of Z80 CalcPrnCrdSun (elite.asm:2945),
+; front view only for now (WhatOnScreen <> 0 returns "cannot draw"), with
+; CalcOnePrnCrdSun/sub_76D6 and Div_A0_B/Div_AE_B (elite.asm:3263-3439).
+; Verified against the 33 frames of x-elite-zx/PlanetFlight/trace.txt.
+;
+; Coordinates are the Z80 9-byte records (SunCrd/PlanetCrd): per axis X, Y,
+; Z the bytes low, med, hi; bit 7 of hi = sign (24-bit sign-magnitude).
+;
+; In this port a 24-bit magnitude lives in a word + a byte kept in the HIGH
+; byte of a second register (low byte 0), so ASL low / ROL word is the Z80
+; "sla c / adc hl,hl" (or "sla b / rl e / rl d") 24-bit left shift.
+; Z80 sub_76D6's abort exit (pop af eats the return address, so the whole
+; CalcPrnCrdSun returns 0) is a C=1 return from CalcOnePrnCrdSun here.
+;==============================================================================
+
+; CalcPrnCrdSun. In: R5 = address of the 9-byte record.
+; Out: R0 = 0 cannot draw, 1 = CircleCrdY/X/Flg/Radius set.
+; Destroys R1-R5.
+CalcPrnCrdSun:
+	TSTB	WhatOnScreen
+	BNE	CPCFail			; not front: other views not ported yet
+	TSTB	8.(R5)			; Z sign
+	BMI	CPCFail			; behind the ship
+	CLR	CPCFlg			; b' = 0
+	MOV	R5, CPCPtr
+; X / Z -> CircleCrdX, flag bits 0 (X positive) and 2 (|X| <= Z)
+	CLR	R0
+	BISB	2(R5), R0		; X hi
+	BMI	1$
+	BIS	#1, CPCFlg		; centre in the right half
+1$:	BIC	#177600, R0		; and 7Fh
+	SWAB	R0
+	BISB	1(R5), R0		; R0 = hl = X hi:med
+	CLR	R1
+	BISB	(R5), R1
+	SWAB	R1			; R1 = c (X low) << 8
+	MOV	#4, CPCBit
+	CALL	CPCLoadZ
+	CALL	CalcOnePrnCrdSun
+	BCS	CPCFail
+	MOV	R0, CircleCrdX
+; Y / Z -> CircleCrdY, flag bits 1 (Y positive) and 3 (|Y| <= Z)
+	MOV	CPCPtr, R5
+	CLR	R0
+	BISB	5(R5), R0		; Y hi
+	BMI	2$
+	BIS	#2, CPCFlg		; centre in the upper half
+2$:	BIC	#177600, R0
+	SWAB	R0
+	BISB	4(R5), R0		; R0 = hl = Y hi:med
+	CLR	R1
+	BISB	3(R5), R1
+	SWAB	R1			; R1 = c (Y low) << 8
+	MOV	#10, CPCBit
+	CALL	CPCLoadZ
+	CALL	CalcOnePrnCrdSun
+	BCS	CPCFail
+	MOV	R0, CircleCrdY
+	MOV	CPCFlg, CircleFlg
+; Radius = 1.0 / Z as an 8-bit fraction (loc_7597 / loc_75C6)
+	MOV	CPCPtr, R5
+	CLR	R2
+	BISB	8.(R5), R2		; Z hi (sign already known clear)
+	SWAB	R2
+	BISB	7(R5), R2		; R2 = Z hi:med
+	CMP	R2, #400
+	BHIS	3$			; Z hi <> 0
+	MOV	#377, R0		; Z hi = 0: Z med:low <= A000h -> FFh
+	CLR	R1
+	BISB	7(R5), R1
+	SWAB	R1
+	BISB	6(R5), R1		; R1 = Z med:low
+	CMP	R1, #120000
+	BLOS	9$
+3$:	CMP	R2, #120000		; Z hi:med > A000h: too far
+	BHI	CPCFail
+	CMP	R2, #400
+	BHIS	4$
+	MOV	#240, R0		; Z hi = 0: Div_A0_B(A0h, Z med)
+	CLR	R4
+	MOV	R2, R1
+	BR	8$
+4$:	MOV	#240, R0		; a:e = 00:A0
+5$:	ASL	R2			; sla c / rl b
+	BCS	6$
+	ASL	R0			; sla e / rla
+	BR	5$
+6$:	SWAB	R2
+	BIC	#177400, R2
+	ASR	R2
+	BIS	#200, R2		; scf / rr b
+	MOV	R2, R1			; b
+	MOV	R0, R4
+	BIC	#177400, R4		; e
+	SWAB	R0
+	BIC	#177400, R0		; a
+8$:	CALL	DivAEB
+9$:	MOV	R0, CircleRadius
+	MOV	#1, R0
+	RETURN
+CPCFail:				; loc_7766
+	CLR	R0
+	RETURN
+
+; R2 = Z hi:med, R3 = Z low << 8 (from the record at CPCPtr). Keeps R0, R1.
+CPCLoadZ:
+	MOV	CPCPtr, R5
+	CLR	R2
+	BISB	8.(R5), R2
+	SWAB	R2
+	BISB	7(R5), R2
+	CLR	R3
+	BISB	6(R5), R3
+	SWAB	R3
+	RETURN
+
+CPCPtr:	.WORD	0
+CPCFlg:	.WORD	0			; b': circle flags being built
+CPCBit:	.WORD	0			; flag bit for |crd| <= Z (4 = X, 10 = Y)
+
+;==============================================================================
+; SUN / PLANET MOTION -- port of Z80 CalcCrdSunPlanet (elite.asm:3442),
+; CalcNewCrdObj_Pl (24709), CalcNewCrdNobj (24798) and Mult_Ax2_sign
+; (19986). Each frame the player's pitch (HighAngleDU), roll (HighAngleLR)
+; and speed (HighDeltaSpeed) move both 9-byte records; verified against the
+; 33 frames of x-elite-zx/PlanetFlight/trace.txt (sun and planet).
+;==============================================================================
+
+HighAngleLR:	.BYTE	0		; roll, bit 7 = sign, 00..0F
+HighAngleDU:	.BYTE	0		; pitch, bit 7 = sign, 00..0F
+HighDeltaSpeed:	.BYTE	7		; speed, 00..1F
+; 9-byte records X, Y, Z (low, med, hi; bit 7 of hi = sign), launch-end
+; state (docs/Elite-Z80-Ground-Truth.md, "Space scene right after launch")
+SunCrd:		.BYTE	047, 010, 001, 052, 115, 217, 242, 211, 205
+PlanetCrd:	.BYTE	000, 000, 000, 000, 000, 000, 120, 177, 001
+	.EVEN
+
+; CalcCrdSunPlanet: move the sun and the planet by one frame.
+; Destroys R0-R5.
+CalcCrdSunPlanet:
+	MOV	#SunCrd, R5
+	CALL	CalcNewCrdObj_Pl
+	MOV	#PlanetCrd, R5
+				; fall into CalcNewCrdObj_Pl
+
+; CalcNewCrdObj_Pl: R5 = 9-byte record. Destroys R0-R5.
+CalcNewCrdObj_Pl:
+	MOV	R5, CNObj
+	CLR	R1
+	BISB	HighAngleDU, R1
+	MOV	#200, R0
+	XOR	R0, R1			; -angleDU
+	MOV	#6, R3
+	MOV	#3, R4
+	CALL	CalcNewCrdNobj		; Z += Y * -DU
+	CLR	R1
+	BISB	HighAngleLR, R1
+	MOV	#200, R0
+	XOR	R0, R1			; -angleLR
+	CLR	CNCY			; carry left by xor 80h
+	CALL	MultAx2Sign
+	MOV	CNObj, R5
+	CLR	R3
+	MOV	#3, R4
+	CALL	CalcNewCrdNobj		; X += Y * -LR*2
+	CLR	R1
+	BISB	HighAngleLR, R1
+	CALL	MultAx2Sign		; carry in = carry out of the last call
+	MOV	CNObj, R5
+	MOV	#3, R3
+	CLR	R4
+	CALL	CalcNewCrdNobj		; Y += X * LR*2
+	CLR	R1
+	BISB	HighAngleDU, R1
+	MOV	CNObj, R5
+	MOV	#3, R3
+	MOV	#6, R4
+	CALL	CalcNewCrdNobj		; Y += Z * DU
+; Z -= (speed+1)*2 (sign-magnitude, crossing zero flips the sign)
+	MOV	CNObj, R5
+	CLR	R1
+	BISB	HighDeltaSpeed, R1
+	INC	R1
+	ASL	R1
+	BIC	#177400, R1		; b
+	CLR	R2
+	BISB	8.(R5), R2
+	SWAB	R2
+	BISB	7(R5), R2		; hl = Z hi:med
+	CLR	R0
+	BISB	6(R5), R0		; a = Z low
+	TST	R2
+	BMI	2$
+	SUB	R1, R0			; Z positive: sub b
+	MOVB	R0, 6(R5)
+	TST	R0
+	BPL	9$			; ret nc
+	DEC	R2
+	BPL	8$
+	MOV	#100000, R2		; crossed zero: -0 hi:med
+	BR	5$
+2$:	ADD	R1, R0			; Z negative: add b
+	MOVB	R0, 6(R5)
+	BIT	#400, R0
+	BEQ	9$			; ret nc
+	INC	R2
+	BMI	8$
+	MOV	#77777, R2
+5$:	NEG	R0			; neg a
+	MOVB	R0, 6(R5)
+8$:	MOVB	R2, 7(R5)
+	SWAB	R2
+	MOVB	R2, 8.(R5)
+9$:	RETURN
+
+; Mult_Ax2_sign: c = a*2 keeping the sign (bit 7); the Z80 rotates the
+; carry flag in as bit 0 (CNCY here).
+; In: R1 = a. Out: R1 = c. Destroys R0.
+MultAx2Sign:
+	MOV	R1, R0
+	BIC	#177577, R0		; sign
+	ASL	R1
+	BIS	CNCY, R1
+	BIC	#177600, R1
+	BIS	R0, R1
+	RETURN
+
+; CalcNewCrdNobj: crd(dst) += crd(src) * c / 100h, 24-bit sign-magnitude,
+; products by the squares-table multiplies (Mult_HL_B_C, Mult_A_hiB_C).
+; In: R5 = record, R3 = dst offset, R4 = src offset (0/3/6), R1 = c.
+; Out: CNCY = Z80 carry at exit (used by the next Mult_Ax2_sign).
+; Destroys R0-R5.
+CalcNewCrdNobj:
+	MOV	R5, R0
+	ADD	R3, R0
+	MOV	R0, CNDst
+	ADD	R4, R5			; src
+	CLR	R0
+	BISB	2(R5), R0		; src hi
+	MOV	R0, R2
+	XOR	R1, R2
+	BIC	#177577, R2
+	MOV	R2, CNSign		; product sign
+	BIC	#177600, R1
+	MOV	R1, CNC			; |c|
+	BIC	#177600, R0		; |hi|
+	CLR	R2
+	BISB	1(R5), R2
+	MOV	R2, CNMed
+	CLR	R2
+	BISB	(R5), R2
+	MOV	R2, CNLow
+	CALL	MultMagWord		; hi * c
+	MOV	R0, CNPhi
+	MOV	CNMed, R0
+	MOV	CNC, R1
+	CALL	MultMagWord		; med * c
+	MOV	R0, R1
+	BIC	#177400, R1
+	MOV	R1, CNE			; e = low byte
+	SWAB	R0
+	BIC	#177400, R0
+	ADD	CNPhi, R0
+	MOV	R0, CNHL		; hl = hi*c + (med*c >> 8)
+	MOV	CNLow, R0
+	MOV	CNC, R1
+	CALL	MultMagByte		; hi(low * c)
+	ADD	CNE, R0
+	BIT	#400, R0
+	BEQ	1$
+	INC	CNHL
+1$:	BIC	#177400, R0		; a
+	MOV	CNHL, R1
+	MOV	R1, R2
+	SWAB	R2
+	BIC	#177400, R2		; R2 = product top byte
+	SWAB	R1
+	CLRB	R1
+	BIS	R0, R1			; R1 = product med:low
+	MOV	CNDst, R5
+	CLR	R3
+	BISB	2(R5), R3		; dst hi
+	CLR	R4
+	BISB	1(R5), R4
+	SWAB	R4
+	BISB	(R5), R4		; R4 = dst med:low
+	CLR	CNCY
+	MOV	CNSign, R0
+	XOR	R3, R0
+	BIC	#177600, R3		; |dst hi|
+	BIT	#200, R0
+	BNE	3$			; signs differ: subtract
+	BIC	#177600, R2		; same sign: add
+	BIS	CNSign, R2
+	ADD	R3, R2
+	ADD	R1, R4
+	BCC	2$
+	INC	R2
+	INC	CNCY
+2$:	BR	8$
+3$:	SUB	R1, R4			; dst - product
+	BCC	4$
+	INC	R2			; borrow
+4$:	BIC	#177400, R2
+	MOV	CNSign, R0
+	SUB	R2, R3
+	BGE	5$
+	COM	R3			; product was bigger: cpl / neg hl
+	MOV	#200, R2
+	XOR	R2, R0
+	NEG	R4
+5$:	BIC	#177600, R3
+	BIS	R0, R3
+	MOV	#200, R2
+	XOR	R2, R3			; result sign = NOT c bit 7
+	MOV	R3, R2
+8$:	MOVB	R2, 2(R5)
+	MOVB	R4, (R5)
+	SWAB	R4
+	MOVB	R4, 1(R5)
+	RETURN
+
+CNObj:	.WORD	0
+CNDst:	.WORD	0
+CNSign:	.WORD	0
+CNC:	.WORD	0
+CNMed:	.WORD	0
+CNLow:	.WORD	0
+CNPhi:	.WORD	0
+CNE:	.WORD	0
+CNHL:	.WORD	0
+CNCY:	.WORD	0
+
+;==============================================================================
+; FLIGHT CONTROLS -- port of Z80 KeyCtrl_Move (elite.asm:32219) and the
+; angle/speed part of CalcAngSpeed4Prn (elite.asm:1779). ControlKeyMove
+; bits: 0 N left, 1 M right, 2 X down, 3 S up, 4 Space faster,
+; 5 Symbol Shift slower. FlagsSetUp bit 2 = "reaction" (pressing against
+; the turn stops it at once), bit 3 = auto-centring when no key is held.
+; The Z80 runs KeyCtrl_Move from the 50 Hz interrupt; here the caller runs
+; it per frame (see FlyStep).
+;==============================================================================
+
+ControlKeyMove:	.BYTE	0
+FlagsSetUp:	.BYTE	214		; 8Ch: Spectrum default (reaction, inertia)
+AngleLeftRight:	.WORD	0
+AngleUpDown:	.WORD	0
+DeltaSpeed:	.WORD	3400		; 0700h: speed 7 after the launch
+
+; KeyCtrl_Move. Destroys R0-R5.
+KeyCtrl_Move:
+	CMPB	WhatOnScreen, #4
+	BHIS	9$			; not a flight view
+	CLR	R5
+	BISB	ControlKeyMove, R5
+	MOV	AngleLeftRight, R0
+	CLR	R1
+	BIT	#1, R5			; N: left (negative)
+	BEQ	1$
+	INC	R1
+1$:	CLR	R2
+	BIT	#2, R5			; M: right
+	BEQ	2$
+	INC	R2
+2$:	MOV	#377, R3		; step 00FFh
+	MOV	#74, R4			; auto-centre step 3Ch
+	CALL	KCMAxis
+	MOV	R0, AngleLeftRight
+	CLR	R5
+	BISB	ControlKeyMove, R5
+	MOV	AngleUpDown, R0
+	CLR	R1
+	BIT	#4, R5			; X: down (negative)
+	BEQ	3$
+	INC	R1
+3$:	CLR	R2
+	BIT	#10, R5			; S: up
+	BEQ	4$
+	INC	R2
+4$:	MOV	#146, R3		; step 0066h
+	MOV	#44, R4			; auto-centre step 24h
+	CALL	KCMAxis
+	MOV	R0, AngleUpDown
+	CLR	R5
+	BISB	ControlKeyMove, R5
+	MOV	DeltaSpeed, R0
+	BIT	#20, R5			; Space: faster
+	BEQ	5$
+	BIT	#40, R5
+	BNE	7$			; both: no change
+	ADD	#240, R0
+	BIT	#20000, R0		; above 1Fxx: undo
+	BEQ	7$
+	SUB	#240, R0
+	BR	7$
+5$:	BIT	#40, R5			; Symbol Shift: slower
+	BEQ	7$
+	SUB	#240, R0
+	BCC	7$
+	CLR	R0
+7$:	MOV	R0, DeltaSpeed
+	CLRB	ControlKeyMove
+9$:	RETURN
+
+; One turn axis of KeyCtrl_Move. Angle = sign (bit 15) + magnitude.
+; In: R0 = angle, R1 <> 0 negative key, R2 <> 0 positive key,
+;     R3 = step, R4 = auto-centre step. Out: R0. Destroys R5.
+KCMAxis:
+	TST	R1
+	BEQ	20$
+	TST	R2
+	BNE	99$			; both keys: no change
+	MOV	R0, R5			; negative key
+	BIC	#100000, R5
+	BNE	10$
+	MOV	R3, R0			; from zero: -step
+	BIS	#100000, R0
+	BR	99$
+10$:	TST	R0
+	BPL	40$			; turning the other way: shrink
+	BR	30$			; grow
+20$:	TST	R2
+	BEQ	25$
+	MOV	R0, R5			; positive key
+	BIC	#100000, R5
+	BNE	21$
+	MOV	R3, R0			; from zero: +step
+	BR	99$
+21$:	TST	R0
+	BMI	40$
+	BR	30$
+25$:	BITB	#10, FlagsSetUp		; no key: auto-centre?
+	BEQ	99$
+	SUB	R4, R0
+	BIT	#40000, R0		; went through zero
+	BEQ	99$
+	CLR	R0
+	BR	99$
+30$:	ADD	R3, R0			; grow, magnitude below 1000h
+	BIT	#10000, R0
+	BEQ	99$
+	SUB	R3, R0
+	BR	99$
+40$:	BITB	#4, FlagsSetUp		; shrink; "reaction": stop at once
+	BEQ	41$
+	CLR	R0
+	BR	99$
+41$:	SUB	R3, R0
+	BIT	#40000, R0
+	BEQ	99$
+	CLR	R0
+99$:	RETURN
+
+; CalcAngSpeed4Prn, angle/speed part: the motion code reads the high bytes.
+; (The cockpit indicator values RotateLR/RotateDU/Speed are not ported.)
+CalcAngSpeed4Prn:
+	MOV	AngleLeftRight, R0
+	SWAB	R0
+	MOVB	R0, HighAngleLR
+	MOV	AngleUpDown, R0
+	SWAB	R0
+	MOVB	R0, HighAngleDU
+	MOV	DeltaSpeed, R0
+	SWAB	R0
+	MOVB	R0, HighDeltaSpeed
+	RETURN
+
+; CalcOnePrnCrdSun: one screen offset = crd / Z as an 8-bit value.
+; In: R0 = crd hi:med (hi without sign), R1 = crd low << 8,
+;     R2 = Z hi:med, R3 = Z low << 8, CPCBit.
+; Out: C = 0, R0 = offset (0..255); C = 1: cannot draw (|crd| >= 2*Z).
+; Destroys R1-R5.
+CalcOnePrnCrdSun:
+	CMP	R0, R2
+	BLO	COPLe			; crd < Z
+	BHI	COPGt
+	CMP	R1, R3			; hl = de: compare the low bytes
+	BHI	COPGt			; c > b
+; crd <= Z (loc_7729): flag, then shift both left until Z carries
+COPLe:	BIS	CPCBit, CPCFlg
+	MOV	#23., R5
+1$:	CLR	R4
+	ASL	R1			; sla c
+	ROL	R0			; adc hl,hl
+	ADC	R4			; R4 = carry out of crd
+	ASL	R3			; sla b
+	ROL	R2			; rl e / rl d
+	BCS	2$			; loc_776D
+	DEC	R5
+	BNE	1$
+	MOV	R2, R0			; Z never carried: d
+	SWAB	R0
+	BIC	#177400, R0
+	CLC
+	RETURN
+2$:	SWAB	R0
+	BIC	#177400, R0
+	ASR	R0			; rr h
+	TST	R4
+	BEQ	3$
+	BIS	#200, R0		; crd carried: scf / rr h
+3$:	SWAB	R2
+	BIC	#177400, R2
+	ASR	R2
+	BIS	#200, R2		; scf / rr d
+	MOV	R2, R1			; b = d
+	CLR	R4			; Div_A0_B: e = 0
+	CALL	DivAEB
+	CLC
+	RETURN
+; crd > Z (loc_76E9): normalise crd until its top bit leaves the word
+COPGt:	CMP	R0, #400
+	BHIS	10$
+	SWAB	R0			; sub_76D6: h = l, l = c
+	MOV	R1, R4
+	SWAB	R4
+	BIS	R4, R0
+	SWAB	R2			; d = e, e = b
+	CLRB	R2
+	MOV	R3, R4
+	SWAB	R4
+	BIS	R4, R2
+	BR	20$
+10$:	MOV	#8., R5
+11$:	ASL	R1			; sla c
+	ROL	R0			; adc hl,hl
+	BCS	COPOvf
+	ASL	R3			; sla b
+	ROL	R2			; rl e / rl d
+	DEC	R5
+	BNE	11$
+20$:	MOV	#8., R5			; loc_7700
+21$:	ASL	R0			; add hl,hl
+	BCS	COPOvf
+	ASL	R2			; ex de,hl / add hl,hl
+	DEC	R5
+	BNE	21$
+	MOV	#8., R5			; loc_770E
+30$:	MOV	R0, R4
+	CLRB	R4
+	BIC	#177400, R0
+	ASL	R4			; sla h
+	BCS	31$
+	BIS	R4, R0
+	MOV	R2, R4
+	CLRB	R4
+	BIC	#177400, R2
+	ASL	R4			; sla d
+	BIS	R4, R2
+	DEC	R5
+	BNE	30$
+	MOV	R2, R0			; (not reached for crd > Z)
+	SWAB	R0
+	BIC	#177400, R0
+	CLC
+	RETURN
+31$:	BIS	R4, R0
+; loc_7746: crd carried out of hl
+COPOvf:	CLR	R4
+	ASL	R3			; sla b
+	ROL	R2			; rl e / rl d
+	ADC	R4			; R4 = carry out of Z
+	CLC
+	ROR	R0
+	BIS	#100000, R0		; scf / rr h / rr l
+	TST	R4
+	BNE	1$			; loc_775C
+	CMP	R0, R2
+	BHIS	2$			; hl >= de: loc_7764, cannot draw
+1$:	MOV	R2, R4			; loc_775C: scf / rr d
+	CLRB	R4
+	CLC
+	ROR	R4
+	CLRB	R4
+	BIS	#100000, R4
+	BIC	#177400, R2
+	BIS	R4, R2
+	SUB	R2, R0			; sbc hl,de (carry is 0)
+	SWAB	R0
+	BIC	#177400, R0		; a = h
+	SWAB	R2
+	BIC	#177400, R2
+	MOV	R2, R1			; b = d
+	CLR	R4			; e = 0
+	CALL	DivAEB
+	CLC
+	RETURN
+2$:	SEC
+	RETURN
+
+; Div_AE_B (elite.asm:3437): d = a.e / b, 8 quotient bits by restoring
+; division with a sentinel (d starts at FEh); Div_A0_B is e = 0.
+; In: R0 = a, R4 = e, R1 = b (all 0..255). Out: R0 = d. Destroys R2, R4.
+DivAEB:	MOV	#376, R2
+1$:	ASL	R4			; sla e
+	ASL	R0			; rla
+	BIT	#400, R4
+	BEQ	2$
+	INC	R0
+2$:	BIC	#177400, R4
+	BIT	#400, R0
+	BNE	3$			; carry out of a
+	CMP	R0, R1
+	BHIS	3$			; a >= b
+	ASL	R2			; sla d
+	BIT	#400, R2
+	BEQ	9$			; ret nc
+	BIC	#177400, R2
+	BR	1$
+3$:	SUB	R1, R0			; sub b
+	BIC	#177400, R0
+	ASL	R2			; scf / rl d
+	INC	R2
+	BIT	#400, R2
+	BEQ	9$
+	BIC	#177400, R2
+	BR	1$
+9$:	BIC	#177400, R2
+	MOV	R2, R0
+	RETURN
 
 ;==============================================================================
 ; HYPER JUMP - 'H' key.  Orig GoJump (Hyper Drive branch) + sub_D65A (fuel
