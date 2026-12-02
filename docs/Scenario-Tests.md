@@ -128,3 +128,7 @@ Masks apply to both. A frame passes when the pixel sets are equal.
 | `CoriolisRightAI` | 6 | `StepAllMove` | `CoriolisRight`, 20 | same capture, every slot moves by itself (`ObjMoveAll`: `ReactionObject` schedule + `ObjMove`); all slots, `IntRndSeed` and `FrameCounter` expected after every frame |
 | `CoriolisPythonRight` | 7 | `StepAllMove` | `CoriolisPythonRight`, 40 | station plus a visible Python in slot 3 (4 slots); all objects move, AI out of range |
 | `PythonAttackRight` | 8 | `StepAllMove` | `PythonAttackRight`, 15 | as 7 with slot 3 poked aggressive (`+21` = 24): `MoveObject` turns it, `PlayerPirate` makes all slots aggressive; frame 16 the station launches a ship (spawn not ported) |
+| `SunFront` | 9 | `StepSunPlanet` | `SunFront`, 40 | filled sun near the centre of the front view while the ship rolls (LR 0F from frame 3); `SunCrd`/`PlanetCrd` expected |
+| `SunFrontEdges` | 10 | `StepSunPlanet` | `SunFront2`, 8 of 45 | sun crossing the top edge (1-7) and, rolled round, the bottom edge (22-31); each checked frame sets `SunCrd`/`PlanetCrd` from the previous trace line, so frames can be skipped |
+| `CoriolisCrash` | 11 | `StepAllMove` | `CoriolisCrash`, 8 of 19 | flying into the station at speed 22h: its edges clipped as it fills the front view; each frame sets the 5 slots, seed, `FrameCounter`, `PlayerPirate` from the previous line |
+| `Shipwreck` | 12 | `StepAllMove` | `Shipwreck`, 9 of 30 | the Game Over loop: cargo and two alloys pieces drift apart; same per-frame setting; "Game Over" text masked |

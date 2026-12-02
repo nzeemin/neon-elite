@@ -16,7 +16,8 @@ algorithm notes).
   auto-centring) + `CalcAngSpeed4Prn` (angle/speed part), then
   `CalcCrdSunPlanet`, view clear and the planet circle. Checked by the user
   in NeonBTL: roll and pitch work (feel not ideal until real key state, see
-  open items); speed keys not checked yet. No sun, stars, double buffer.
+  open items); speed keys not checked yet. The sun is drawn too (filled, not yet at the
+  view's side edges); no stars, double buffer.
 - **2026-12-02: sun/planet motion is exact.** `CalcCrdSunPlanet` /
   `CalcNewCrdObj_Pl` / `CalcNewCrdNobj` / `MultAx2Sign` (Z80 same names,
   `Mult_Ax2_sign`) move `SunCrd`/`PlanetCrd` by `HighAngleLR/DU` and
@@ -71,7 +72,18 @@ algorithm notes).
   one side edge (`sub7EAE`/`L7EB8`), top/bottom edge only (`sub7F5F`), and
   corners (`sub7E60`/`L7E6A`, `sub7ED8`/`L7EE2`). Verified on 14 Emu80
   capture cases (`x-elite-zx/Circles/01..14.PNG`), the 66 tunnel frames and
-  the local-map circle. Filled circles (`PrnCircle_Fill`) are not ported.
+  the local-map circle.
+- **2026-12-02: filled sun, no-clip case, is pixel-exact.** `halfNoClipFill`
+  (Z80 `half_NoClip_Fill`) with the fill run masks in
+  `CalcLeftAddrCircle`/`CalcRightAddrCircle` (`FillCircle` = 0: left run =
+  pixels right of the edge pixel, right run = pixels left of it, words in
+  between set to colour 1), `PrnCircleFill` now passes the radius in `R2`;
+  step `StepSunPlanet` (Z80 `PrnSunPlanet` without the nova). Scenario 9
+  (`SunFront`): 40/40 frames while rolling; scenario 10 (`SunFrontEdges`): sun
+  crossing the top and bottom edges, 8/8 (the row limits clip it). Not ported: the fill paths
+  that clip at the side edges (`half_lClip_Fill`, `half_rClip_Fill`, the
+  `FillCircle` branches in `sub_7ED8`/`sub_7F5F`), `TypeOfPrint`, the nova
+  (`CorrData4Nova`).
 - **2026-12-02: hyperjump tunnel is pixel-exact.** `HyperTunnel` (Z80
   `sub_79A3`, hyperjump settings) matches all 66 Spectrum frames
   (`x-elite-zx/HyperJump/01..66.PNG`) pixel for pixel; it plays after the
@@ -110,6 +122,13 @@ handle all four flight views as the Z80 does: depth = Z (front/rear) or X
 (left/right, view bit 1, `loc_E6AA`), screen X from X or Z, views 1 and 3
 mirrored (xor 2), "behind" when view bit1 ^ bit0 ^ depth sign. Scenario 5
 (`CoriolisRight`) 20/20, scenario 4 still 70/70.
+
+Crash and wreck (2026-12-02): scenarios 11 (`CoriolisCrash`, flying into
+the station, 8/8) and 12 (`Shipwreck`, the Game Over loop's cargo and alloys
+pieces, 9/9) pass with the existing motion code. `NZSLOTS` = 5, `ZShipMap`
+has Cargo (`63E5`), Alloys (`68A7`), Viper (`6E1B`), and `DrawAllSlots` skips
+slots with energy 0 (as `MoveAllObjects`). Not ported: `CollisionWithObj`
+(the crash itself), `SetShipwreck`, the Game Over loop.
 
 Object AI (2026-12-02, section OBJECT AI in `ELCOD2.MAC`): `ObjMoveAll`
 (`MoveAllObjects` loop: `FrameCounter`, `nMissileObj`, `ReactionObject`

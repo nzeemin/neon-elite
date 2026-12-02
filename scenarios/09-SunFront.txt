@@ -1,0 +1,249 @@
+# 09-SunFront: the sun (filled circle, no edge clipping) in the front view while
+# the ship rolls (N/M, LR = 0F from frame 3); frame 0 still has stars, so start at 1.
+step StepSunPlanet
+capture SunFront
+frames 40
+mask_rect 80 8 176 15
+init WhatOnScreen 00
+init SunCrd 7E 1E 81 D0 E2 00 35 A1 0E
+init PlanetCrd 1F 37 81 21 61 80 C2 0B 80
+frame 1
+set HighAngleLR 00
+set HighAngleDU 00
+set HighDeltaSpeed 00
+expect SunCrd 7E 1E 81 D0 E2 00 33 A1 0E
+expect PlanetCrd 1F 37 81 21 61 80 C4 0B 80
+frame 2
+set HighAngleLR 00
+set HighAngleDU 00
+set HighDeltaSpeed 00
+expect SunCrd 7E 1E 81 D0 E2 00 31 A1 0E
+expect PlanetCrd 1F 37 81 21 61 80 C6 0B 80
+frame 3
+set HighAngleLR 0F
+set HighAngleDU 00
+set HighDeltaSpeed 00
+expect SunCrd 13 39 81 3E BF 00 2F A1 0E
+expect PlanetCrd DC 2B 81 27 83 80 C8 0B 80
+frame 4
+set HighAngleLR 0F
+set HighAngleDU 00
+set HighDeltaSpeed 00
+expect SunCrd 5E 4F 81 0F 99 00 2D A1 0E
+expect PlanetCrd 9C 1C 81 81 A3 80 CA 0B 80
+frame 5
+set HighAngleLR 0F
+set HighAngleDU 00
+set HighDeltaSpeed 00
+expect SunCrd 2F 61 81 CA 70 00 2B A1 0E
+expect PlanetCrd 91 09 81 97 C1 80 CC 0B 80
+frame 6
+set HighAngleLR 0F
+set HighAngleDU 00
+set HighDeltaSpeed 00
+expect SunCrd 67 6E 81 DA 46 00 29 A1 0E
+expect PlanetCrd 00 F3 80 F3 DD 80 CE 0B 80
+frame 7
+set HighAngleLR 0F
+set HighAngleDU 00
+set HighDeltaSpeed 00
+expect SunCrd B5 76 81 F0 1B 00 27 A1 0E
+expect PlanetCrd 1B D9 80 46 F7 80 D0 0B 80
+frame 8
+set HighAngleLR 0F
+set HighAngleDU 00
+set HighDeltaSpeed 00
+expect SunCrd E0 79 81 3B 0F 80 25 A1 0E
+expect PlanetCrd 3F BC 80 55 0D 81 D2 0B 80
+frame 9
+set HighAngleLR 0F
+set HighAngleDU 00
+set HighDeltaSpeed 00
+expect SunCrd 26 78 81 4F 3A 80 23 A1 0E
+expect PlanetCrd BC 9D 80 B3 1F 81 D4 0B 80
+frame 10
+set HighAngleLR 0F
+set HighAngleDU 00
+set HighDeltaSpeed 00
+expect SunCrd 51 71 81 78 64 80 21 A1 0E
+expect PlanetCrd 23 7D 80 3F 2E 81 D6 0B 80
+frame 11
+set HighAngleLR 0F
+set HighAngleDU 00
+set HighDeltaSpeed 00
+expect SunCrd 8B 65 81 40 8D 80 1F A1 0E
+expect PlanetCrd B8 5A 80 E0 38 81 D8 0B 80
+frame 12
+set HighAngleLR 0F
+set HighAngleDU 00
+set HighDeltaSpeed 00
+expect SunCrd 1C 55 81 1B B4 80 1D A1 0E
+expect PlanetCrd 0D 37 80 35 3F 81 DA 0B 80
+frame 13
+set HighAngleLR 0F
+set HighAngleDU 00
+set HighDeltaSpeed 00
+expect SunCrd 01 40 81 9B D8 80 1B A1 0E
+expect PlanetCrd C3 12 80 68 41 81 DC 0B 80
+frame 14
+set HighAngleLR 0F
+set HighAngleDU 00
+set HighDeltaSpeed 00
+expect SunCrd 9F 26 81 21 FA 80 19 A1 0E
+expect PlanetCrd C9 11 00 64 3F 81 DE 0B 80
+frame 15
+set HighAngleLR 0F
+set HighAngleDU 00
+set HighDeltaSpeed 00
+expect SunCrd 50 09 81 2F 18 81 17 A1 0E
+expect PlanetCrd 19 36 00 0E 39 81 E0 0B 80
+frame 16
+set HighAngleLR 0F
+set HighAngleDU 00
+set HighDeltaSpeed 00
+expect SunCrd 7B E9 80 6D 33 81 15 A1 0E
+expect PlanetCrd AA 59 00 AA 2E 81 E2 0B 80
+frame 17
+set HighAngleLR 0F
+set HighAngleDU 00
+set HighDeltaSpeed 00
+expect SunCrd 92 C6 80 B2 4A 81 13 A1 0E
+expect PlanetCrd 22 7C 00 1E 20 81 E4 0B 80
+frame 18
+set HighAngleLR 0F
+set HighAngleDU 00
+set HighDeltaSpeed 00
+expect SunCrd D1 A0 80 8B 5D 81 11 A1 0E
+expect PlanetCrd E5 9C 00 BB 0D 81 E6 0B 80
+frame 19
+set HighAngleLR 0F
+set HighAngleDU 00
+set HighDeltaSpeed 00
+expect SunCrd F9 78 80 B8 6B 81 0F A1 0E
+expect PlanetCrd 74 BB 00 E2 F7 80 E8 0B 80
+frame 20
+set HighAngleLR 0F
+set HighAngleDU 00
+set HighDeltaSpeed 00
+expect SunCrd 78 4F 80 EA 74 81 0D A1 0E
+expect PlanetCrd 63 D8 00 86 DE 80 EA 0B 80
+frame 21
+set HighAngleLR 0F
+set HighAngleDU 00
+set HighDeltaSpeed 00
+expect SunCrd C4 24 80 39 79 81 0B A1 0E
+expect PlanetCrd 77 F2 00 1C C2 80 EC 0B 80
+frame 22
+set HighAngleLR 0F
+set HighAngleDU 00
+set HighDeltaSpeed 00
+expect SunCrd 53 06 00 7B 78 81 09 A1 0E
+expect PlanetCrd 36 09 01 FF A1 80 EE 0B 80
+frame 23
+set HighAngleLR 0F
+set HighAngleDU 00
+set HighDeltaSpeed 00
+expect SunCrd 71 31 00 CE 72 81 07 A1 0E
+expect PlanetCrd 13 1C 01 B5 81 80 F0 0B 80
+frame 24
+set HighAngleLR 0F
+set HighAngleDU 00
+set HighDeltaSpeed 00
+expect SunCrd E5 5B 00 27 68 81 05 A1 0E
+expect PlanetCrd 29 2B 01 C5 5F 80 F2 0B 80
+frame 25
+set HighAngleLR 0F
+set HighAngleDU 00
+set HighDeltaSpeed 00
+expect SunCrd 19 85 00 AD 58 81 03 A1 0E
+expect PlanetCrd 44 36 01 69 3C 80 F4 0B 80
+frame 26
+set HighAngleLR 0F
+set HighAngleDU 00
+set HighDeltaSpeed 00
+expect SunCrd 7D AC 00 76 44 81 01 A1 0E
+expect PlanetCrd 58 3D 01 57 18 80 F6 0B 80
+frame 27
+set HighAngleLR 0F
+set HighAngleDU 00
+set HighDeltaSpeed 00
+expect SunCrd 83 D1 00 06 2C 81 FF A0 0E
+expect PlanetCrd 32 40 01 2F 0C 00 F8 0B 80
+frame 28
+set HighAngleLR 0F
+set HighAngleDU 00
+set HighDeltaSpeed 00
+expect SunCrd AC F3 00 96 0F 81 FD A0 0E
+expect PlanetCrd C5 3E 01 8A 30 00 FA 0B 80
+frame 29
+set HighAngleLR 0F
+set HighAngleDU 00
+set HighDeltaSpeed 00
+expect SunCrd 70 12 01 6D EE 80 FB A0 0E
+expect PlanetCrd 15 39 01 1C 54 00 FC 0B 80
+frame 30
+set HighAngleLR 0F
+set HighAngleDU 00
+set HighDeltaSpeed 00
+expect SunCrd 61 2E 01 FE CB 80 F9 A0 0E
+expect PlanetCrd 3A 2F 01 87 76 00 FE 0B 80
+frame 31
+set HighAngleLR 0F
+set HighAngleDU 00
+set HighDeltaSpeed 00
+expect SunCrd 2A 46 01 C5 A6 80 F7 A0 0E
+expect PlanetCrd 56 21 01 51 97 00 00 0C 80
+frame 32
+set HighAngleLR 0F
+set HighAngleDU 00
+set HighDeltaSpeed 00
+expect SunCrd B5 59 01 5F 7F 80 F5 A0 0E
+expect PlanetCrd B9 0F 01 19 B6 00 02 0C 80
+frame 33
+set HighAngleLR 0F
+set HighAngleDU 00
+set HighDeltaSpeed 00
+expect SunCrd 84 68 01 20 56 80 F3 A0 0E
+expect PlanetCrd 63 FA 00 71 D3 00 04 0C 80
+frame 34
+set HighAngleLR 0F
+set HighAngleDU 00
+set HighDeltaSpeed 00
+expect SunCrd 9B 72 01 B2 2B 80 F1 A0 0E
+expect PlanetCrd BA E1 00 C7 ED 00 06 0C 80
+frame 35
+set HighAngleLR 0F
+set HighAngleDU 00
+set HighDeltaSpeed 00
+expect SunCrd 9C 77 01 CC 00 80 EF A0 0E
+expect PlanetCrd FB C5 00 DC 04 01 08 0C 80
+frame 36
+set HighAngleLR 0F
+set HighAngleDU 00
+set HighDeltaSpeed 00
+expect SunCrd B4 77 01 1E 2A 00 ED A0 0E
+expect PlanetCrd 69 A8 00 98 18 01 0A 0C 80
+frame 37
+set HighAngleLR 0F
+set HighAngleDU 00
+set HighDeltaSpeed 00
+expect SunCrd C5 72 01 91 54 00 EB A0 0E
+expect PlanetCrd 87 88 00 98 28 01 0C 0C 80
+frame 38
+set HighAngleLR 0F
+set HighAngleDU 00
+set HighDeltaSpeed 00
+expect SunCrd DC 68 01 DB 7D 00 E9 A0 0E
+expect PlanetCrd C5 66 00 A3 34 01 0E 0C 80
+frame 39
+set HighAngleLR 0F
+set HighAngleDU 00
+set HighDeltaSpeed 00
+expect SunCrd 3A 5A 01 6E A5 00 E7 A0 0E
+expect PlanetCrd 9A 43 00 71 3C 01 10 0C 80
+frame 40
+set HighAngleLR 0F
+set HighAngleDU 00
+set HighDeltaSpeed 00
+expect SunCrd F5 46 01 BF CA 00 E5 A0 0E
+expect PlanetCrd 85 1F 00 04 40 01 12 0C 80

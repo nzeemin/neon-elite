@@ -420,6 +420,39 @@ frame 5 at `MoveObject` (`F9FA`, `ld d,a` at `FA33`): slot 1 deltaCrd in
 `0948 8EC1 95B4`, normalized `2AAF C3DA E3D0`, `LenVector` `1BD5`,
 h/l/d = 7D/07/8E.
 
+## Sun in the front view (Emu80 capture, 2026-12-02)
+
+`scenarios/SunFront/` from `x-elite-zx/ELITE128-Sun-Front.SNA` (`autorun=false`):
+NOP `728D` (`CalcAngSpeed4Prn`), `730A` (stars), `7313` (crosshair);
+breakpoint `731C`; `7042`/`7043` poked before each frame (frames 1-2 still,
+3-40 roll LR = 0F: N/M; S/X pitch moves the sun out of the view at once).
+`trace.txt` line k = after frame k: `7041` (4), `SunCrd` `7065`, `PlanetCrd`
+`706E`, `Circle` `7C3A` (4), slots `6048` (156), seed, `FrameCounter`.
+Frame 00 still shows stars (the NOPs act from frame 1). Speed 0 but the sun
+still comes 2 closer per frame. The sun (radius about 10) circles the centre
+and never touches an edge; the planet is behind; the station and Pythons in
+the slots are not in the view.
+
+`scenarios/SunFront2/`: same recipe from `ELITE128-Sun-Front2.SNA` (sun
+crossing the top edge), frame 1 still, 2-45 roll LR = 0F: the sun swings
+down the left side and crosses the bottom edge around frames 22-31.
+
+## Coriolis crash and Game Over debris (Emu80 capture, 2026-12-02)
+
+One run from `x-elite-zx/ELITE128-Coriolis-crashing.SNA` (`autorun=false`):
+NOP `730A`, `7313` (GameMain stars, crosshair) and `735A` (`PrintStars` in
+the Game Over loop). `scenarios/CoriolisCrash/`: breakpoint `731C`, lines
+0..20 (station Z drops 2Eh per frame at speed 22h); the collision happens in
+frame 21 and `731C` is not reached again until the game restarts.
+`scenarios/Shipwreck/`: Game Over loop (`7354` `ld b,1Eh`; `loc_7356`:
+`ClearScrBuffer`, `PrintStars`, `MoveAllObjects`, `Process_LaserECM`, "Game
+Over" text, `CopyBuf2Screen` at `7377`); line 0 at `7356` (after
+`SetShipwreck`), line k at the k-th `7377` stop; frame 30's picture at
+`737D`. Wreck: slot 1 Cargo (`63E5`), slots 2-3 Alloys (`68A7`), speed 0.
+Slot 4 is a Viper (`6E1B`) in the crash run and empty (energy 0) after it.
+`PlayerPirate` = `DA14` (1 in this SNA, stays 1).
+Trace lines: `7041` (4), slots `6048` (8 x 27h bytes), `ED35`, `DA0E`.
+
 ## Circle clipping captures (Emu80, 2026-12-02)
 
 Variables: `CircleCrdY` `7C3A` (c), `CircleCrdX` `7C3B` (b), `CircleFlg` `7C3C`

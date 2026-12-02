@@ -301,9 +301,9 @@ ScnFirstR: .WORD 0
 ;     faster, / slower (Symbol Shift on the Spectrum), Esc leaves to the
 ;     intro. Per frame, like GameMain: controls (KeyCtrl_Move, FLY_TICKS
 ;     times -- the Z80 runs it at 50 Hz from the interrupt), angles/speed
-;     (CalcAngSpeed4Prn), CalcCrdSunPlanet, clear the view, draw the planet.
-;     No sun (filled circles are not ported), no stars, no double buffer
-;     (flicker expected). FLY_TEST = 1 runs it. ===
+;     (CalcAngSpeed4Prn), CalcCrdSunPlanet, clear the view, draw the sun
+;     (filled; not yet at the view's left/right edges) and the planet.
+;     No stars, no double buffer (flicker expected). FLY_TEST = 1 runs it. ===
 FLY_TEST = 0
 FLY_TICKS = 2			; KeyCtrl_Move runs per frame (Z80: 50 Hz)
 FLY_HOLD = 6			; frames a key counts as held after its character
@@ -355,7 +355,12 @@ FLY_HOLD = 6			; frames a key counts as held after its character
 	CALL	CalcAngSpeed4Prn
 	CALL	CalcCrdSunPlanet
 	CALL	TunnelClear
-	MOV	#PlanetCrd, R5
+	MOV	#SunCrd, R5
+	CALL	CalcPrnCrdSun
+	TST	R0
+	BEQ	7$
+	CALL	PrnCircleFill
+7$:	MOV	#PlanetCrd, R5
 	CALL	CalcPrnCrdSun
 	TST	R0
 	BEQ	1$
@@ -2086,6 +2091,8 @@ PrnCircleFill:
 	CMP	R0, #9.
 	BLO	PrnCircleDone		; radius < 9.: too small, skip
 	CLR	FillCircle		; 0 = filled circle
+	CLR	R2
+	BISB	CircleRadius, R2	; R2 = radius, as in PrnCircleNoFillNoRadius
 	BR	L7D09
 PrnCircleNoFill:
 	MOVB	CircleRadius, R0
@@ -2814,7 +2821,16 @@ CalcLeftAddrCircle:
 	MOV	R3, R2
 	MOV	R0, R4
 	POP	R3
-	RETURN
+	TST	FillCircle
+	BNE	1$
+; filled circle (Z80 loc_7FFA, b = FFh >> (pixel + 1)): run of the pixels
+; right of the edge pixel to the word end; the edge pixel itself is not set
+	ASL	R0
+	ASL	R0
+	DEC	R0			; bits 0 .. 2*pixel+1
+	MOV	#052525, R4
+	BIC	R0, R4
+1$:	RETURN
 
 ; Calculate right byte and address
 ; In:	R1 = crdY (circle center coord Y)
@@ -2825,7 +2841,15 @@ CalcLeftAddrCircle:
 CalcRightAddrCircle:
 	CALL	PIXEL
 	MOV	R0, R1
-	RETURN
+	TST	FillCircle
+	BNE	1$
+; filled circle (Z80 loc_801B, c = FFh << (8 - pixel)): run of the pixels
+; left of the edge pixel from the word start; the edge pixel itself is not set
+	DEC	R0			; bits below 2*pixel
+	COM	R0
+	MOV	#052525, R1
+	BIC	R0, R1
+1$:	RETURN
 
 
 
@@ -2835,8 +2859,115 @@ CalcRightAddrCircle:
 ;	R2 = address to print at left
 ;	R3 = address to print at right
 ;	DirectionPrnCircle: 0 = print up, 1 = print down
+; Literal port of Z80 half_NoClip_Fill (elite.asm:6416). R4/R1 are run
+; masks (CalcLeft/RightAddrCircle with FillCircle = 0); each row ORs them
+; into the edge words and sets every word strictly between to colour 1
+; (the Z80's FFh pushes). An x-step narrows both runs by one pixel:
+; left run loses its leftmost pixel (srl b), right run its rightmost
+; (sla c); an empty run moves the edge one word inward (b = 7Fh / c = FEh)
+; and the half ends when the edges meet.
 halfNoClipFill:
-;TODO
+	CMP	R2, R3			; sub e,l / jr nc
+	BHIS	HNFExit
+	MOV	CircleCrdYprn, CircleDrawY
+	TST	DirPrnCircle		; first row inside the view?
+	BNE	1$
+	CMP	CircleDrawY, CircleYtop
+	BLT	HNFExit
+	BR	2$
+1$:	CMP	CircleDrawY, CircleYbot
+	BGT	HNFExit
+2$:	CLR	R5			; hl' = 0
+; loc_8133: draw the row, next row, Y Bresenham
+HNF1:	CALL	HNFRow
+	CALL	HNFStepY
+	BCS	HNFExit
+	ADD	NoClipE, R5
+	INCB	NoClipE
+	ADD	NoClipE, R5
+	TST	R5
+	BMI	HNF1
+	CALL	HNFStepX		; srl b / sla c (loc_819A, loc_81A3)
+	BCS	HNFExit
+	ADD	NoClipC, R5		; loc_818E: inc c without the wrap test
+	INCB	NoClipC
+	ADD	NoClipC, R5
+	TST	R5
+	BMI	HNF1
+; loc_81C4: x-steps on the same row
+HNF2:	CALL	HNFStepX		; (loc_81B2, loc_81BB)
+	BCS	HNFExit
+	ADD	NoClipC, R5
+	INCB	NoClipC
+	BEQ	HNFExit			; arc complete
+	ADD	NoClipC, R5
+	TST	R5
+	BPL	HNF2
+	ADD	NoClipE, R5		; Y Bresenham, draw the row, next row
+	INCB	NoClipE
+	ADD	NoClipE, R5
+	CALL	HNFRow
+	CALL	HNFStepY
+	BCC	HNF2
+HNFExit:
+	RETURN
+
+; HNFStepX: both runs one pixel inward. C = 1: the edges met (end).
+HNFStepX:
+	TST	R4
+	BNE	1$
+	ADD	#2, R2			; inc e
+	CMP	R2, R3
+	BEQ	9$
+	MOV	#052524, R4		; b = 7Fh: pixels 1..7
+	BR	2$
+1$:	ASL	R4			; srl b: drop the leftmost pixel
+	ASL	R4
+2$:	TST	R1
+	BNE	3$
+	SUB	#2, R3			; dec l
+	CMP	R2, R3
+	BEQ	9$
+	MOV	#012525, R1		; c = FEh: pixels 0..6
+	BR	4$
+3$:	ASR	R1			; sla c: drop the rightmost pixel
+	ASR	R1
+4$:	CLC
+	RETURN
+9$:	SEC
+	RETURN
+
+; HNFRow: edge runs ORed, words between set (replaced) to colour 1.
+HNFRow:	MMODE5
+	BIS	R1, (R3)
+	BIS	R4, (R2)
+	MOV	R2, R0
+1$:	ADD	#2, R0
+	CMP	R0, R3
+	BHIS	2$
+	MOV	#052525, (R0)
+	BR	1$
+2$:	MMODE1
+	RETURN
+
+; HNFStepY: next row up/down. C = 1: past the view's top/bottom row.
+HNFStepY:
+	TST	DirPrnCircle
+	BNE	1$
+	SUB	#SCRSTRD, R2
+	SUB	#SCRSTRD, R3
+	DEC	CircleDrawY
+	CMP	CircleDrawY, CircleYtop
+	BLT	9$
+	BR	2$
+1$:	ADD	#SCRSTRD, R2
+	ADD	#SCRSTRD, R3
+	INC	CircleDrawY
+	CMP	CircleDrawY, CircleYbot
+	BGT	9$
+2$:	CLC
+	RETURN
+9$:	SEC
 	RETURN
 
 ; Print half-circle with NO FILL by OR, no clipping by X
@@ -4190,7 +4321,7 @@ CalcAngSpeed4Prn:
 ;==============================================================================
 
 ZSLOTLEN = 39.
-NZSLOTS = 4
+NZSLOTS = 5
 ZSlots:	.BLKB	ZSLOTLEN*NZSLOTS
 	.EVEN
 
@@ -4198,14 +4329,19 @@ ZSlots:	.BLKB	ZSLOTLEN*NZSLOTS
 ZShipMap:
 	.WORD	27293., Ship_Coriolis		; 6A9D
 	.WORD	26854., Ship_PythonTrader	; 68E6
+	.WORD	25573., Ship_Cargo		; 63E5
+	.WORD	26791., Ship_Alloys		; 68A7
+	.WORD	28187., Ship_Viper		; 6E1B
 	.WORD	0
 
-; Draw every used slot (blueprint address <> 0) for the current view.
-; Destroys R0-R5.
+; Draw every used slot (energy +22 <> 0, as MoveAllObjects, and a
+; blueprint address) for the current view. Destroys R0-R5.
 DrawAllSlots:
 	MOV	#ZSlots, DASPtr
 	MOV	#NZSLOTS, DASCount
 1$:	MOV	DASPtr, R5
+	TSTB	34.(R5)
+	BEQ	3$
 	TSTB	35.(R5)
 	BNE	2$
 	TSTB	36.(R5)
@@ -5448,6 +5584,18 @@ DivHLA:	MOV	#16., R4
 StepPlanetProj:
 	CALL	TunnelClear
 	BR	StepDrawPlanet
+
+; Sun and planet (Z80 PrnSunPlanet without the nova): the sun is a filled
+; circle, the planet an outline. Controls come from the scenario.
+StepSunPlanet:
+	CALL	CalcCrdSunPlanet
+	CALL	TunnelClear
+	MOV	#SunCrd, R5
+	CALL	CalcPrnCrdSun
+	TST	R0
+	BEQ	1$
+	CALL	PrnCircleFill
+1$:	BR	StepDrawPlanet
 
 ; Planet flight: controls come from the scenario, sun and planet move.
 StepPlanet:

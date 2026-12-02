@@ -1,0 +1,73 @@
+# 10-SunFrontEdges: the filled sun crossing the top edge of the front view (1-7),
+# then rolled (N/M, LR = 0F from frame 2) round the left side across the
+# bottom edge (22-31). Only some frames: each sets SunCrd/PlanetCrd from the
+# previous trace line, runs one frame and expects that frame's line.
+step StepSunPlanet
+capture SunFront2
+frames 8
+mask_rect 80 8 176 15
+init WhatOnScreen 00
+frame 1
+set SunCrd 77 31 80 68 7F 03 F7 09 0E
+set PlanetCrd AF 16 81 D6 BB 00 2C 70 80
+set HighAngleLR 00
+set HighAngleDU 00
+set HighDeltaSpeed 00
+expect SunCrd 77 31 80 68 7F 03 F5 09 0E
+expect PlanetCrd AF 16 81 D6 BB 00 2E 70 80
+frame 3
+set SunCrd 47 97 80 CC 6D 03 F3 09 0E
+set PlanetCrd 94 2C 81 9D 99 00 30 70 80
+set HighAngleLR 0F
+set HighAngleDU 00
+set HighDeltaSpeed 00
+expect SunCrd 07 FB 80 7F 50 03 F1 09 0E
+expect PlanetCrd 76 3E 81 4B 75 00 32 70 80
+frame 5
+set SunCrd 75 5B 81 6C 26 03 EF 09 0E
+set PlanetCrd 17 4C 81 61 4F 00 34 70 80
+set HighAngleLR 0F
+set HighAngleDU 00
+set HighDeltaSpeed 00
+expect SunCrd F6 B6 81 FB F3 02 ED 09 0E
+expect PlanetCrd 46 55 81 81 28 00 36 70 80
+frame 7
+set SunCrd 6F 0F 82 1D B6 02 EB 09 0E
+set PlanetCrd 05 5A 81 F4 00 00 38 70 80
+set HighAngleLR 0F
+set HighAngleDU 00
+set HighDeltaSpeed 00
+expect SunCrd C6 60 82 C6 6E 02 E9 09 0E
+expect PlanetCrd 22 5A 81 9C 26 80 3A 70 80
+frame 22
+set SunCrd 60 75 82 C3 9E 82 CD 09 0E
+set PlanetCrd C4 1E 00 43 57 81 56 70 80
+set HighAngleLR 0F
+set HighAngleDU 00
+set HighDeltaSpeed 00
+expect SunCrd C5 26 82 4E DF 82 CB 09 0E
+expect PlanetCrd E0 45 00 30 4F 81 58 70 80
+frame 25
+set SunCrd 49 77 81 A0 3F 83 C7 09 0E
+set PlanetCrd D5 90 00 8E 31 81 5C 70 80
+set HighAngleLR 0F
+set HighAngleDU 00
+set HighDeltaSpeed 00
+expect SunCrd F2 18 81 8D 5F 83 C5 09 0E
+expect PlanetCrd 85 B3 00 A3 1C 81 5E 70 80
+frame 28
+set SunCrd 28 52 80 9B 7E 83 C1 09 0E
+set PlanetCrd 53 F1 00 C2 E7 80 62 70 80
+set HighAngleLR 0F
+set HighAngleDU 00
+set HighDeltaSpeed 00
+expect SunCrd AE 13 00 60 7C 83 BF 09 0E
+expect PlanetCrd 5E 0C 01 4E C7 80 64 70 80
+frame 31
+set SunCrd 2E DD 00 7C 54 83 BB 09 0E
+set PlanetCrd 16 37 01 EA 82 80 68 70 80
+set HighAngleLR 0F
+set HighAngleDU 00
+set HighDeltaSpeed 00
+expect SunCrd 15 3E 01 17 2E 83 B9 09 0E
+expect PlanetCrd 6E 46 01 A9 5D 80 6A 70 80
