@@ -3765,17 +3765,31 @@ CalcAngSpeed4Prn:
 ;==============================================================================
 
 ZSLOTLEN = 39.
-NZSLOTS = 5
+NZSLOTS = 7			; the Z80's 7 slots (FindSlot4Obj scans 1..6)
 ZSlots:	.BLKB	ZSLOTLEN*NZSLOTS
 	.EVEN
 
-; Spectrum blueprint address -> Neon blueprint. Add ships as they appear.
+; Spectrum blueprint address -> Neon blueprint, every AdrDataShips object.
 ZShipMap:
-	.WORD	27293., Ship_Coriolis		; 6A9D
+	.WORD	27293., Ship_Coriolis	; 6A9D
+	.WORD	26534., Ship_Missile	; 67A6
+	.WORD	26162., Ship_EscapePod	; 6632
+	.WORD	26791., Ship_Alloys	; 68A7
+	.WORD	25573., Ship_Cargo	; 63E5
+	.WORD	27580., Ship_Minerals	; 6BBC
+	.WORD	25356., Ship_Asteroid2	; 630C
+	.WORD	25333., Ship_Asteroid1	; 62F5
+	.WORD	28187., Ship_Viper	; 6E1B
+	.WORD	25744., Ship_CobraTrader	; 6490
 	.WORD	26854., Ship_PythonTrader	; 68E6
-	.WORD	25573., Ship_Cargo		; 63E5
-	.WORD	26791., Ship_Alloys		; 68A7
-	.WORD	28187., Ship_Viper		; 6E1B
+	.WORD	26877., Ship_PythonPirate	; 68FD
+	.WORD	25767., Ship_CobraPirate	; 64A7
+	.WORD	25036., Ship_AspMk2	; 61CC
+	.WORD	26249., Ship_FerDeLance	; 6689
+	.WORD	27667., Ship_Thargoid	; 6C13
+	.WORD	27122., Ship_Sidewinder	; 69F2
+	.WORD	27954., Ship_Krait	; 6D32
+	.WORD	28408., Ship_Thargon	; 6EF8
 	.WORD	0
 
 ; Draw every used slot (energy +22 <> 0, as MoveAllObjects, and a
@@ -4297,7 +4311,8 @@ RASPtr:	.WORD	0
 ; TestObjInRadius, HL_CrdNdiv4(_InvSign), MoveObject (31471),
 ; CalcLenVector + Sqr_HL_wordAdrIX + Sqrt_H_HL + CaclNormalVector (23966..),
 ; Div_BC_HLAdivDE (26940) and IntRnd_A2 (27979).
-; Not ported yet: CallFunctionObj (ObjSpawn is a stub that fails), the
+; CallFunctionObj (ObjSpawn): functions 3 and 4 (ShipSetShip) only.
+; Not ported yet: the other spawn functions, the
 ; FrameCounter = 0 spawn, MoveMissile, the destroyed/explosion path,
 ; CollisionWithObj, EnergyBomb.
 ;==============================================================================
@@ -4392,7 +4407,8 @@ OMAInv:	.WORD	0
 ; IntRndA2 -- Z80 IntRnd_A2: hl = seed; a = 2h + Cin; b = a;
 ; a = b + l + carry; seed = a:b. The Z80 carry in depends on the call
 ; site, so the caller passes it.
-; In: R0 = carry in (0/1). Out: R0 = new high byte (0..255). Destroys R1-R3.
+; In: R0 = carry in (0/1). Out: R0 = new high byte (0..255) = the Z80's A,
+; R1 = carry out of the final adc (0/1). Destroys R2, R3.
 IntRndA2:
 	MOV	IntRndSeed, R1
 	CLR	R2
@@ -4408,17 +4424,263 @@ IntRndA2:
 	BISB	R1, R0			; l
 	ADD	R2, R0
 	ADD	R3, R0
-	BIC	#177400, R0		; new h
+	CLR	R1
+	BIT	#400, R0		; carry out of adc a,l
+	BEQ	2$
+	INC	R1
+2$:	BIC	#177400, R0		; new h
 	MOVB	R2, IntRndSeed
 	MOVB	R0, IntRndSeed+1
 	RETURN
 
-; ObjSpawn -- Z80 CallFunctionObj (launch a ship of type R0): not ported
-; yet; counts the requests and fails (R0 <> 0, the Z80's NZ).
+; ObjSpawn -- Z80 CallFunction_Obj + CallFunctionObj (elite.asm:29779):
+; A bits 3-0 = function, bits 7-4 = its argument (c). The Z80 wrapper keeps
+; ix/iy; callers here reload their slot. Ported: 3 (no-op, Z) and
+; 4 (ShipSetShip). Not ported yet, fail (NZ): 0 SetRndShip, 1 Set3_4Targons,
+; 2 SetObjMissile, 5 Set2Alloys, 6 SetCargo, 7 SetCobra_EscPod,
+; 8 Set2Minerals, 9 SetShip4Intro. 0Ah..0Fh: ret (NZ).
+; In: R0 = A, R5 = parent slot (ix). Out: R0 = 0 success (Z), else <> 0.
+; Destroys R1-R5.
 ObjSpawn:
 	INC	ObjSpawnReq
-	MOV	#1, R0
+	BIC	#177400, R0
+	MOV	R0, R1
+	ASH	#-4, R1			; c = A >> 4
+	BIC	#177760, R0		; function
+	CMP	R0, #4
+	BEQ	ShipSetShip
+	CMP	R0, #3
+	BNE	1$
+	CLR	R0			; 3: ret z
 	RETURN
+1$:	MOV	#1, R0			; not ported / no function: NZ
+	RETURN
+
+; ShipSetShip -- Z80 ShipSetShip (elite.asm:30132): launch ship class c
+; from the parent: 1 Viper, 2 Cobra/Python (random), 3 Thargon, 4 Thargoid,
+; 5 Sidewinder/Krait (random), else nothing (NZ). The child takes the
+; parent's position and orientation; it is turned (RotateSKOobj) unless the
+; parent is a station, and inherits the parent's aggression.
+; In: R1 = c, R5 = parent slot. Out: R0 = 0 (Z) and R5 = new slot, or R0 <> 0.
+ShipSetShip:
+	MOV	R5, SSParent
+	MOV	R1, SSC
+	MOV	#8., R0			; Viper
+	DEC	SSC
+	BEQ	5$
+	CLR	R0			; Cin = 0 (and 0Fh in CallFunctionObj)
+	CALL	IntRndA2
+	BIC	#177776, R0
+	ADD	#9., R0			; Cobra (9) / Python (0Ah)
+	DEC	SSC
+	BEQ	5$
+	MOV	#22, R0			; 12h Thargon (Z80 "targlet")
+	DEC	SSC
+	BEQ	5$
+	MOV	#17, R0			; 0Fh Thargoid (Z80 "targon")
+	DEC	SSC
+	BEQ	5$
+	DEC	SSC
+	BNE	9$			; > 5: nothing
+	CLR	R0			; Cin = 0 (add a,9 above / and 0Fh)
+	CALL	IntRndA2
+	BIT	#1, R0
+	BNE	4$
+	MOV	#20, R0			; 10h Sidewinder
+	BR	5$
+4$:	MOV	#21, R0			; 11h Krait
+5$:	MOV	SSParent, R5
+	CALL	ShipSetObject
+	TST	R0
+	BNE	9$
+	MOV	SSParent, R4		; iy = parent slot
+	BITB	#4, 38.(R4)		; parent +26 bit 2: station
+	BNE	6$
+	CALL	RotateSKOobj
+6$:	MOV	SSParent, R4
+	BITB	#4, 33.(R4)		; aggression is inherited
+	BEQ	7$
+	BISB	#4, 33.(R5)
+7$:	CLR	R0
+	RETURN
+9$:	MOV	#1, R0
+	RETURN
+SSParent: .WORD	0
+SSC:	.WORD	0
+
+; ShipSetObject -- Z80 ShipSetObject: a free slot gets object R0
+; (SetObjInSlot), then the parent's position and orientation (+0..+1A).
+; In: R0 = object number, R5 = parent slot.
+; Out: R0 = 0 and R5 = new slot, or R0 <> 0 (no free slot). Destroys R1-R4.
+ShipSetObject:
+	MOV	R0, SSOObj
+	MOV	R5, SSOParent
+	CALL	FindSlot4Obj
+	TST	R0
+	BNE	9$
+	MOV	SSOObj, R0
+	CALL	SetObjInSlot
+	MOV	SSOParent, R1
+	MOV	R5, R2
+	MOV	#27., R3		; 1Bh bytes
+1$:	MOVB	(R1)+, (R2)+
+	SOB	R3, 1$
+	CLR	R0
+9$:	RETURN
+SSOObj:	.WORD	0
+SSOParent: .WORD 0
+
+; FindSlot4Obj -- Z80 FindSlot4Obj: first of slots 1..6 with energy
+; (+22) = 0. Out: R0 = 0 and R5 = slot, or R0 <> 0 (all used).
+.IIF NE NZSLOTS-7, .error ; FindSlot4Obj needs the Z80's 7 slots
+FindSlot4Obj:
+	MOV	#ZSlots, R5
+	MOV	#6, R0
+1$:	ADD	#ZSLOTLEN, R5
+	TSTB	34.(R5)
+	BEQ	2$
+	SOB	R0, 1$
+	INC	R0
+	RETURN
+2$:	CLR	R0
+	RETURN
+
+; SetObjInSlot -- Z80 SetObjInSlot (F2FB): slot R5 gets the PatternObject
+; template (+0..+1E), the blueprint address (+23/24) of object R0
+; (AdrDataShips), energy, aggression, flags and speed from the blueprint,
+; +25 = 7Eh, +26 = 0, and a random position: IntRnd_A2 twice for +1/+4
+; (& 7) when not aggressive, then three times for +0, +3 and the signs of
+; +2/+5 (bits 0 and 1 of the last result). The carry out of one IntRnd_A2
+; is the carry in of the next, as in the Z80.
+; In: R0 = object number, R5 = slot. Destroys R0-R4.
+SetObjInSlot:
+	MOV	R5, SOSlot
+	BIC	#177700, R0		; and 3Fh
+	ASL	R0
+	MOV	ZObjAdr(R0), R1		; Z80 blueprint address
+	MOVB	R1, 35.(R5)		; +23
+	SWAB	R1
+	MOVB	R1, 36.(R5)		; +24
+	MOV	#ZPattern, R2
+	MOV	R5, R3
+	MOV	#31., R0		; 1Fh bytes
+1$:	MOVB	(R2)+, (R3)+
+	SOB	R0, 1$
+	CALL	OPBlueprint		; R4 = Neon blueprint (iy)
+	MOV	SOSlot, R5
+	MOVB	7(R4), 34.(R5)		; +22 energy = iy+7
+	CLR	R1
+	BISB	18.(R4), R1		; c = iy+12h
+	MOV	R1, R0
+	BIC	#177620, R0		; and 6Fh
+	MOVB	R0, 33.(R5)		; +21
+	CLR	R0
+	BISB	10.(R4), R0
+	BIC	#177770, R0		; iy+0Ah & 7 (rla ... rra: back in place)
+	BIT	#200, R1		; rl c / rra: bit 7 of iy+12h -> bit 7
+	BEQ	2$
+	BIS	#200, R0
+2$:	MOVB	R0, 32.(R5)		; +20
+	CLR	R0
+	BISB	6(R4), R0
+	ASR	R0			; srl a
+	MOVB	R0, 27.(R5)		; +1B speed
+	MOVB	#176, 37.(R5)		; +25 = 7Eh
+	CLRB	38.(R5)			; +26 = 0
+	BISB	#100, 32.(R5)		; set 6, +20
+	BITB	#4, 33.(R5)
+	BNE	3$
+	CLR	R0			; Cin = 0 (xor a)
+	CALL	IntRndA2
+	BIC	#177770, R0
+	MOV	SOSlot, R5
+	MOVB	R0, 1(R5)
+	CLR	R0			; Cin = 0 (and 7)
+	CALL	IntRndA2
+	BIC	#177770, R0
+	MOV	SOSlot, R5
+	MOVB	R0, 4(R5)
+3$:	CLR	R0			; Cin = 0 (and 7 / xor a)
+	CALL	IntRndA2
+	MOV	SOSlot, R5
+	MOVB	R0, (R5)		; +0
+	MOV	R1, R0			; Cin = carry out
+	CALL	IntRndA2
+	MOV	SOSlot, R5
+	MOVB	R0, 3(R5)		; +3
+	MOV	R1, R0
+	CALL	IntRndA2
+	MOV	SOSlot, R5
+	CLRB	2(R5)			; rra / rr (ix+2): +2 = bit 0 << 7
+	ROR	R0
+	RORB	2(R5)
+	CLRB	5(R5)			; rra / rr (ix+5): +5 = bit 1 << 7
+	ROR	R0
+	RORB	5(R5)
+	RETURN
+SOSlot:	.WORD	0
+
+; RotateSKOobj -- Z80 RotateSKOobj: turn a launched ship's orientation,
+; alternating (byte_F2C9) between two fixed turns. In: R5 = slot.
+; Destroys R0-R3.
+RotateSKOobj:
+	MOVB	ByteF2C9, R0
+	MOV	#1, R1
+	XOR	R1, R0
+	MOVB	R0, ByteF2C9
+	BEQ	5$
+	MOV	R5, R1			; loc_F4A2 three times, ix += 2
+	MOV	#3, R3
+1$:	MOVB	10.(R1), R0		; swap +0A / +10h
+	MOVB	16.(R1), 10.(R1)
+	MOVB	R0, 16.(R1)
+	MOVB	22.(R1), R0		; +16h ^= 80h
+	MOV	#200, R2
+	XOR	R2, R0
+	MOVB	R0, 22.(R1)
+	ADD	#2, R1
+	SOB	R3, 1$
+	RETURN
+5$:	MOV	R5, R1			; loc_F4BB: +0A/+10h, +0C/+12h, +0E/+14h
+	MOV	#3, R3
+6$:	MOVB	16.(R1), R0		; new low = old high ^ 80h
+	MOV	#200, R2
+	XOR	R2, R0
+	MOVB	10.(R1), 16.(R1)	; new high = old low
+	MOVB	R0, 10.(R1)
+	ADD	#2, R1
+	SOB	R3, 6$
+	RETURN
+ByteF2C9: .BYTE	0			; Z80 byte_F2C9
+	.EVEN
+
+; Z80 PatternObject (F2A1): template of slot bytes +0..+1E.
+ZPattern:
+	.BYTE	000, 062, 000, 000, 062, 000, 000, 062, 000, 000, 000, 000, 000
+	.BYTE	377, 377, 000, 000, 377, 177, 000, 000, 377, 377
+	.BYTE	000, 000, 000, 000, 000, 000, 000, 000
+	.EVEN
+; Z80 AdrDataShips (6180): blueprint address of each object number.
+ZObjAdr:
+	.WORD	27293.		; 00 Coriolis
+	.WORD	26534.		; 01 Missile
+	.WORD	26162.		; 02 EscapePod
+	.WORD	26791.		; 03 Alloys
+	.WORD	25573.		; 04 Cargo
+	.WORD	27580.		; 05 Minerals
+	.WORD	25356.		; 06 Asteroid2
+	.WORD	25333.		; 07 Asteroid1
+	.WORD	28187.		; 08 Viper
+	.WORD	25744.		; 09 CobraTrader
+	.WORD	26854.		; 0A PythonTrader
+	.WORD	26877.		; 0B PythonPirate
+	.WORD	25767.		; 0C CobraPirate
+	.WORD	25036.		; 0D AspMk2
+	.WORD	26249.		; 0E FerDeLance
+	.WORD	27667.		; 0F Thargoid
+	.WORD	27122.		; 10 Sidewinder
+	.WORD	27954.		; 11 Krait
+	.WORD	28408.		; 12 Thargon
 
 ; ObjReact -- Z80 ReactionObject. In: R5 = slot, R4 = blueprint.
 ; Destroys R0-R5.
@@ -4532,9 +4794,6 @@ ORF7DF:	MOV	ORShip, R4
 	BEQ	14$
 12$:	ADD	#ZSLOTLEN, R3
 	SOB	R2, 11$
-.IF LT NZSLOTS-7
-	CLR	R0			; the Z80's further slots 1..6 are empty
-.ENDC
 	INC	R0
 	BIC	#177400, R0
 	BEQ	14$

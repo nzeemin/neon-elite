@@ -143,10 +143,18 @@ are out of `TestObjInRadius` range and not aggressive, so `MoveObject`
 (and everything under it) was then verified by scenario 8
 (`PythonAttackRight`: an aggressive Python steering at the player, 15
 frames byte-exact incl. `LenVector`/`deltaCrd`); `PlayerPirate` /
-`J_Drive_Ready4` of the slot loop are ported. `NZSLOTS` = 4 (the
-`CoriolisPythonRight` SNA uses slot 3). Stubs: `ObjSpawn` (`CallFunctionObj`, always
-fails; the ZX station launches a ship in
-`PythonAttackRight` frame 16), the `FrameCounter = 0` spawn, `MoveMissile`, explosions.
+`J_Drive_Ready4` of the slot loop are ported. `NZSLOTS` = 7, the Z80's
+slot count (`FindSlot4Obj` needs it).
+Ship spawning: `ObjSpawn` = `CallFunction_Obj`/`CallFunctionObj` with
+function 4 `ShipSetShip` (+ `ShipSetObject`, `FindSlot4Obj`,
+`SetObjInSlot`, `RotateSKOobj`, `PatternObject`, `AdrDataShips` as
+`ZObjAdr`) and the no-op function 3; `IntRndA2` returns its carry out
+(`R1`), which `SetObjInSlot` chains into the next call. Scenario 8 runs 60
+frames: the station launches a Viper into slot 4 at frame 16, all slots
+byte-exact. Still stubs (fail, NZ): functions 0 `SetRndShip`, 1
+`Set3_4Targons`, 2 `SetObjMissile`, 5-9 (alloys, cargo, escape pod,
+minerals, intro ship); the `FrameCounter = 0` spawn, `MoveMissile`,
+explosions.
 
 ## Fixed bugs (symptom -> root cause -> fix)
 
@@ -293,3 +301,8 @@ Spectrum `AddNormalCrd` (X,Y,Z) for the same faces: 0:(0,16,251) 1:(-7,12,255)
     Plan: two screen pages, draw into the hidden one, then switch the
     display list to show it -- no copy. (Fallback if that stalls: back
     buffer in RAM + copy of the 128 viewport rows, ~8 KB per frame.)
+12. **TODO: HUD/radar picture.** Make a PNG of the cockpit panel below the
+    3D view (the bottom 1/3 of the ZX screen: radar ellipse, gauges, frame),
+    taken from a ZX capture and cleaned up, ready to convert to Neon screen
+    data (2bpp, `SCRSTRD` stride). The data will live in an overlay
+    (100000-117777), not in the resident 32K.

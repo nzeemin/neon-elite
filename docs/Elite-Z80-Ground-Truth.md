@@ -415,7 +415,15 @@ nobody within `TestObjInRadius`, nobody aggressive.
 20 -> 24 (aggressive) after loading. Slot 3 runs `MoveObjToPlayer` and
 turns (`+1D`/`+1E` change every 4th frame), `PlayerPirate` = 1 makes slots
 0-2 aggressive from frame 2, slot 1 decelerates (`+1C` = FE). Frame 16:
-the station launches a new ship (slot 4, not in the trace). Measured in
+the station launches a Viper (`6E1B`, energy 8Ch) into slot 4; no other
+spawn up to frame 61. Recaptured for that with 60 frames and all 7 slots
+(`6048..6158` in five blocks) plus `F2C9` (`RotateSKOobj` toggle) and
+`DA14` (`PlayerPirate`); slots 0-3 identical to the first capture.
+Spawn addresses: `AdrDataShips` = `6180` (19 x 4 bytes: `C3`, blueprint
+word, class), `SetObjInSlot` = `F2FB`, `PatternObject` = `F2A1`,
+`byte_F2C9` = `F2C9`. `ReactionObject` reaches `CallFunctionObj` through
+`CallFunction_Obj`, which saves `ix`/`iy`, so the launching slot carries on
+normally in that frame. Measured in
 frame 5 at `MoveObject` (`F9FA`, `ld d,a` at `FA33`): slot 1 deltaCrd in
 `0948 8EC1 95B4`, normalized `2AAF C3DA E3D0`, `LenVector` `1BD5`,
 h/l/d = 7D/07/8E.
