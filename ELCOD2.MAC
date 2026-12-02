@@ -1644,13 +1644,14 @@ PatchCircleProc:
 	SOB	R0, 10$			; loop until all patched
 	RETURN
 
-byte7C4A:	.WORD	13.		; patch sites in use (Z80 patches 32; the rest are
+byte7C4A:	.WORD	14.		; patch sites in use (Z80 patches 32; the rest are
 				; Spectrum buffer/screen address bytes or not yet ported)
 Data4CircleMap:
 	.WORD	96., 96., 128., 128., 128., 200, 200
 	.WORD	177
 	.WORD	24., 190.		; CircleYtop, CircleYbot
 	.WORD	200, 377, 0		; L803A (88h/80h), ZC_RX (F7h/FFh), ZC_LCol2
+	.WORD	76			; ZC_RCol2 (column 30./31.)
 	.WORD	037, 000, 000, 000, 000, 000, 200, 000
 	.WORD	377, 000, 000, 050, 377, 000, 000, 130
 	.WORD	127, 077, 077, 127, 127, 077, 130, 077
@@ -1659,6 +1660,7 @@ Data4CircleEngine:
 	.WORD	167
 	.WORD	0, 127.			; CircleYtop, CircleYbot
 	.WORD	210, 367, 2		; L803A, ZC_RX, ZC_LCol2
+	.WORD	74			; ZC_RCol2
 	.WORD	036, 001, 313, 374, 313, 374, 210, 001
 	.WORD	367, 313, 374, 300, 367, 313, 374, 320
 	.WORD	317, 277, 277, 317, 317, 277, 320, 277
@@ -1667,6 +1669,7 @@ AdrProcCircle:
 	.WORD	L7EB9+2
 	.WORD	CircleYtop, CircleYbot
 	.WORD	L803A+2, ZC_RX, ZC_LCol2
+	.WORD	ZC_RCol2
 
 
 PrnCircleFill:
@@ -1732,14 +1735,14 @@ L7D39:	CMP	R0, #120.		; !!MUT-ARG!! compare X with 0x78
 	TST	R1			; check Y comparison result
 	BEQ	L7D7E			; Y >= 0x40: jump
 	BR	L7D56			; Y < 0x40: jump
-L7D48:	BCC	PrnClipReturn		; Y >= 0x40: exit clipping
+L7D48:	BCC	PrnClipRetN		; Y >= 0x40: exit clipping
 	BR	L7D7E			; Y < 0x40: jump
-L7D4B:	BCC	PrnClipReturn		; X >= 0x78: exit clipping
+L7D4B:	BCC	PrnClipRetN		; X >= 0x78: exit clipping
 L7D4C:	CMP	R4, #64.		; restore Y offset vs 0x40 flags
 	BEQ	L7D53			; Y == 0x40: jump
 	BCC	L7DAE			; Y >= 0x40: jump
 	BR	L7D6B			; Y < 0x40: jump
-L7D53:	BCC	PrnClipReturn		; Y >= 0x40: exit clipping
+L7D53:	BCC	PrnClipRetN		; Y >= 0x40: exit clipping
 	BR	L7DAE			; Y < 0x40: jump
 L7D56:	MOV	R3, R0			; R0 = X offset
 	ADD	R2, R0			; R0 = X offset + Radius
@@ -1750,89 +1753,96 @@ L7D5F:	MOV	R2, R0			; R0 = Radius
 	SUB	R3, R0			; R0 = Radius - X offset
 	BCS	L7D65			; carry if Radius < X offset
 L7D63:	CMP	R0, #120.		; !!MUT-ARG!! compare (R - X) with 0x78
-L7D65:	BHIS	L7E1E			; => circle crosses BOTH X boundaries
-	JMP	L7EB8			; result < 0x78: jump
+L7D65:	BLO	1$			; result < 78h: one side
+	JMP	L7E1E			; => circle crosses BOTH X boundaries
+1$:	JMP	L7EB8
+PrnClipRetN:
+	RETURN				; (near return for the branches above)
 
-L7D6B:					; circle extends past left X boundary
-	MOV	R3, R0			; R0 = X offset
-	SUB	#170, R0		; R0 = X offset - 0x78
-	MOV	R0, R3			; update R3 (B)
-	MOVB	R0, CircleCrdXtemp	; store temp X offset
-	MOV	R2, R0			; R0 = Radius
-	SUB	R3, R0			; R0 = Radius - (X offset - 0x78)
-	BLO	PrnClipReturn		; Radius < (X-0x78): fully clipped, return
-	BEQ	PrnClipReturn		; Radius == (X-0x78): edge case, return
-	SUB	#360, R0		; R0 -= 0xF0
-	BCC	sub7E14			; if remainder >= 0xF0: jump
-	JMP	sub7EAE			; else: jump
+L7D6B:					; centre beyond a side edge (b >= 78h)
+	SUB	#170, R3		; b -= 78h
+	BIC	#177400, R3
+	MOVB	R3, CircleCrdXtemp
+	CMP	R2, R3			; d - b: ret c / ret z
+	BLOS	PrnClipReturn
+	MOV	R2, R0
+	SUB	R3, R0
+	CMP	R0, #360		; sub 0F0h
+	BLO	1$
+	JMP	sub7E14			; nc: reaches the other side too
+1$:	JMP	sub7EAE
 
-L7D7E:					; circle extends past top Y boundary
-	MOV	R4, R0			; R0 = Y offset
-	SUB	#100, R0		; R0 = Y offset - 0x40
-	MOV	R0, R4			; update R4 (C)
-	MOVB	R0, CircleCrdYtemp	; store temp Y offset
-	MOV	R2, R0			; R0 = Radius
-	SUB	R4, R0			; R0 = Radius - (Y offset - 0x40)
-	BLO	PrnClipReturn		; Radius < (Y-0x40): fully clipped, return
-; Pythagorean clipping check for Y/X corners
-	MOVB	R2, R0			; R0 = Radius (8-bit)
-	CALL	SqrDEA			; R0 = Radius^2
-	MOV	R0, R1			; R1 = Radius^2 (acts as HL)
-	MOVB	R4, R0			; R0 = (Y offset - 0x40)
-	CALL	SqrDEA			; R0 = (Y offset - 0x40)^2
-	SUB	R0, R1			; R1 = Radius^2 - dY^2
-	MOV	#170, R0		; R0 = 0x78
-	SUB	R3, R0			; R0 = 0x78 - X offset
-	BIC	#177400, R0		; mask to 8 bits (emulate Z80 byte wrap)
-	CALL	SqrDEA			; R0 = (0x78 - X offset)^2
-	SUB	R0, R1			; R1 = Radius^2 - dY^2 - dX^2
-	BHIS	10$
-	JMP	sub7F5F			; if negative: circle doesn't reach corner, jump
-10$:	ADD	R0, R1			; undo subtraction (R1 = Radius^2 - dY^2)
-; Note: Z80 ADD HL,DE doesn't affect Carry flag, but PDP-11 ADD does.
-; Off-by-1 here is visually negligible.
-	MOV	#170, R0		; R0 = 0x78
-	ADD	R3, R0			; R0 = 0x78 + X offset
-	BIC	#177400, R0		; mask to 8 bits
-	CALL	SqrDEA			; R0 = (0x78 + X offset)^2
-	SUB	R0, R1			; R1 = Radius^2 - dY^2 - (0x78 + X)^2
-	BCC	to7E6A			; if >= 0: center crosses Y boundary, jump
-	JMP	L7EE2			; if < 0: jump
-to7E6A:	JMP	L7E6A
+L7D7E:					; centre beyond the top/bottom edge (c >= 40h)
+	SUB	#100, R4		; c -= 40h
+	BIC	#177400, R4
+	MOVB	R4, CircleCrdYtemp
+	CMP	R2, R4			; d - c: ret c
+	BLO	PrnClipReturn
+	MOV	R2, R0
+	CALL	SqrDEA
+	MOV	R0, R1			; hl = d^2
+	MOV	R4, R0
+	CALL	SqrDEA
+	SUB	R0, R1			; hl = d^2 - c^2
+	MOV	R1, -(SP)
+	MOV	#170, R0
+	SUB	R3, R0			; 78h - b
+	BIC	#177400, R0
+	CALL	SqrDEA
+	MOV	(SP)+, R1
+	CMP	R1, R0			; sbc hl,de
+	BHIS	2$
+	MOV	#1, ZC_Cin		; jp c: the carry is still set in sub_7F5F
+	JMP	sub7F5F
+2$:	MOV	#170, R0		; a = 78h + b, carry into the sbc
+	ADD	R3, R0
+	CLR	R5
+	BIT	#400, R0
+	BEQ	3$
+	INC	R5
+3$:	BIC	#177400, R0
+	MOV	R1, -(SP)
+	CALL	SqrDEA
+	MOV	(SP)+, R1
+	SUB	R0, R1			; hl - a^2 - carry, as a 17-bit compare
+	BCS	4$
+	SUB	R5, R1
+	BCS	4$
+	JMP	L7E6A			; nc
+4$:	JMP	L7EE2
 
-L7DAE:					; Y >= 0x40 AND X >= 0x78
-	MOV	R3, R0			; R0 = X offset
-	SUB	#170, R0		; R0 = X offset - 0x78
-	MOV	R0, R3			; update R3 (B)
-	MOV	R4, R0			; R0 = Y offset
-	SUB	#100, R0		; R0 = Y offset - 0x40
-	MOV	R0, R4			; update R4 (C)
-	MOV	R4, CircleCrdYtemp	; store temp offsets (C low, B high matches Z80 bc layout)
-; Pythagorean clipping for bottom-right corner
-	MOVB	R2, R0			; R0 = Radius
-	CALL	SqrDEA			; R0 = Radius^2
-	MOV	R0, R1			; R1 = Radius^2 (acts as HL)
-	MOVB	R4, R0			; R0 = (Y offset - 0x40)
-	CALL	SqrDEA			; R0 = dY^2
-	SUB	R0, R1			; R1 = Radius^2 - dY^2
-	BLO	PrnClipReturn		; if negative: fully clipped, return
-	MOVB	R3, R0			; R0 = (X offset - 0x78)
-	CALL	SqrDEA			; R0 = dX^2
-	SUB	R0, R1			; R1 = Radius^2 - dY^2 - dX^2
-	BLO	PrnClipReturn		; if negative: fully clipped, return
-; Z80 quirk: ADD HL, DE does NOT affect the Carry flag.
-; We must preserve PSW across this addition to match Z80 logic exactly.
-	ADD	R0, R1			; undo dX^2 subtraction (PDP-11 updates flags, but we don't care)
-	MOV	R3, R0			; R0 = (X offset - 0x78)
-	BIC	#177400, R0		; mask to 8 bits for accurate 8-bit overflow
-	ADD	#370, R0		; R0 += 0xF8 (Z80 Carry was 0, so just add 0xF8)
-	BCS	L7DDC			; if 8-bit overflow: jump
-	CALL	SqrDEA			; R0 = (X offset - 0x78 + 0xF8)^2
-	SUB	R0, R1			; R1 = Radius^2 - dY^2 - dX2^2
-	BCS	L7DDC			; if >= 0: jump to sub7E60 (too far for BCC)
+L7DAE:					; centre beyond a corner
+	SUB	#170, R3		; b -= 78h
+	BIC	#177400, R3
+	SUB	#100, R4		; c -= 40h
+	BIC	#177400, R4
+	MOVB	R4, CircleCrdYtemp
+	MOVB	R3, CircleCrdXtemp
+	MOV	R2, R0
+	CALL	SqrDEA
+	MOV	R0, R1			; d^2
+	MOV	R4, R0
+	CALL	SqrDEA
+	SUB	R0, R1			; - c^2: ret c
+	BLO	PrnClipReturn
+	MOV	R1, -(SP)
+	MOV	R3, R0
+	CALL	SqrDEA
+	MOV	(SP)+, R1
+	CMP	R1, R0			; - b^2: ret c (then add hl,de restores)
+	BLO	PrnClipReturn
+	MOV	R3, R0
+	ADD	#370, R0		; a = b + F8h
+	BIT	#400, R0
+	BNE	L7DDC			; carry -> sub_7ED8
+	MOV	R1, -(SP)
+	CALL	SqrDEA
+	MOV	(SP)+, R1
+	CMP	R1, R0			; hl - a^2
+	BLO	L7DDC
 	JMP	sub7E60
-L7DDC:	JMP	sub7ED8			; jump
-; End of function PrnCircleClip
+L7DDC:	JMP	sub7ED8
+
 PrnClipReturn:
 	RETURN
 
@@ -1854,20 +1864,26 @@ sub7E14:
 	ADD	#170, R3		; b += 78h
 	BIC	#177400, R3
 	MOVB	R3, CircleCrdXtemp
-	CLR	ZC_Ap			; xor a / ex af,af'
+	CLR	R0			; xor a / ex af,af'
+	CLR	R5
+	CALL	SwapAF
 	BR	L7E23
 L7E1E:	MOV	#210, R0		; !!MUT-ARG!! 88h (map 80h)
 	ADD	R3, R0
-	INC	R0			; a = 88h + b + 1
+	CLR	R5
+	BIT	#400, R0		; carry of add a,b (inc a keeps it)
+	BEQ	1$
+	INC	R5
+1$:	INC	R0			; a = 88h + b + 1
 	BIC	#177400, R0
-	MOV	R0, ZC_Ap
+	CALL	SwapAF			; ex af,af'
 L7E23:	MOV	#170, R0		; !!MUT-ARG!! 78h (map 80h)
 	ADD	R3, R0			; a = 78h + b, carry -> CalcCatet
 	CLR	ZC_Cin
 	BIT	#400, R0
-	BEQ	1$
+	BEQ	2$
 	INC	ZC_Cin
-1$:	BIC	#177400, R0
+2$:	BIC	#177400, R0
 	CALL	CalcCatet		; R0 = CircleDeltaY
 	MOV	R0, CircleDeltaY
 ; upper half: start on the row deltaY above the centre (NoFillBuffUp)
@@ -1916,8 +1932,8 @@ ClipBothRet:
 
 ZC_Ap:	.WORD	0		; Z80 A' for the clipped half routines
 ZC_Cin:	.WORD	0		; carry into CalcCatet
-ZC_RX:	.WORD	367		; !!MUT-ARG!! right edge X: F7h (map FFh)
-ZC_LCol2: .WORD	2		; !!MUT-ARG!! left edge word offset: column 1 (map 0)
+ZC_RX:	.WORD	367		; right edge X: F7h (map FFh)
+ZC_LCol2: .WORD	2		; left edge word offset: column 1 (map 0)
 
 ; CalcCatet -- Z80 CalcCatet (elite.asm:6362): floor(sqrt(R^2 - a^2 - cin))
 ; over the 16-bit wrapped difference, by the Z80's 8-step binary search.
@@ -2030,85 +2046,331 @@ ClipRHalf:
 	BR	10$
 99$:	RETURN
 
-; ClipLHalf -- Z80 half_lClip_NoFill (elite.asm:8323): mirror image, the left
-; side is off screen, only the RIGHT point is plotted.
-; TODO: port when a left-clipped case is captured (not used by the tunnel:
-; its rings have CircleFlg bit 0 set).
+; ClipLHalf -- Z80 half_lClip_NoFill (elite.asm:8323): the left side is off
+; screen, so only the RIGHT point is plotted until c' reaches A', then the
+; ordinary two-sided loop takes over. Mirror image of ClipRHalf.
 ClipLHalf:
+	CMP	CircleDrawY, CircleYtop	; Z80 entry check: start row inside the view
+	BLT	98$
+	CMP	CircleDrawY, CircleYbot
+	BLE	1$
+98$:	RETURN
+; main loop (loc_8854): plot right, step a row
+1$:	MMODE5
+	BIS	R1, (R3)
+	MMODE1
+	TST	DirPrnCircle
+	BNE	2$
+	SUB	#SCRSTRD, R2
+	SUB	#SCRSTRD, R3
+	DEC	CircleDrawY
+	CMP	CircleDrawY, CircleYtop
+	BLT	99$
+	BR	3$
+2$:	ADD	#SCRSTRD, R2
+	ADD	#SCRSTRD, R3
+	INC	CircleDrawY
+	CMP	CircleDrawY, CircleYbot
+	BGT	99$
+3$:	ADD	NoClipE, R5		; loc_886D
+	INCB	NoClipE
+	ADD	NoClipE, R5
+	TST	R5
+	BMI	1$
+	ASR	R1			; rlc c: right point one pixel left
+	ASR	R1
+	BNE	4$
+	SUB	#2, R3			; loc_888A: dec l
+	MOV	#040000, R1
+	CMP	R3, R2			; l - e + 1 = 0 -> done
+	BLO	99$
+4$:	ADD	NoClipC, R5		; loc_887A
+	INCB	NoClipC
+	CMPB	NoClipC, ZC_Ap
+	BNE	5$
+	JMP	halfNoClipNoFill_7b	; loc_8892 -> loc_878F
+5$:	ADD	NoClipC, R5
+	TST	R5
+	BMI	1$
+; secondary loop (loc_88A8): plot right, step x, maybe a row
+10$:	MMODE5
+	BIS	R1, (R3)
+	MMODE1
+	ASR	R1
+	ASR	R1
+	BNE	11$
+	SUB	#2, R3			; loc_88A0
+	MOV	#040000, R1
+	CMP	R3, R2
+	BLO	99$
+11$:	ADD	NoClipC, R5		; loc_88AF
+	INCB	NoClipC
+	BEQ	99$
+	CMPB	NoClipC, ZC_Ap
+	BNE	12$
+	JMP	halfNoClipNoFill_10a	; loc_8896 -> loc_87D1
+12$:	ADD	NoClipC, R5
+	TST	R5
+	BPL	10$
+	ADD	NoClipE, R5
+	INCB	NoClipE
+	ADD	NoClipE, R5
+	TST	DirPrnCircle
+	BNE	13$
+	SUB	#SCRSTRD, R2
+	SUB	#SCRSTRD, R3
+	DEC	CircleDrawY
+	CMP	CircleDrawY, CircleYtop
+	BLT	99$
+	BR	10$
+13$:	ADD	#SCRSTRD, R2
+	ADD	#SCRSTRD, R3
+	INC	CircleDrawY
+	CMP	CircleDrawY, CircleYbot
+	BGT	99$
+	BR	10$
+99$:	RETURN
+
+; The Z80 keeps the A' value of each path in AF', and two paths
+; (loc_7EE2/sub_7ED8) feed the CARRY that was sitting in AF' into CalcCatet.
+; ZC_F2 models that carry: SwapAF stores the new A' and its carry and hands
+; back the old carry in ZC_Cin.
+; In: R0 = new A', R5 = its carry (0/1).
+SwapAF:
+	MOV	ZC_F2, ZC_Cin
+	MOV	R0, ZC_Ap
+	MOV	R5, ZC_F2
 	RETURN
+ZC_F2:	.WORD	0
 
-sub7E60:
-;TODO
-L7E6A:
-;TODO
-
-; Handle circle exiting right X boundary
+; Circle crosses ONE side edge (Z80 sub_7EAE / loc_7EB8, elite.asm:5613).
 sub7EAE:
-; Prepare X offset for right boundary clipping
-	MOV	R1, R0			; R0 = BC
-	SWAB	R0			; shift high byte (B=X) to low byte
-	BIC	#177400, R0		; mask to 8 bits
-	ADD	#170, R0		; R0 = X + 0x78
-	MOVB	R0, CircleCrdXtemp	; store temp X offset
-; Update B (high byte of R1) with new X offset
-	BIC	#177400, R1		; clear high byte of R1 (B)
-	MOV	R0, R3			; use R3 as scratch
-	SWAB	R3			; move new X to high byte
-	BIS	R3, R1			; set new B in R1
-	CLR	R0			; R0 = 0 (boundary offset for A')
+	ADD	#170, R3		; b += 78h
+	BIC	#177400, R3
+	MOVB	R3, CircleCrdXtemp
+	CLR	R0			; xor a
+	CLR	R5
 	BR	L7EBB
-L7EB8:					; entered with original X offset in B
-	MOV	R1, R0			; R0 = BC
-	SWAB	R0			; shift high byte (B=X) to low byte
-	BIC	#177400, R0		; mask to 8 bits
-L7EB9:	SUB	#167, R0		; !!MUT-ARG!! R0 = X - 0x77 (0x7F for map)
-; Emulate EX AF, AF' by pushing R0 to stack
-L7EBB:	PUSH	R0			; save boundary offset to stack ("A'")
-	BIT	#1, R2			; test bit 0 of Flags (E)
-	BEQ	L7ECC			; if clear, skip drawing
-	CALL	CalcAddrrClip		; determine edge bytes and print addresses
-	; R4 = left byte, R2 = left addr, R1 = right byte, R3 = right addr
-	CALL	halfrClipDown		; draw bottom half-circle (OR mode, right clip)
-	CALL	CalcAddrrClip		; determine edge bytes and print addresses again
-	; R4 = left byte, R2 = left addr, R1 = right byte, R3 = right addr
-; Restore "A'" into R0 before tail call
-	POP	R0			; pop boundary offset into R0
-	JMP	halfrClipUp		; draw top half-circle (OR mode, right clip)
-L7ECC:
-	POP	R0			; pop "A'" to restore stack balance
-	CALL	CalcAddrlClip		; determine edge bytes and print addresses
-	; R4 = left byte, R2 = left addr, R1 = right byte, R3 = right addr
-	CALL	halflClipDown
-	CALL	CalcAddrlClip		; determine edge bytes and print addresses again
-	; R4 = left byte, R2 = left addr, R1 = right byte, R3 = right addr
-	JMP	halflClipUp
+L7EB8:	MOV	R3, R0
+L7EB9:	SUB	#167, R0		; !!MUT-ARG!! b - 77h (map 7Fh)
+	CLR	R5
+	BCC	1$
+	INC	R5
+1$:	BIC	#177400, R0
+L7EBB:	CALL	SwapAF			; ex af,af'
+	BIT	#1, CircleFlg
+	BEQ	L7ECC
+	CALL	CalcAddrrClip		; right side clipped
+	MOV	#1, DirPrnCircle
+	CALL	ClipRHalf		; half_rClip_Down
+	CALL	CalcAddrrClip
+	CLR	DirPrnCircle
+	JMP	ClipRHalf		; half_rClip_Up
+L7ECC:	CALL	CalcAddrlClip
+	MOV	#1, DirPrnCircle
+	CALL	ClipLHalf
+	CALL	CalcAddrlClip
+	CLR	DirPrnCircle
+	JMP	ClipLHalf
 
+; Circle crosses the top/bottom edge and BOTH side edges (Z80 sub_7E60 /
+; loc_7E6A, elite.asm:5507).
+sub7E60:
+	ADD	#170, R3
+	BIC	#177400, R3
+	MOVB	R3, CircleCrdXtemp
+	CLR	R0
+	CLR	R5
+	BR	L7E6D
+L7E6A:	MOV	R3, R0
+	SUB	#167, R0		; b - 77h
+	CLR	R5
+	BCC	1$
+	INC	R5
+1$:	BIC	#177400, R0
+L7E6D:	CALL	SwapAF
+	MOV	#170, R0		; a = 78h + b, carry into CalcCatet
+	ADD	R3, R0
+	CLR	ZC_Cin
+	BIT	#400, R0
+	BEQ	2$
+	INC	ZC_Cin
+2$:	BIC	#177400, R0
+	CALL	CalcCatet
+	MOV	R0, CircleDeltaY
+	CLR	R1
+	BISB	CircleCrdYtemp, R1
+	SUB	R1, R0			; rows = deltaY - c (8-bit)
+	BIC	#177400, R0
+	BIT	#2, CircleFlg
+	BEQ	3$
+	MOV	#1, DirPrnCircle	; Fill_Down from row 0
+	JMP	ClipBothHalf
+3$:	NEG	R0			; Fill_Up from row 7Fh
+	ADD	#127., R0
+	CLR	DirPrnCircle
+	JMP	ClipBothHalf
+
+; Circle crosses the top/bottom edge and ONE side edge (Z80 sub_7ED8 /
+; loc_7EE2, elite.asm:5703). CalcCatet gets the carry from AF' (ZC_F2).
 sub7ED8:
-;TODO
-L7EE2:
-;TODO
+	ADD	#170, R3
+	BIC	#177400, R3
+	MOVB	R3, CircleCrdXtemp
+	CLR	R0
+	CLR	R5
+	BR	L7EE5
+L7EE2:	MOV	R3, R0
+	SUB	#167, R0
+	CLR	R5
+	BCC	1$
+	INC	R5
+1$:	BIC	#177400, R0
+L7EE5:	CALL	SwapAF			; ZC_Cin := old AF' carry
+	CLR	R0
+	BISB	CircleCrdYtemp, R0	; a = c
+	CALL	CalcCatet
+	MOV	R0, CircleDeltaY
+	CLR	R1
+	BISB	CircleCrdYtemp, R1
+	MOV	R1, NoClipE		; e' = c
+	NEG	R0
+	BIC	#177400, R0
+	BIS	#177400, R0
+	MOV	R0, NoClipC		; c' = -deltaY, b' = FFh
+	CLR	R5			; hl' = 0
+	CLR	R1			; edge row: 0 (centre above) or 7Fh
+	BIT	#2, CircleFlg
+	BNE	2$
+	MOV	#127., R1
+2$:	MOV	R1, CircleDrawY
+	CLR	R0
+	BISB	CircleCrdXtemp, R0
+	BIT	#1, CircleFlg
+	BEQ	L7F30
+	ADD	#200, R0		; x = 80h + b - deltaY
+	SUB	CircleDeltaY, R0
+	BIC	#177400, R0
+	CALL	CalcLeftAddrCircle	; R2/R4 = left point
+	MOV	R2, R3			; PrnCircle_Clip_2: right edge x = 247
+	BIC	#77, R3
+	ADD	ZC_RCol2, R3
+	MOV	#040000, R1
+	BR	L7F3E
+L7F30:	MOV	CircleDeltaY, R1	; x = deltaY + 80h - b
+	ADD	#200, R1
+	SUB	R0, R1
+	BIC	#177400, R1
+	CMP	R1, #8.			; cp 8 / ret c
+	BLO	L7F3Ret
+	MOV	R1, R0
+	MOV	CircleDrawY, R1
+	CALL	CalcRightAddrCircle	; R3/R1 = right point
+	MOV	R3, R2			; PrnCircle_Clip_3: left edge x = 8
+	BIC	#77, R2
+	ADD	#2, R2
+	MOV	#1, R4
+	BIT	#2, CircleFlg
+	BEQ	3$
+	MOV	#1, DirPrnCircle
+	JMP	ClipLHalf
+3$:	CLR	DirPrnCircle
+	JMP	ClipLHalf
+L7F3E:	BIT	#2, CircleFlg
+	BEQ	4$
+	MOV	#1, DirPrnCircle
+	JMP	ClipRHalf
+4$:	CLR	DirPrnCircle
+	JMP	ClipRHalf
+L7F3Ret: RETURN
+
+; Circle crosses ONLY the top/bottom edge (Z80 sub_7F5F, elite.asm:5860):
+; start on the edge row at the chord ends, with the outline counters set
+; for that point, and run the ordinary outline loop away from the edge.
+; Entered from L7D7E with the Z80 carry still set (ZC_Cin = 1).
 sub7F5F:
-;TODO
+	CLR	R0
+	BISB	CircleCrdYtemp, R0	; a = c
+	CALL	CalcCatet
+	MOV	R0, CircleDeltaY
+	CLR	R1
+	BISB	CircleCrdYtemp, R1
+	MOV	R1, NoClipE		; e' = c
+	NEG	R0
+	BIC	#177400, R0
+	BIS	#177400, R0
+	MOV	R0, NoClipC		; c' = -deltaY
+	CLR	R1			; row 0 (centre above) or 7Fh
+	BIT	#2, CircleFlg
+	BNE	1$
+	MOV	#127., R1
+1$:	MOV	R1, CircleCrdYprn
+	MOV	CircleCrdXprn, R0
+	SUB	CircleDeltaY, R0
+	BIC	#177400, R0
+	CALL	CalcLeftAddrCircle
+	MOV	CircleCrdYprn, R1
+	MOV	CircleCrdXprn, R0
+	ADD	CircleDeltaY, R0
+	BIC	#177400, R0
+	CALL	CalcRightAddrCircle
+	BIT	#2, CircleFlg
+	BEQ	2$
+	JMP	halfNoClipDown
+2$:	JMP	halfNoClipUp
 
-; Calculate data for left/right bytes and print addresses
-CalcAddrlClip:
-; In:	--
-; Out:	R4 = byte to print at left
-;	R1 = byte to print at right
-;	R2 = address to print at left
-;	R3 = address to print at right
-;TODO
-	RETURN
-
-; Calculate data for left/right bytes and print addresses
+; CalcAddr_rClip (elite.asm:5953): counters for a full outline (c' = -R,
+; e' = 0, hl' = 0); left point at x = 80h + b - R on the centre row; right
+; point parked on the right edge (column 30, x = 247; map column 31).
 CalcAddrrClip:
-; In:	--
-; Out:	R4 = byte to print at left
-;	R1 = byte to print at right
-;	R2 = address to print at left
-;	R3 = address to print at right
-;TODO
+	CALL	ClipSetVars
+	CLR	R0
+	BISB	CircleCrdXtemp, R0
+	ADD	#200, R0
+	SUB	R2, R0			; R2 = radius (ClipSetVars)
+	BIC	#177400, R0
+	MOV	CircleCrdYprn, R1
+	CALL	CalcLeftAddrCircle
+	MOV	R2, R3
+	BIC	#77, R3
+	ADD	ZC_RCol2, R3
+	MOV	#040000, R1
 	RETURN
+
+; CalcAddr_lClip: right point at x = 80h + R - b; left point parked on the
+; left edge (column 1, x = 8; map column 0).
+CalcAddrlClip:
+	CALL	ClipSetVars
+	MOV	R2, R0
+	ADD	#200, R0
+	CLR	R1
+	BISB	CircleCrdXtemp, R1
+	SUB	R1, R0
+	BIC	#177400, R0
+	MOV	CircleCrdYprn, R1
+	CALL	CalcRightAddrCircle
+	MOV	R3, R2
+	BIC	#77, R2
+	ADD	ZC_LCol2, R2
+	MOV	#1, R4
+	RETURN
+
+; SetVars4Circle + the hl'/d'/b' part of half_*Clip_Up/Down.
+; Out: R2 = radius. Also sets CircleDrawY to the centre row.
+ClipSetVars:
+	CLR	R2
+	BISB	CircleRadius, R2
+	MOV	R2, R0
+	NEG	R0
+	BIC	#177400, R0
+	BIS	#177400, R0
+	MOV	R0, NoClipC
+	CLR	NoClipE
+	CLR	R5
+	MOV	CircleCrdYprn, CircleDrawY
+	RETURN
+
+ZC_RCol2: .WORD	74		; right edge word offset: column 30 (map 31.)
 
 ; Calculate data for left/right bytes and print addresses
 ; In:	--
@@ -2117,6 +2379,13 @@ CalcAddrrClip:
 ;	R2 = address to print at left
 ;	R3 = address to print at right
 CalcAddrnoClip:
+	CLR	R0			; Z80 CalcAddr_noClip: c' = -R, e' = 0
+	BISB	CircleRadius, R0
+	NEG	R0
+	BIC	#177400, R0
+	BIS	#177400, R0
+	MOV	R0, NoClipC
+	CLR	NoClipE
 ; Calculate left boundary (X - Radius)
 	MOV	CircleCrdYprn, R1	; R1 = crdY
 	MOV	CircleCrdXprn, R0	; R0 = crdX
@@ -2229,11 +2498,7 @@ halfNoClipNoFill:
 halfNoClipNoFill_1:
 	MOV	CircleCrdYprn, CircleDrawY
 	CLR	R5			; hl' = 0 (Bresenham error, kept in R5)
-	CLR	NoClipE			; e' = 0
-	CLR	R0
-	BISB	CircleRadius, R0	; R0 = radius (byte)
-	NEG	R0			; R0 = -radius (16-bit)
-	MOV	R0, NoClipC		; bc' = -R (high byte 0xFF, low byte 256-R)
+				; (e', c' come from the caller: CalcAddrnoClip or sub7F5F)
 
 ; Z80 loc_875C: plot both endpoints, then step Y
 halfNoClipNoFill_2:
