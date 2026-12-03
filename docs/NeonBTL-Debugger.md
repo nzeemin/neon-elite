@@ -21,10 +21,15 @@ cd $WORK
 /c/bin/rt11dsk.exe a System.dsk ELCODE.LZS
 # 3. boot
 printf 'diskfd0 attach System.dsk\ncf1200\nscreen boot.png\nq\n' \
-  | neonbtldebug.exe --ram:1024 | iconv -f UTF-16LE -t UTF-8
+  | neonbtldebug.exe --ram:512 | iconv -f UTF-16LE -t UTF-8
 ```
 
-- `--ram:1024` matches the GUI config (`3d 1024 L` on the status line).
+- Use `--ram:512` (the default; `tools/runscen.py` uses it too). With
+  `--ram:1024` the headless debugger shows an empty game view once ELBOOT
+  unpacks the HUD into its 8K block (GET8K then returns blocks 0234xx-0236xx
+  instead of 0034xx-0036xx, and `memsave` does not contain the written
+  block), although the GUI emulator runs the same build fine at 1024 KB
+  (2026-12-03) -- a debugger-side difference, not a game bug.
 - Output is UTF-16LE when piped; pipe through `iconv`.
 - `System.dsk` autostarts `ELITE` (startup script ends with `.ELITE`). After
   `cf1200` the first test screen is drawn and the game is idle in `WTKEY`.

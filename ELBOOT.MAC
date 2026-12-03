@@ -144,17 +144,20 @@ STBOOT:
 	NOP
 	NOP
 
-; Allocate 16K of memory for the screen
+; Allocate 40K: 16K screen, 16K second screen, 8K HUD (and other assets);
+; the blocks are taken as consecutive (+040 per 8K block, see SETHUD)
 	MOVB	#'1, @#<ERRTXT+6>
-	MOV	#3, @#174200		; GET8K request 24K
+	MOV	#5, @#174200		; GET8K request 5 x 8K = 40K
 	BCC	10$
 	JMP	ERROR			; C=1 - error
 10$:
 	MOV	R0, @#SCRUR5		; Save block number 0 for the screen (game: UR5)
-	MOV	R0, @#161230		; enable the new block in UR4
 	ADD	#000040, R0		; next block
 	MOV	R0, @#SCRUR6		; Save block number 1 for the screen (game: UR6)
-	MOV	R0, @#161232		; enable the new block in UR5
+	CALL	SETHUD			; blocks 2-4, unpack the HUD (before ARCRE:
+					; remapping UR4 after VWCRE blanks the view)
+	MOV	@#SCRUR5, @#161230	; enable the screen blocks in UR4
+	MOV	@#SCRUR6, @#161232	; and UR5
 ;; Clear these 16K
 ;	MOV	#100000, R0
 ;	MOV	#4096., R1
@@ -201,16 +204,6 @@ STBOOT:
 ; Jump into the main program
 	JMP	START
 
-ERROR:	MOV	#ERRTXT, @#177566
-	NOP				;!
-FINISH:
-	MOV	@#BTUR4, @#161230	; Restore UR4
-	MOV	@#UR5BAK, @#161232	; and UR5
-	CLR	R0			; close all files
-	.EXIT
-
-ERRTXT:	.ASCIZ	/ERROR 0/
-
 AREA:	.WORD	46		; ARCRE command
 	.WORD	SCREEN		; Window buffer address
 	.WORD	SCRHEI		; YSize
@@ -226,7 +219,7 @@ VIEW:	.WORD	4		; VWCRE command
 
 BTUR4:	.WORD	0		; Original UR4 value (ELBOOT only: ARCRE maps the screen
 				; into UR4/UR5 at 100000, the game into UR5/UR6)
-	.BLKW	5.	;!!! Chosen so that VARS = 001764, START = 002000
+	.BLKW	14.	;!!! Chosen so that VARS = 001756, START = 002000 (see ELBOOT.MAP)
 
 ;------------------------------------------------------------------------------
 ; These variables will be available to the main program
@@ -238,8 +231,21 @@ SCRUR5:	.WORD	0		; UR5 value for the screen (block 0, 120000)
 SCRUR6:	.WORD	0		; UR6 value for the screen (block 1, 140000)
 AREAID:	.WORD	0		; Area ID
 VIEWID:	.WORD	0		; View ID
+SCR2U5:	.WORD	0		; second screen, first 8K (block 2)
+SCR2U6:	.WORD	0		; second screen, second 8K (block 3)
+HUDUR:	.WORD	0		; HUD block (block 4): ELHUD.raw at its start
 
 START::					; The main program starts here
+
+;------------------------------------------------------------------------------
+; Error processing
+ERROR:	MOV	#ERRTXT, @#177566
+	NOP				;!
+FINISH:
+	MOV	@#BTUR4, @#161230	; Restore UR4
+	MOV	@#UR5BAK, @#161232	; and UR5
+	CLR	R0			; close all files
+	.EXIT
 
 ;------------------------------------------------------------------------------
 ; This data/code will be overwritten when the main program is unpacked
@@ -250,6 +256,28 @@ PALCOM:	.WORD	15.		; PLCRE command
 	.BYTE	003,000,377,377,003,303,037,377
 	.BYTE	000,000,000,000,000,000,000,000
 	.BYTE	377,377,377,377,377,377,377,377
+
+;------------------------------------------------------------------------------
+; Subroutine: block numbers of the second screen (blocks 2, 3) and the HUD
+; (block 4), then unpack the HUD picture (ELHUD.MAC, at the end of this
+; file) into the HUD block, mapped at 100000 through UR4 (the caller
+; then maps the screen blocks there). Lives here, above START, because it runs only before the
+; code is unpacked over this area (HUDLZS included).
+SETHUD:
+	MOV	@#SCRUR6, R0
+	ADD	#000040, R0
+	MOV	R0, @#SCR2U5
+	ADD	#000040, R0
+	MOV	R0, @#SCR2U6
+	ADD	#000040, R0
+	MOV	R0, @#HUDUR
+	MOV	R0, @#161230		; HUD block at 100000
+	MOV	#HUDLZS, R1		; From
+	MOV	#100000, R2		; To
+	JMP	UNLZSA
+
+ERRTXT:	.ASCIZ	/ERROR 0/		; used only before the code is unpacked
+	.EVEN
 
 ; Subroutine: Load the main part of the code
 LOAMAI:
@@ -280,5 +308,7 @@ FSPECZ:	.RAD50	/DK ELCODE/
 FAREA:	.BLKW	10
 
 ;------------------------------------------------------------------------------
+
+.INCLUDE /ELHUD.MAC/
 
 	.END	STBOOT

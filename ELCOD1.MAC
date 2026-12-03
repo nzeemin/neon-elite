@@ -20,8 +20,8 @@ SCRHEI = 208.
 ;------------------------------------------------------------------------------
 ; Variables from ELBOOT
 
-BTVARS   = 001764	; Variable address
-BTVARL   = 6.		; Length in words
+BTVARS   = 001756	; Variable address
+BTVARL   = 9.		; Length in words
 
 ; Switch to primary memory mode
 .MACRO	MMODE1
@@ -64,6 +64,9 @@ SCRUR5:	.WORD	0		; UR5 value for the screen (120000-137777)
 SCRUR6:	.WORD	0		; UR6 value for the screen (140000-157777)
 AREAID:	.WORD	0		; Area ID
 VIEWID:	.WORD	0		; View ID
+SCR2U5:	.WORD	0		; Second screen, first 8K (block 2)
+SCR2U6:	.WORD	0		; Second screen, second 8K (block 3)
+HUDUR:	.WORD	0		; HUD block: ELHUD.raw (57 rows x 64 bytes) at its start
 
 OSTACK:	.WORD	01000			; Saved initial SP
 ;

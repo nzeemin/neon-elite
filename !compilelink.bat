@@ -22,6 +22,21 @@ echo 	.ASCII /REV.%REVISION% %DATESTAMP%/ > VERSIO.MAC
 @if exist ELBOOT.OBJ del ELBOOT.OBJ
 @if exist ELBOOT.SAV del ELBOOT.SAV
 @if exist ELITE.SAV del ELITE.SAV
+@if exist ELHUD.raw del ELHUD.raw
+@if exist ELHUD.LZS del ELHUD.LZS
+
+REM HUD picture: neon-cockpit.png -> ELHUD.raw (Neon 2bpp) -> ELHUD.LZS
+python tools\png2raw.py neon-cockpit.png ELHUD.raw
+if errorlevel 1 (
+  echo ======= HUD CONVERSION FAILED =======
+  goto :Failed
+)
+tools\lzsa3.exe ELHUD.raw ELHUD.LZS
+if errorlevel 1 goto :Failed
+dir /-c ELHUD.LZS|findstr /R /C:"ELHUD.LZS"
+REM ELHUD.LZS as .BYTE data, included at the end of ELBOOT.MAC
+python tools\bin2mac.py ELHUD.LZS ELHUD.MAC HUDLZS
+if errorlevel 1 goto :Failed
 
 tools\macro11.exe ELCOD1.MAC -l ELCOD1.lst -o ELCOD1.obj -rt11 -se -ysl 32 -yus
 if errorlevel 1 goto :Failed

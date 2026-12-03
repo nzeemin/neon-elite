@@ -311,8 +311,10 @@ Spectrum `AddNormalCrd` (X,Y,Z) for the same faces: 0:(0,16,251) 1:(-7,12,255)
     Plan: two screen pages, draw into the hidden one, then switch the
     display list to show it -- no copy. (Fallback if that stalls: back
     buffer in RAM + copy of the 128 viewport rows, ~8 KB per frame.)
-12. **TODO: HUD/radar picture.** Make a PNG of the cockpit panel below the
-    3D view (the bottom 1/3 of the ZX screen: radar ellipse, gauges, frame),
-    taken from a ZX capture and cleaned up, ready to convert to Neon screen
-    data (2bpp, `SCRSTRD` stride). The data will live in an overlay
-    (100000-117777), not in the resident 32K.
+12. **HUD/radar picture: data ready, not drawn yet.** `neon-cockpit.png`
+    (256x57, cut from ZX intro frame 1 and cleaned up) is built into
+    `ELHUD.raw` -> `ELHUD.LZS` -> `ELHUD.MAC` and unpacked by ELBOOT into its
+    own 8K block (`HUDUR`; 57 rows x 64 bytes at the block's start; checked
+    byte for byte in the debugger, 2026-12-03). Next: map `HUDUR` in the game
+    and copy it below the 3D view; colour 2 (red) is a guess -- check the
+    palette.
