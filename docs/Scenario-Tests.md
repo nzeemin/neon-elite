@@ -55,6 +55,7 @@ frame 2
 - **Limit: 8 KB of test data** (`ScnInit` + `ScnData`, as counted by
   `scen2mac.py`, which refuses more). Check fewer frames or smaller records
   rather than raising it.
+  The program itself has grown to ~101000, so with the build's 120000 limit only about 7.5 KB really fit (scenario 15 had to drop to 7.1 KB); the next step is leaving the UI screens (ELCOD3.MAC) out of scenario builds.
 
 ## SCENnn.MAC (generated)
 
@@ -136,3 +137,5 @@ Planned ones (SNAs to prepare): `docs/Scenario-Wishlist.md`.
 | `CoriolisCrash` | 11 | `StepAllMove` | `CoriolisCrash`, 8 of 19 | flying into the station at speed 22h: its edges clipped as it fills the front view; each frame sets the 5 slots, seed, `FrameCounter`, `PlayerPirate` from the previous line |
 | `Shipwreck` | 12 | `StepAllMove` | `Shipwreck`, 9 of 30 | the Game Over loop: cargo and two alloys pieces drift apart; same per-frame setting; "Game Over" text masked |
 | `PlanetClose` | 13 | `StepFlight` | `PlanetClose`, 47 | the planet fills the front view; pitching (DU 0F from frame 3) its edge rises from the bottom (4-20), then the far Coriolis is a 2x2 dot (40-47); sun, planet and 4 slots move; circle values checked at 17-23 (bug #26) |
+| `CoriolisClose` | 14 | `StepFlight` | `CoriolisClose`, 20 | flying into the station gate at speed 5 (station `+21` poked to 00: not hostile): the spinning gate grows until it fills the front view, edges clipped on all sides; the ZX docks in frame 21 (docking not ported); slots every 2nd frame |
+| `CoriolisLaunch` | 15 | `StepFlight` | `CoriolisLaunch`, 37 | Coriolis-close SNA (station hostile: the player fired at it), speed poked to 0: the station launches Vipers (slots 2, 3, 4 at frames 25, 29, 33) that fly at the player and past; frame 38 a Viper hits the player (collision not ported). Slots at 4-24 every 4th and around the launches |

@@ -1,0 +1,430 @@
+# 13-PlanetClose: the planet fills the front view (Planet-close SNA); the ship
+# pitches (S/X, DU = 0F from frame 3), so the planet's edge rises from the
+# bottom as a big clipped arc (frames 4-20), then the planet is behind (empty
+# view) and the far Coriolis (slot 0) shows as a 2x2 dot (40-47). Sun, planet
+# and slots 0-3 move; seed and FrameCounter every frame, slots every 4th.
+step StepFlight
+capture PlanetClose
+frames 47
+mask_rect 80 8 176 15
+init WhatOnScreen 00
+init SunCrd 16 02 81 88 D5 85 AB 49 94
+init PlanetCrd 91 0A 00 87 07 80 8E 15 01
+init ZSlots 34 0A 80 1F 65 80 9E 77 80 00 A2 00 23 00 77 00 76 00 9C 00 29 00 AB 00 F6 00 1A 00 00 C0 00 00 40 00 F0 9D 6A 7F 0C B8 05 80 F6 48 80 20 60 80 00 A7 00 8A 00 79 00 27 00 78 00 16 00 72 00 B2 00 20 0A 00 00 00 00 C0 20 00 E6 68 7E 00 6D 04 80 B0 0A 80 17 60 80 00 90 00 A4 FF F9 00 BB FF EB 00 27 FF 76 00 B2 00 06 0F 00 00 00 00 C2 02 00 89 66 7F 20 08 00 80 42 00 00 A9 06 00 00 83 00 07 FF 7F 00 2F FF 77 00 86 FF 76 00 AE 00 05 1D 00 10 00 00 00 04 00 A7 68 7E 00
+init IntRndSeed 79 B5
+init FrameCounter 86
+frame 1
+set HighAngleLR 00
+set HighAngleDU 00
+set HighDeltaSpeed 00
+expect SunCrd 16 02 81 88 D5 85 AD 49 94
+expect PlanetCrd 91 0A 00 87 07 80 8C 15 01
+expect IntRndSeed 79 B5
+expect FrameCounter 85
+frame 2
+set HighAngleLR 00
+set HighAngleDU 00
+set HighDeltaSpeed 00
+expect SunCrd 16 02 81 88 D5 85 AF 49 94
+expect PlanetCrd 91 0A 00 87 07 80 8A 15 01
+expect IntRndSeed 6B E5
+expect FrameCounter 84
+frame 3
+set HighAngleLR 00
+set HighAngleDU 0F
+set HighDeltaSpeed 00
+expect SunCrd 16 02 81 AA 00 87 2F F2 93
+expect PlanetCrd 91 0A 00 C3 08 00 F8 15 01
+expect IntRndSeed 6B E5
+expect FrameCounter 83
+frame 4
+set HighAngleLR 00
+set HighAngleDU 0F
+set HighDeltaSpeed 00
+expect SunCrd 16 02 81 B3 25 88 27 89 93
+expect PlanetCrd 91 0A 00 05 19 00 7A 15 01
+expect ZSlots 34 0A 80 14 72 80 68 6B 80 00 A1 00 2F 00 71 00 7B 00 16 00 1C 00 04 00 F5 00 35 00 00 C0 00 00 40 00 F0 9D 6A 7F 0C B8 05 80 F6 48 80 20 60 80 00 A7 00 8A 00 79 00 27 00 78 00 16 00 72 00 B2 00 20 0A 00 00 00 00 C0 20 00 E6 68 7E 00 6D 04 80 B0 0A 80 17 60 80 00 90 00 A4 FF F9 00 BB FF EB 00 27 FF 76 00 B2 00 06 0F 00 00 00 00 C2 02 00 89 66 7F 20 08 00 80 42 00 00 A9 06 00 00 83 00 07 FF 7F 00 2F FF 77 00 86 FF 76 00 AE 00 05 1D 00 10 00 00 00 04 00 A7 68 7E 00
+expect IntRndSeed 6B E5
+expect FrameCounter 82
+frame 5
+set HighAngleLR 00
+set HighAngleDU 0F
+set HighDeltaSpeed 00
+expect SunCrd 16 02 81 FD 43 89 F4 16 93
+expect PlanetCrd 91 0A 00 22 29 00 01 14 01
+expect IntRndSeed 6B E5
+expect FrameCounter 81
+frame 6
+set HighAngleLR 00
+set HighAngleDU 0F
+set HighDeltaSpeed 00
+expect SunCrd 16 02 81 31 4B 8A FA 8B 92
+expect PlanetCrd 91 0A 00 29 39 00 96 11 01
+expect IntRndSeed CB 37
+expect FrameCounter 80
+frame 7
+set HighAngleLR 00
+set HighAngleDU 0F
+set HighDeltaSpeed 00
+expect SunCrd 16 02 81 EF 58 8B 94 FB 91
+expect PlanetCrd 91 0A 00 F1 48 00 3A 0E 01
+expect IntRndSeed CB 37
+expect FrameCounter 7F
+frame 8
+set HighAngleLR 00
+set HighAngleDU 0F
+set HighDeltaSpeed 00
+expect SunCrd 16 02 81 B5 5C 8C 6F 51 91
+expect PlanetCrd 91 0A 00 7D 58 00 00 0A 01
+expect ZSlots 34 0A 80 FC 86 80 DB 4E 80 00 A1 00 47 00 65 00 6F 00 3E 00 88 00 32 00 D7 00 51 00 00 C0 00 00 40 00 F0 9D 6A 7F 0C B8 05 80 F6 48 80 20 60 80 00 A7 00 8A 00 79 00 27 00 78 00 16 00 72 00 B2 00 20 0A 00 00 00 00 C0 20 00 E6 68 7E 00 6D 04 80 B0 0A 80 17 60 80 00 90 00 A4 FF F9 00 BB FF EB 00 27 FF 76 00 B2 00 06 0F 00 00 00 00 C2 02 00 89 66 7F 20 08 00 80 42 00 00 A9 06 00 00 83 00 07 FF 7F 00 2F FF 77 00 86 FF 76 00 AE 00 05 1D 00 10 00 00 00 04 00 A7 68 7E 00
+expect IntRndSeed CB 37
+expect FrameCounter 7E
+frame 9
+set HighAngleLR 00
+set HighAngleDU 0F
+set HighDeltaSpeed 00
+expect SunCrd 16 02 81 42 47 8D 11 A4 90
+expect PlanetCrd 91 0A 00 C2 67 00 DD 04 01
+expect IntRndSeed CB 37
+expect FrameCounter 7D
+frame 10
+set HighAngleLR 00
+set HighAngleDU 0F
+set HighDeltaSpeed 00
+expect SunCrd 16 02 81 25 35 8E E6 DC 8F
+expect PlanetCrd 91 0A 00 A0 76 00 C6 FE 00
+expect IntRndSeed 6F 3A
+expect FrameCounter 7C
+frame 11
+set HighAngleLR 00
+set HighAngleDU 0F
+set HighDeltaSpeed 00
+expect SunCrd 16 02 81 6C 17 8F CB 15 8F
+expect PlanetCrd 91 0A 00 26 85 00 E0 F7 00
+expect IntRndSeed 6F 3A
+expect FrameCounter 7B
+frame 12
+set HighAngleLR 00
+set HighAngleDU 0F
+set HighDeltaSpeed 00
+expect SunCrd 16 02 81 6F DE 8F 6E 33 8E
+expect PlanetCrd 91 0A 00 28 93 00 11 F0 00
+expect ZSlots 34 0A 80 8B 94 80 07 2E 80 00 A1 00 5C 00 52 00 54 00 4F 00 B6 00 56 00 A8 00 54 00 00 C0 00 00 40 00 F0 9D 6A 7F 0C B8 05 80 F6 48 80 20 60 80 00 A7 00 8A 00 79 00 27 00 78 00 16 00 72 00 B2 00 20 0A 00 00 00 00 C0 20 00 E6 68 7E 00 6D 04 80 B0 0A 80 17 60 80 00 90 00 A4 FF F9 00 BB FF EB 00 27 FF 76 00 B2 00 06 0F 00 00 00 00 C2 02 00 89 66 7F 20 08 00 80 42 00 00 A9 06 00 00 83 00 07 FF 7F 00 2F FF 77 00 86 FF 76 00 AE 00 05 1D 00 10 00 00 00 04 00 A7 68 7E 00
+expect IntRndSeed 6F 3A
+expect FrameCounter 7A
+frame 13
+set HighAngleLR 00
+set HighAngleDU 0F
+set HighDeltaSpeed 00
+expect SunCrd 16 02 81 81 A5 90 77 45 8D
+expect PlanetCrd 91 0A 00 B8 A0 00 70 E7 00
+expect IntRndSeed 6F 3A
+expect FrameCounter 79
+frame 14
+set HighAngleLR 00
+set HighAngleDU 0F
+set HighDeltaSpeed 00
+expect SunCrd 16 02 81 C4 52 91 C6 5A 8C
+expect PlanetCrd 91 0A 00 AC AD 00 12 DE 00
+expect IntRndSeed 75 E4
+expect FrameCounter 78
+frame 15
+set HighAngleLR 00
+set HighAngleDU 0F
+set HighDeltaSpeed 00
+expect SunCrd 16 02 81 CE FC 91 FD 56 8B
+expect PlanetCrd 91 0A 00 17 BA 00 E3 D3 00
+expect IntRndSeed 75 E4
+expect FrameCounter 77
+frame 16
+set HighAngleLR 00
+set HighAngleDU 0F
+set HighDeltaSpeed 00
+expect SunCrd 16 02 81 19 8D 92 3E 49 8A
+expect PlanetCrd 91 0A 00 DE C5 00 09 C9 00
+expect ZSlots 34 0A 80 1A 9A 80 C8 0A 80 00 A1 00 6D 00 3B 00 2E 00 43 00 E2 00 71 00 04 00 3C 00 00 C0 00 00 40 00 F0 9D 6A 7F 0C B8 05 80 F6 48 80 20 60 80 00 A7 00 8A 00 79 00 27 00 78 00 16 00 72 00 B2 00 20 0A 00 00 00 00 C0 20 00 E6 68 7E 00 6D 04 80 B0 0A 80 17 60 80 00 90 00 A4 FF F9 00 BB FF EB 00 27 FF 76 00 B2 00 06 0F 00 00 00 00 C2 02 00 89 66 7F 20 08 00 80 42 00 00 A9 06 00 00 83 00 07 FF 7F 00 2F FF 77 00 86 FF 76 00 AE 00 05 1D 00 10 00 00 00 04 00 A7 68 7E 00
+expect IntRndSeed 75 E4
+expect FrameCounter 76
+frame 17
+set HighAngleLR 00
+set HighAngleDU 0F
+set HighDeltaSpeed 00
+expect SunCrd 16 02 81 F7 17 93 FC 41 89
+expect PlanetCrd 91 0A 00 F8 D0 00 6F BD 00
+expect IntRndSeed 75 E4
+expect FrameCounter 75
+expect CircleCrdY 19
+expect CircleCrdX 0d
+expect CircleFlg 07
+expect CircleRadius d8
+frame 18
+set HighAngleLR 00
+set HighAngleDU 0F
+set HighDeltaSpeed 00
+expect SunCrd 16 02 81 0C 8A 93 96 23 88
+expect PlanetCrd 91 0A 00 5A DB 00 3D B1 00
+expect IntRndSeed C9 3F
+expect FrameCounter 74
+expect CircleCrdY 3b
+expect CircleCrdX 0e
+expect CircleFlg 07
+expect CircleRadius e7
+frame 19
+set HighAngleLR 00
+set HighAngleDU 0F
+set HighDeltaSpeed 00
+expect SunCrd 16 02 81 E7 EC 93 91 FE 86
+expect PlanetCrd 91 0A 00 ED E4 00 61 A4 00
+expect IntRndSeed C9 3F
+expect FrameCounter 73
+expect CircleCrdY 63
+expect CircleCrdX 0f
+expect CircleFlg 07
+expect CircleRadius f9
+frame 20
+set HighAngleLR 00
+set HighAngleDU 0F
+set HighDeltaSpeed 00
+expect SunCrd 16 02 81 4F 44 94 C0 D3 85
+expect PlanetCrd 91 0A 00 C6 ED 00 04 97 00
+expect ZSlots 34 0A 80 6F 97 80 0C 19 00 00 A1 00 76 00 23 00 81 00 24 00 FB 00 7B 00 1F 00 0E 00 00 C0 00 00 40 00 F0 9D 6A 7F 0C B8 05 80 F6 48 80 20 60 80 00 A7 00 8A 00 79 00 27 00 78 00 16 00 72 00 B2 00 20 0A 00 00 00 00 C0 20 00 E6 68 7E 00 6D 04 80 B0 0A 80 17 60 80 00 90 00 A4 FF F9 00 BB FF EB 00 27 FF 76 00 B2 00 06 0F 00 00 00 00 C2 02 00 89 66 7F 20 08 00 80 42 00 00 A9 06 00 00 83 00 07 FF 7F 00 2F FF 77 00 86 FF 76 00 AE 00 05 1D 00 10 00 00 00 04 00 A7 68 7E 00
+expect IntRndSeed C9 3F
+expect FrameCounter 72
+expect CircleCrdY 91
+expect CircleCrdX 10
+expect CircleFlg 07
+expect CircleRadius ff
+frame 21
+set HighAngleLR 00
+set HighAngleDU 0F
+set HighDeltaSpeed 00
+expect SunCrd 16 02 81 BA 86 94 D1 B2 84
+expect PlanetCrd 91 0A 00 CE F5 00 14 89 00
+expect IntRndSeed C9 3F
+expect FrameCounter 71
+expect CircleCrdY c9
+expect CircleCrdX 12
+expect CircleFlg 07
+expect CircleRadius ff
+frame 22
+set HighAngleLR 00
+set HighAngleDU 0F
+set HighDeltaSpeed 00
+expect SunCrd 16 02 81 0C BC 94 FD 8D 83
+expect PlanetCrd 91 0A 00 EF FC 00 AB 7A 00
+expect IntRndSeed 7F 48
+expect FrameCounter 70
+expect CircleCrdY c9
+expect CircleCrdX 15
+expect CircleFlg 07
+expect CircleRadius ff
+frame 23
+set HighAngleLR 00
+set HighAngleDU 0F
+set HighDeltaSpeed 00
+expect SunCrd 16 02 81 F7 DD 94 0A 66 82
+expect PlanetCrd 91 0A 00 42 03 01 E6 6B 00
+expect IntRndSeed 7F 48
+expect FrameCounter 6F
+expect CircleCrdY c9
+expect CircleCrdX 19
+expect CircleFlg 07
+expect CircleRadius ff
+frame 24
+set HighAngleLR 00
+set HighAngleDU 0F
+set HighDeltaSpeed 00
+expect SunCrd 16 02 81 6C F0 94 0A 3C 81
+expect PlanetCrd 91 0A 00 A2 08 01 B3 5C 00
+expect ZSlots 34 0A 80 81 8C 80 A3 3B 00 00 A1 00 7B 00 07 00 AF 00 86 00 F7 00 75 00 20 00 AA 00 00 C0 00 00 40 00 F0 9D 6A 7F 0C B8 05 80 F6 48 80 20 60 80 00 A7 00 8A 00 79 00 27 00 78 00 16 00 72 00 B2 00 20 0A 00 00 00 00 C0 20 00 E6 68 7E 00 6D 04 80 B0 0A 80 17 60 80 00 90 00 A4 FF F9 00 BB FF EB 00 27 FF 76 00 B2 00 06 0F 00 00 00 00 C2 02 00 89 66 7F 20 08 00 80 42 00 00 A9 06 00 00 83 00 07 FF 7F 00 2F FF 77 00 86 FF 76 00 AE 00 05 1D 00 10 00 00 00 04 00 A7 68 7E 00
+expect IntRndSeed 7F 48
+expect FrameCounter 6E
+frame 25
+set HighAngleLR 00
+set HighAngleDU 0F
+set HighDeltaSpeed 00
+expect SunCrd 16 02 81 6B F1 94 05 11 80
+expect PlanetCrd 91 0A 00 29 0D 01 37 4D 00
+expect IntRndSeed 7F 48
+expect FrameCounter 6D
+frame 26
+set HighAngleLR 00
+set HighAngleDU 0F
+set HighDeltaSpeed 00
+expect SunCrd 16 02 81 F2 E0 94 1E 1A 01
+expect PlanetCrd 91 0A 00 C3 10 01 6F 3D 00
+expect IntRndSeed 91 10
+expect FrameCounter 6C
+frame 27
+set HighAngleLR 00
+set HighAngleDU 0F
+set HighDeltaSpeed 00
+expect SunCrd 16 02 81 02 C1 94 3C 44 02
+expect PlanetCrd 91 0A 00 6E 13 01 80 2D 00
+expect IntRndSeed 91 10
+expect FrameCounter 6B
+frame 28
+set HighAngleLR 00
+set HighAngleDU 0F
+set HighDeltaSpeed 00
+expect SunCrd 16 02 81 B5 8D 94 89 6C 03
+expect PlanetCrd 91 0A 00 26 15 01 5A 1D 00
+expect ZSlots 34 0A 80 F0 79 80 DA 5A 00 00 A1 00 7A 00 95 00 D5 00 A5 00 D8 00 5C 00 08 00 D6 00 00 C0 00 00 40 00 F0 9D 6A 7F 0C B8 05 80 F6 48 80 20 60 80 00 A7 00 8A 00 79 00 27 00 78 00 16 00 72 00 B2 00 20 0A 00 00 00 00 C0 20 00 E6 68 7E 00 6D 04 80 B0 0A 80 17 60 80 00 90 00 A4 FF F9 00 BB FF EB 00 27 FF 76 00 B2 00 06 0F 00 00 00 00 C2 02 00 89 66 7F 20 08 00 80 42 00 00 A9 06 00 00 83 00 07 FF 7F 00 2F FF 77 00 86 FF 76 00 AE 00 05 1D 00 10 00 00 00 04 00 A7 68 7E 00
+expect IntRndSeed 91 10
+expect FrameCounter 6A
+frame 29
+set HighAngleLR 00
+set HighAngleDU 0F
+set HighDeltaSpeed 00
+expect SunCrd 16 02 81 2A 4D 94 D5 91 04
+expect PlanetCrd 91 0A 00 EA 15 01 1B 0D 00
+expect IntRndSeed 91 10
+expect FrameCounter 69
+frame 30
+set HighAngleLR 00
+set HighAngleDU 0F
+set HighDeltaSpeed 00
+expect SunCrd 16 02 81 A8 F7 93 59 B3 05
+expect PlanetCrd 91 0A 00 BA 15 01 30 03 80
+expect IntRndSeed 21 B2
+expect FrameCounter 68
+frame 31
+set HighAngleLR 00
+set HighAngleDU 0F
+set HighDeltaSpeed 00
+expect SunCrd 16 02 81 A8 96 93 DA DE 06
+expect PlanetCrd 91 0A 00 96 14 01 78 13 80
+expect IntRndSeed 21 B2
+expect FrameCounter 67
+frame 32
+set HighAngleLR 00
+set HighAngleDU 0F
+set HighDeltaSpeed 00
+expect SunCrd 16 02 81 67 26 93 9D 04 08
+expect PlanetCrd 91 0A 00 80 12 01 A0 23 80
+expect ZSlots 34 0A 80 BE 60 80 2D 75 00 00 A1 00 72 00 B1 00 EF 00 B1 00 A7 00 38 00 9E 00 EE 00 00 C0 00 00 40 00 F0 9D 6A 7F 0C B8 05 80 F6 48 80 20 60 80 00 A7 00 8A 00 79 00 27 00 78 00 16 00 72 00 B2 00 20 0A 00 00 00 00 C0 20 00 E6 68 7E 00 6D 04 80 B0 0A 80 17 60 80 00 90 00 A4 FF F9 00 BB FF EB 00 27 FF 76 00 B2 00 06 0F 00 00 00 00 C2 02 00 89 66 7F 20 08 00 80 42 00 00 A9 06 00 00 83 00 07 FF 7F 00 2F FF 77 00 86 FF 76 00 AE 00 05 1D 00 10 00 00 00 04 00 A7 68 7E 00
+expect IntRndSeed 21 B2
+expect FrameCounter 66
+frame 33
+set HighAngleLR 00
+set HighAngleDU 0F
+set HighDeltaSpeed 00
+expect SunCrd 16 02 81 4E 9D 92 CC 23 09
+expect PlanetCrd 91 0A 00 79 0F 01 A8 33 80
+expect IntRndSeed 21 B2
+expect FrameCounter 65
+frame 34
+set HighAngleLR 00
+set HighAngleDU 0F
+set HighDeltaSpeed 00
+expect SunCrd 16 02 81 C9 0E 92 02 2C 0A
+expect PlanetCrd 91 0A 00 83 0B 01 93 43 80
+expect IntRndSeed 65 87
+expect FrameCounter 64
+frame 35
+set HighAngleLR 00
+set HighAngleDU 0F
+set HighDeltaSpeed 00
+expect SunCrd 16 02 81 37 67 91 D0 2B 0B
+expect PlanetCrd 91 0A 00 A3 06 01 41 53 80
+expect IntRndSeed 65 87
+expect FrameCounter 63
+frame 36
+set HighAngleLR 00
+set HighAngleDU 0F
+set HighDeltaSpeed 00
+expect SunCrd 16 02 81 69 BC 90 DA 30 0C
+expect PlanetCrd 91 0A 00 EB 00 01 A0 62 80
+expect ZSlots 34 0A 80 6A 42 80 11 89 00 00 A1 00 64 00 C8 00 FB 00 A0 00 0D 00 0B 00 C6 00 EA 00 00 C0 00 00 40 00 F0 9D 6A 7F 0C B8 05 80 F6 48 80 20 60 80 00 A7 00 8A 00 79 00 27 00 78 00 16 00 72 00 B2 00 20 0A 00 00 00 00 C0 20 00 E6 68 7E 00 6D 04 80 B0 0A 80 17 60 80 00 90 00 A4 FF F9 00 BB FF EB 00 27 FF 76 00 B2 00 06 0F 00 00 00 00 C2 02 00 89 66 7F 20 08 00 80 42 00 00 A9 06 00 00 83 00 07 FF 7F 00 2F FF 77 00 86 FF 76 00 AE 00 05 1D 00 10 00 00 00 04 00 A7 68 7E 00
+expect IntRndSeed 65 87
+expect FrameCounter 62
+frame 37
+set HighAngleLR 00
+set HighAngleDU 0F
+set HighDeltaSpeed 00
+expect SunCrd 16 02 81 C8 F7 8F D4 1C 0D
+expect PlanetCrd 91 0A 00 42 FA 00 B0 71 80
+expect IntRndSeed 65 87
+expect FrameCounter 61
+frame 38
+set HighAngleLR 00
+set HighAngleDU 0F
+set HighDeltaSpeed 00
+expect SunCrd 16 02 81 1B 33 8F 56 0C 0E
+expect PlanetCrd 91 0A 00 CD F2 00 4D 80 80
+expect IntRndSeed 0F 75
+expect FrameCounter 60
+frame 39
+set HighAngleLR 00
+set HighAngleDU 0F
+set HighDeltaSpeed 00
+expect SunCrd 16 02 81 15 61 8E 52 F0 0E
+expect PlanetCrd 91 0A 00 83 EA 00 7A 8E 80
+expect IntRndSeed 0F 75
+expect FrameCounter 5F
+frame 40
+set HighAngleLR 00
+set HighAngleDU 0F
+set HighDeltaSpeed 00
+expect SunCrd 16 02 81 3E 75 8D 00 BA 0F
+expect PlanetCrd 91 0A 00 6C E1 00 2A 9C 80
+expect ZSlots 34 0A 80 71 20 80 8E 95 00 00 A1 00 51 00 DD 00 F5 00 07 00 32 00 A5 00 DF 00 CF 00 00 C0 00 00 40 00 F0 9D 6A 7F 0C B8 05 80 F6 48 80 20 60 80 00 A7 00 8A 00 79 00 27 00 78 00 16 00 72 00 B2 00 20 0A 00 00 00 00 C0 20 00 E6 68 7E 00 6D 04 80 B0 0A 80 17 60 80 00 90 00 A4 FF F9 00 BB FF EB 00 27 FF 76 00 B2 00 06 0F 00 00 00 00 C2 02 00 89 66 7F 20 08 00 80 42 00 00 A9 06 00 00 83 00 07 FF 7F 00 2F FF 77 00 86 FF 76 00 AE 00 05 1D 00 10 00 00 00 04 00 A7 68 7E 00
+expect IntRndSeed 0F 75
+expect FrameCounter 5E
+frame 41
+set HighAngleLR 00
+set HighAngleDU 0F
+set HighDeltaSpeed 00
+expect SunCrd 16 02 81 84 8C 8C DC 83 10
+expect PlanetCrd 91 0A 00 80 D7 00 61 A9 80
+expect IntRndSeed 0F 75
+expect FrameCounter 5D
+frame 42
+set HighAngleLR 00
+set HighAngleDU 0F
+set HighDeltaSpeed 00
+expect SunCrd 16 02 81 87 8A 8B 06 34 11
+expect PlanetCrd 91 0A 00 E5 CC 00 03 B6 80
+expect IntRndSeed EB FA
+expect FrameCounter 5C
+frame 43
+set HighAngleLR 00
+set HighAngleDU 0F
+set HighDeltaSpeed 00
+expect SunCrd 16 02 81 57 7E 8A 12 E1 11
+expect PlanetCrd 91 0A 00 87 C1 00 F8 C1 80
+expect IntRndSeed EB FA
+expect FrameCounter 5B
+frame 44
+set HighAngleLR 00
+set HighAngleDU 0F
+set HighDeltaSpeed 00
+expect SunCrd 16 02 81 93 78 89 68 74 12
+expect PlanetCrd 91 0A 00 7F B5 00 50 CD 80
+expect ZSlots 34 0A 80 57 03 00 E3 99 00 00 A1 00 3A 00 ED 00 DF 00 3C 00 3D 00 CD 00 E0 00 A3 00 00 C0 00 00 40 00 F0 9D 6A 7F 0C B8 05 80 F6 48 80 20 60 80 00 A7 00 8A 00 79 00 27 00 78 00 16 00 72 00 B2 00 20 0A 00 00 00 00 C0 20 00 E6 68 7E 00 6D 04 80 B0 0A 80 17 60 80 00 90 00 A4 FF F9 00 BB FF EB 00 27 FF 76 00 B2 00 06 0F 00 00 00 00 C2 02 00 89 66 7F 20 08 00 80 42 00 00 A9 06 00 00 83 00 07 FF 7F 00 2F FF 77 00 86 FF 76 00 AE 00 05 1D 00 10 00 00 00 04 00 A7 68 7E 00
+expect IntRndSeed EB FA
+expect FrameCounter 5A
+frame 45
+set HighAngleLR 00
+set HighAngleDU 0F
+set HighDeltaSpeed 00
+expect SunCrd 16 02 81 70 5B 88 67 02 13
+expect PlanetCrd 91 0A 00 D7 A8 00 F4 D7 80
+expect IntRndSeed EB FA
+expect FrameCounter 59
+frame 46
+set HighAngleLR 00
+set HighAngleDU 0F
+set HighDeltaSpeed 00
+expect SunCrd 16 02 81 6B 37 87 C0 77 13
+expect PlanetCrd 91 0A 00 9C 9B 00 CB E1 80
+expect IntRndSeed F5 E1
+expect FrameCounter 58
+frame 47
+set HighAngleLR 00
+set HighAngleDU 0F
+set HighDeltaSpeed 00
+expect SunCrd 16 02 81 0F 0D 86 FD E3 13
+expect PlanetCrd 91 0A 00 E7 8D 00 EB EA 80
+expect IntRndSeed F5 E1
+expect FrameCounter 57

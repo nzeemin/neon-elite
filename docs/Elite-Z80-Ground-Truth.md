@@ -457,6 +457,34 @@ is far above (`CircleCrdY` 91..C9, radius FF, flags 07) and from 21 the
 Z80 returns at `loc_7D48` without drawing; the dot from frame 40 is the
 far Coriolis (slot 0, Z ~ 9900h). Trace lines as for the sun capture.
 
+## Station gate up close, docking (Emu80 capture, 2026-12-03)
+
+`scenarios/CoriolisClose/` from `x-elite-zx/ELITE128-Coriolis-close-Front.SNA`
+with the station's `+21` (`6069`) poked 04 -> 00, same recipe as the planet
+capture (controls 0, speed 5), trace lines with all 7 slots (`6048`, 273
+bytes), `F2C9` and `DA14`. Slot 0 Coriolis (X -18h, Y +16h, Z 01A3h falling
+by 0Ch per frame; nose `+0A/+0C/+0E` = 14/8F/FE), slot 1 Python far off.
+The gate fills the view by frame 13; in frame 21 the ship docks: the view
+is cleared, the docking tunnel runs, frame 22 is the Commander screen.
+Without the poke the station is hostile (`+21` bit 2) and the same approach
+ends in Game Over: `CollisionWithObj` (`loc_EAD8`) kills the player on a
+hostile station whatever the angle. Docking condition there, inside the
+collision box (`iy+1`): nose `+0E` bit 7 set, Z positive, not hostile, and
+2 x `+0A`, 2 x `+0C` (8-bit) < 3Ch -> `ManualDocking` = 1; >= DCh kills,
+in between damages the front shield.
+
+## Station launching Vipers (Emu80 capture, 2026-12-03)
+
+`scenarios/CoriolisLaunch/` from `x-elite-zx/ELITE128-Coriolis-close-Front.SNA`
+(station `+21` = 04: hostile, the player had fired at it) with the speed
+`7044` poked to 0, capture script as for `CoriolisClose`, 60 frames. Vipers
+(`6E1B`) leave the gate into slots 2, 3, 4 at frames 25, 29, 33 (after
+renumbering), `PlayerPirate` goes to 1; frame 38 the slot-3 Viper reaches
+Z = 2Eh and hits the player (energy 0; `CollisionWithObj`). Emu80 stopped
+twice at `731C` after frame 12 with identical state (no game frame in
+between); that stop and its stale picture were removed and the rest
+renumbered (noted in `trace.txt`).
+
 ## Coriolis crash and Game Over debris (Emu80 capture, 2026-12-02)
 
 One run from `x-elite-zx/ELITE128-Coriolis-crashing.SNA` (`autorun=false`):

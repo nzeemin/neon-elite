@@ -3822,7 +3822,7 @@ DASCount: .WORD	0
 ; view bit 0), farther than its collision distance (blueprint field_1) and
 ; not off the view sides; far objects (distance high byte >= field_B) are a
 ; 2x2 XOR dot (objPrnPixel), the rest go through objPrnObj (DrawObject).
-; Not ported yet: left/right views, target lock (ObjInTarget), the
+; Not ported yet: target lock (ObjInTarget), the
 ; ECM-flag clear, explosions (bit 4 of +20h), enemy laser beams, cloaking.
 ; In: R5 = slot. Destroys R0-R5.
 OPRet0:	RETURN
@@ -3864,7 +3864,7 @@ ObjPrnIfVisible:
 	CLR	R1
 	BISB	1(R4), R1		; collision distance
 	CMP	R1, R0
-	BHIS	OPRet			; too close
+	BHIS	OPRet0			; too close
 	MOV	R1, -(SP)
 	MOV	OPSlot, R0		; CrdXProjection = |X| (side: |Z|) / dist
 	ADD	OPXOff, R0
@@ -3882,13 +3882,37 @@ ObjPrnIfVisible:
 	SUB	R0, R1
 	BLO	1$
 	SUB	#100, R1
-	BHIS	OPRet			; (enemy laser not ported)
+	BHIS	OPRet0			; (enemy laser not ported)
 1$:	MOV	OPCrdX, R1		; off the sides?
 	SUB	R0, R1
 	BLO	2$
 	SUB	#200, R1
 	BHIS	OPRet
-2$:	MOV	OPSlot, R5
+; loc_E0B5..loc_E0FA: an aggressive steered object close to the view
+; centre (CrdX + CrdY < 20h, no 8-bit carry) whose nose points away from
+; the view (+0E, side views +0A: |a| >= 40h) stops fleeing: +26 bit 5 off.
+; (ObjInTarget, set on the way when the object covers the centre, is not
+; ported: no target lock yet.)
+2$:	MOV	OPCrdX, R1
+	ADD	OPCrdY, R1		; d = b + c
+	CMP	R1, #400
+	BHIS	12$			; carry
+	MOV	OPSlot, R5
+	BITB	#100, 32.(R5)		; +20 bit 6: steered
+	BEQ	12$
+	BITB	#4, 33.(R5)		; +21 bit 2: aggressive
+	BEQ	12$
+	MOVB	14.(R5), R0		; +0E (front/rear view)
+	BITB	#2, WhatOnScreen
+	BEQ	11$
+	MOVB	10.(R5), R0		; +0A (left/right view)
+11$:	BIC	#177600, R0		; and 7Fh
+	CMP	R0, #100
+	BLO	12$
+	CMP	R1, #40
+	BHIS	12$
+	BICB	#40, 38.(R5)		; res 5, (ix+26h)
+12$:	MOV	OPSlot, R5
 	BITB	#20, 32.(R5)		; destroyed: explosion not ported
 	BNE	OPRet
 	MOV	OPDist, R0		; far: a dot
