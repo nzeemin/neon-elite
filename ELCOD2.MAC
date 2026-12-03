@@ -2066,14 +2066,19 @@ L7D39:	CMP	R0, #120.		; !!MUT-ARG!! compare X with 0x78
 	TST	R1			; check Y comparison result
 	BEQ	L7D7E			; Y >= 0x40: jump
 	BR	L7D56			; Y < 0x40: jump
-L7D48:	BCC	PrnClipRetN		; Y >= 0x40: exit clipping
+; After the Z80's ex af,af' the flags are those of "cp 40h" on Y (C: R1)
+; and "bit 3,e" (Z: flag bit 3 clear), not of the X compare (bug #26).
+L7D48:	TST	R1			; ret nc: Y >= 0x40: exit clipping
+	BEQ	PrnClipRetN
 	BR	L7D7E			; Y < 0x40: jump
 L7D4B:	BCC	PrnClipRetN		; X >= 0x78: exit clipping
-L7D4C:	CMP	R4, #64.		; restore Y offset vs 0x40 flags
-	BEQ	L7D53			; Y == 0x40: jump
-	BCC	L7DAE			; Y >= 0x40: jump
+L7D4C:	BIT	#10, R5			; jr z: bit 3 clear
+	BEQ	L7D53
+	TST	R1			; jr nc: Y >= 0x40
+	BEQ	L7DAE
 	BR	L7D6B			; Y < 0x40: jump
-L7D53:	BCC	PrnClipRetN		; Y >= 0x40: exit clipping
+L7D53:	TST	R1			; ret nc: Y >= 0x40: exit clipping
+	BEQ	PrnClipRetN
 	BR	L7DAE			; Y < 0x40: jump
 L7D56:	MOV	R3, R0			; R0 = X offset
 	ADD	R2, R0			; R0 = X offset + Radius
@@ -5330,6 +5335,20 @@ StepAllMove:
 	CALL	ObjMoveAll
 	CALL	TunnelClear
 	JMP	DrawAllSlots
+
+; Flight with everything ported: sun and planet move, every slot moves by
+; itself; the view shows the objects, the sun and the planet.
+StepFlight:
+	CALL	CalcCrdSunPlanet
+	CALL	ObjMoveAll
+	CALL	TunnelClear
+	CALL	DrawAllSlots
+	MOV	#SunCrd, R5
+	CALL	CalcPrnCrdSun
+	TST	R0
+	BEQ	1$
+	CALL	PrnCircleFill
+1$:	JMP	StepDrawPlanet
 
 ; CalcOnePrnCrdSun: one screen offset = crd / Z as an 8-bit value.
 ; In: R0 = crd hi:med (hi without sign), R1 = crd low << 8,

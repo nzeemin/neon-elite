@@ -119,6 +119,8 @@ Masks apply to both. A frame passes when the pixel sets are equal.
 
 ## Scenarios
 
+Planned ones (SNAs to prepare): `docs/Scenario-Wishlist.md`.
+
 | Scenario | No. | Step | Frames | Checks |
 |---|---|---|---|---|
 | `PlanetProj` | 1 | `StepPlanetProj` | `PlanetFlight`, 33 | projection only: `PlanetCrd` set per frame, `CircleCrdY/X/Flg/Radius` expected |
@@ -133,3 +135,4 @@ Masks apply to both. A frame passes when the pixel sets are equal.
 | `SunFrontEdges` | 10 | `StepSunPlanet` | `SunFront2`, 8 of 45 | sun crossing the top edge (1-7) and, rolled round, the bottom edge (22-31); each checked frame sets `SunCrd`/`PlanetCrd` from the previous trace line, so frames can be skipped |
 | `CoriolisCrash` | 11 | `StepAllMove` | `CoriolisCrash`, 8 of 19 | flying into the station at speed 22h: its edges clipped as it fills the front view; each frame sets the 5 slots, seed, `FrameCounter`, `PlayerPirate` from the previous line |
 | `Shipwreck` | 12 | `StepAllMove` | `Shipwreck`, 9 of 30 | the Game Over loop: cargo and two alloys pieces drift apart; same per-frame setting; "Game Over" text masked |
+| `PlanetClose` | 13 | `StepFlight` | `PlanetClose`, 47 | the planet fills the front view; pitching (DU 0F from frame 3) its edge rises from the bottom (4-20), then the far Coriolis is a 2x2 dot (40-47); sun, planet and 4 slots move; circle values checked at 17-23 (bug #26) |

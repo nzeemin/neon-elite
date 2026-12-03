@@ -445,6 +445,18 @@ the slots are not in the view.
 crossing the top edge), frame 1 still, 2-45 roll LR = 0F: the sun swings
 down the left side and crosses the bottom edge around frames 22-31.
 
+## Planet filling the front view (Emu80 capture, 2026-12-03)
+
+`scenarios/PlanetClose/` from `x-elite-zx/ELITE128-Planet-close-Front.SNA`,
+same recipe as "Sun in the front view" (NOP `728D`/`730A`/`7313`, controls
+poked into `7042/7043` before each frame), DU = 0F from frame 3 (S/X pitch;
+rolling with N/M keeps the planet off the edges). 48 frames: the planet
+centre starts on screen with the whole view inside the circle (nothing
+drawn), the edge rises from the bottom (4-20), from frame 17 the centre
+is far above (`CircleCrdY` 91..C9, radius FF, flags 07) and from 21 the
+Z80 returns at `loc_7D48` without drawing; the dot from frame 40 is the
+far Coriolis (slot 0, Z ~ 9900h). Trace lines as for the sun capture.
+
 ## Coriolis crash and Game Over debris (Emu80 capture, 2026-12-02)
 
 One run from `x-elite-zx/ELITE128-Coriolis-crashing.SNA` (`autorun=false`):
