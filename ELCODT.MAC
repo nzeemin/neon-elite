@@ -351,15 +351,11 @@ StepAllMove:
 ; itself; the view shows the objects, the sun and the planet.
 StepFlight:
 	CALL	CalcCrdSunPlanet
-	CALL	ObjMoveAll
+	CALL	CalcCrdCoriolis
 	CALL	TunnelClear
-	CALL	DrawAllSlots
-	MOV	#SunCrd, R5
-	CALL	CalcPrnCrdSun
-	TST	R0
-	BEQ	1$
-	CALL	PrnCircleFill
-1$:	JMP	StepDrawPlanet
+	CALL	PrnSunPlanet		; as GameMain: sun/planet before the objects
+	CALL	ObjMoveAll		; (XOR lines over a big sun need this order)
+	JMP	DrawAllSlots
 .ENDC
 ; === END TEST ===
 

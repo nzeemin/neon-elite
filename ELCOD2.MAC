@@ -3881,6 +3881,14 @@ OPPy:	.WORD	0
 ; In: R5 = slot. Destroys R0-R5.
 ;==============================================================================
 ObjMove:
+	CALL	ReCalcCrdObj
+	JMP	OMCorr
+
+; ReCalcCrdObj -- Z80 ReCalcCrdObj: the player's turn and speed move the
+; object, too far away = gone, axes turned, own turn, acceleration, move
+; along its axis. Called by ObjMove and CalcCrdCoriolis.
+; In: R5 = slot. Destroys R0-R5.
+ReCalcCrdObj:
 	MOV	R5, OMSlot
 	CALL	CalcNewCrdObj_Pl	; player's turn and speed move the object
 	MOV	OMSlot, R5
@@ -3956,8 +3964,9 @@ ObjMove:
 	INC	OMK
 	CMP	OMK, #3
 	BLO	4$
-	BR	OMCorr
-OMGone:	CLRB	34.(R5)			; +22 = 0: slot free
+	RETURN
+OMGone:	CLRB	34.(R5)			; +22 = 0: slot free (OffTargetMissiles
+	RETURN				; not ported: no missiles)
 OMCorr:	CALL	OMGetOrient
 	CALL	CorrOrthogonalizeV2	; CorrAxirY_SKO
 	MOV	#ObjSlot_Orient+0, R3
@@ -4163,6 +4172,8 @@ nBeepFX:	.BYTE	0
 DamageRearShield: .BYTE	0
 DamageFrontShield: .BYTE 0
 PlayerPirate:	.BYTE	0
+JDriveCoriolis:	.BYTE	0		; Z80 J_Drive_Coriolis (7078): 0 = J drive blocked
+TypeOfPrint:	.BYTE	0		; Z80 TypeOfPrint: <>0 lines plot with XOR (big sun)
 JDriveReady4:	.BYTE	0		; Z80 J_Drive_Ready4
 	.EVEN
 IntRndSeed:	.WORD	0		; Z80 word_ED35
@@ -4170,12 +4181,73 @@ LenVector:	.WORD	0
 DeltaCrd:	.BLKW	3		; Z80 deltaCrdX/Y/Z: bit 15 sign + magnitude
 ObjSpawnReq:	.WORD	0		; ObjSpawn calls (debug)
 
+; CalcCrdCoriolis -- Z80 CalcCrdCoriolis (GameMain, after CalcCrdSunPlanet):
+; while J_Drive_Coriolis <> 0 (or once the station slot is empty, which sets
+; it to FF) the station slot moves with the player even though it is not
+; in space (+22 = 0, MoveAllObjects skips it); when its X, Y and Z hi bytes
+; reach 0 and +26 bit 7 is clear, the station appears (+22 = F0) and the
+; J drive is blocked.
+; Destroys R0-R5.
+CalcCrdCoriolis:
+	MOV	#ZSlots, R5
+	TSTB	JDriveCoriolis
+	BNE	1$
+	TSTB	34.(R5)
+	BNE	9$			; station in space: MoveAllObjects moves it
+	MOVB	#377, JDriveCoriolis
+1$:	CALL	ReCalcCrdObj
+	MOV	#ZSlots, R5
+	BITB	#177, 2(R5)
+	BNE	9$
+	BITB	#177, 5(R5)
+	BNE	9$
+	BITB	#177, 8.(R5)
+	BNE	9$
+	TSTB	38.(R5)			; +26 bit 7
+	BMI	9$
+	CLRB	JDriveCoriolis		; station near: J drive off
+	MOVB	#360, 34.(R5)		; +22 = F0
+9$:	RETURN
+
+; PrnSunPlanet -- Z80 PrnSunPlanet (elite.asm, 74BE) without the nova
+; (CorrData4Nova): the sun as a filled circle, then the planet outline.
+; TypeOfPrint = 1 when the sun was drawn with radius >= 28h (ObjMoveAll
+; then switches the line plotting to XOR), else 0.
+; Destroys R0-R5.
+PrnSunPlanet:
+	CLRB	TypeOfPrint
+	MOV	#SunCrd, R5
+	CALL	CalcPrnCrdSun
+	TST	R0
+	BEQ	1$
+	CALL	PrnCircleFill
+	CMPB	CircleRadius, #40.	; cp 28h
+	BLO	1$
+	MOVB	#1, TypeOfPrint
+1$:	MOV	#PlanetCrd, R5
+	CALL	CalcPrnCrdSun
+	TST	R0
+	BEQ	2$
+	JMP	PrnCircleNoFill
+2$:	RETURN
+
 ; ObjMoveAll -- Z80 MoveAllObjects for the ported parts: FrameCounter,
 ; nMissileObj, then per used slot (inverse number 8, 7, ...) the
 ; ReactionObject schedule ((inverse xor FrameCounter) & 3 = 0 for steered
 ; objects) and ObjMove. Drawing is separate (DrawAllSlots).
 ; Destroys R0-R5.
 ObjMoveAll:
+; Z80 MoveAllObjects (loc_DA29): lines plot with `or c`, or with `xor c`
+; when TypeOfPrint <> 0 (big filled sun, PrnSunPlanet) -- patched into the
+; four stepping loops; the mode stays until the next ObjMoveAll.
+	MOV	#050013, R0		; BIS R0, (R3)
+	TSTB	TypeOfPrint
+	BEQ	1$
+	MOV	#074013, R0		; XOR R0, (R3)
+1$:	MOV	R0, LOPDV
+	MOV	R0, LOPUV
+	MOV	R0, LOPDH
+	MOV	R0, LOPUH
 	DECB	FrameCounter		; = 0: CallFunctionObj spawn, not ported
 	CLRB	DamageRearShield
 	CLRB	DamageFrontShield
@@ -4183,13 +4255,13 @@ ObjMoveAll:
 	CLR	R0
 	MOV	#ZSlots+ZSLOTLEN, R5
 	MOV	#NZSLOTS-1, R1
-1$:	TSTB	34.(R5)
+5$:	TSTB	34.(R5)
 	BEQ	2$
 	BITB	#100, 32.(R5)		; +20 bit 6: steered
 	BEQ	2$
 	INC	R0
 2$:	ADD	#ZSLOTLEN, R5
-	SOB	R1, 1$
+	SOB	R1, 5$
 	MOVB	R0, nMissileObj
 	MOV	#ZSlots, OMASlot
 	MOV	#8., OMAInv
@@ -6455,7 +6527,8 @@ PrnLineDown2Up_vert:
 10$:	MOV	R1, R0
 	ASL	R0
 	MOV	PixelWordMask(R0), R0
-	BIS	R0, (R3)		; plot (plain OR, matching Z80's `or c`)
+LOPDV = .				; (not a label: keeps the 10$ scope)
+	BIS	R0, (R3)		; !!MUT-CMD!! BIS (`or c`) or XOR (`xor c`), see ObjMoveAll
 	DEC	R2
 	BEQ	99$
 	ADD	R4, R5
@@ -6473,7 +6546,8 @@ PrnLineUp2Down_vert:
 10$:	MOV	R1, R0
 	ASL	R0
 	MOV	PixelWordMask(R0), R0
-	BIS	R0, (R3)
+LOPUV = .				; (not a label: keeps the 10$ scope)
+	BIS	R0, (R3)		; !!MUT-CMD!! BIS (`or c`) or XOR (`xor c`), see ObjMoveAll
 	DEC	R2
 	BEQ	99$
 	ADD	R4, R5
@@ -6494,7 +6568,8 @@ PrnLineDown2Up_hor:
 10$:	MOV	R1, R0
 	ASL	R0
 	MOV	PixelWordMask(R0), R0
-	BIS	R0, (R3)
+LOPDH = .				; (not a label: keeps the 10$ scope)
+	BIS	R0, (R3)		; !!MUT-CMD!! BIS (`or c`) or XOR (`xor c`), see ObjMoveAll
 	DEC	R2
 	BEQ	99$
 	ADD	R4, R5
@@ -6512,7 +6587,8 @@ PrnLineUp2Down_hor:
 10$:	MOV	R1, R0
 	ASL	R0
 	MOV	PixelWordMask(R0), R0
-	BIS	R0, (R3)
+LOPUH = .				; (not a label: keeps the 10$ scope)
+	BIS	R0, (R3)		; !!MUT-CMD!! BIS (`or c`) or XOR (`xor c`), see ObjMoveAll
 	DEC	R2
 	BEQ	99$
 	ADD	R4, R5
@@ -6797,14 +6873,20 @@ PrintObject:
 ; FIRST vertex with its sign in bits2-3. The order matters for pixel-exact
 ; output: the line is walked from a fixed end with the fraction seeded at
 ; 0x80, so swapping the ends shifts where the minor-axis steps fall.
+; GetPrnCrdVertex returns Z from `bit 7` of the sign byte: an endpoint
+; marked 0xFF (behind the viewer) skips the edge (`jr nz`, both vertices).
 	MOV	#TablSgnPrnVertex, R1
 	ADD	PO_Idx2, R1
 	CLR	R4
 	BISB	(R1), R4		; R4 bits0-1 = second vertex's sign
+	BIT	#200, R4
+	BNE	20$			; not printable -- next edge
 	MOV	#TablSgnPrnVertex, R1
 	ADD	PO_Idx1, R1
 	CLR	R0
 	BISB	(R1), R0
+	BIT	#200, R0
+	BNE	20$			; not printable -- next edge
 	ASL	R0
 	ASL	R0			; first vertex's sign into bits2-3
 	BIS	R0, R4
