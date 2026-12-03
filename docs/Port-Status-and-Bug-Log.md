@@ -16,8 +16,8 @@ algorithm notes).
   auto-centring) + `CalcAngSpeed4Prn` (angle/speed part), then
   `CalcCrdSunPlanet`, view clear and the planet circle. Checked by the user
   in NeonBTL: roll and pitch work (feel not ideal until real key state, see
-  open items); speed keys not checked yet. The sun is drawn too (filled, not yet at the
-  view's side edges); no stars, double buffer.
+  open items); speed keys not checked yet. The sun is drawn too (filled, also at the
+  view's side edges since 2026-12-03); no stars, double buffer.
 - **2026-12-02: sun/planet motion is exact.** `CalcCrdSunPlanet` /
   `CalcNewCrdObj_Pl` / `CalcNewCrdNobj` / `MultAx2Sign` (Z80 same names,
   `Mult_Ax2_sign`) move `SunCrd`/`PlanetCrd` by `HighAngleLR/DU` and
@@ -80,10 +80,18 @@ algorithm notes).
   between set to colour 1), `PrnCircleFill` now passes the radius in `R2`;
   step `StepSunPlanet` (Z80 `PrnSunPlanet` without the nova). Scenario 9
   (`SunFront`): 40/40 frames while rolling; scenario 10 (`SunFrontEdges`): sun
-  crossing the top and bottom edges, 8/8 (the row limits clip it). Not ported: the fill paths
-  that clip at the side edges (`half_lClip_Fill`, `half_rClip_Fill`, the
-  `FillCircle` branches in `sub_7ED8`/`sub_7F5F`), `TypeOfPrint`, the nova
+  crossing the top and bottom edges, 8/8 (the row limits clip it). Not ported: `Fill_Up`/`Fill_Down`
+  (a filled circle crossing both side edges fills the whole rows beyond its
+  chord; Neon runs the `NoFillBuff*` dry run there), `TypeOfPrint`, the nova
   (`CorrData4Nova`).
+- **2026-12-03: sun at the side edges is pixel-exact.** `ClipRFill`/`ClipLFill`
+  (Z80 `half_rClip_Fill`/`half_lClip_Fill`): each row ORs the run on the
+  visible side and fills up to the screen-side word (right: up to column 30,
+  column 31 = `l` not written; left: from column 1); hand-over to the
+  two-sided fill loop at `HNF8191`/`HNF81D1` (`loc_8191`/`loc_81D1`). The
+  fill-mode edges of `CalcAddr_rClip` (l = column 31, c = 0), `CalcAddr_lClip`
+  (b = FFh) and `CalcAddr_lrClip2` (c = 0, b = FFh) are ported too. Scenario 16
+  (`SunOnEdge`): 44/44.
 - **2026-12-02: hyperjump tunnel is pixel-exact.** `HyperTunnel` (Z80
   `sub_79A3`, hyperjump settings) matches all 66 Spectrum frames
   (`x-elite-zx/HyperJump/01..66.PNG`) pixel for pixel; it plays after the

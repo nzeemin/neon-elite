@@ -1883,7 +1883,11 @@ ClipBothHalf:
 	BIC	#77, R2			; row start (rows are 64 bytes, aligned)
 	ADD	ZC_LCol2, R2		; left word: column 1 (map: 0) (Z80 e)
 	MOV	#1, R4			; left mask: leftmost pixel (Z80 b = 80h)
-	CLR	R5			; hl' = 0
+	TST	FillCircle		; CalcAddr_lrClip2 filled: c = 0, b = FFh
+	BNE	5$
+	CLR	R1
+	MOV	#052525, R4
+5$:	CLR	R5			; hl' = 0
 	MOV	CircleDeltaY, NoClipE	; de' = 0:deltaY
 	CLR	R0
 	BISB	CircleCrdXtemp, R0
@@ -1937,6 +1941,9 @@ CalcCatet:
 ; State as in halfNoClipNoFill: R2/R4 left word/mask, R3/R1 right word/mask,
 ; R5 = hl', NoClipE = de', NoClipC = bc' (8-bit c', b' = FFh), CircleDrawY.
 ClipRHalf:
+	TST	FillCircle		; half_rClip_Down/Up: FillCircle = 0 -> Fill
+	BNE	1$
+	JMP	ClipRFill
 ; main loop (loc_86B4): plot left, step a row
 1$:	MMODE5
 	BIS	R4, (R2)
@@ -2016,7 +2023,10 @@ ClipRHalf:
 ; screen, so only the RIGHT point is plotted until c' reaches A', then the
 ; ordinary two-sided loop takes over. Mirror image of ClipRHalf.
 ClipLHalf:
-	CMP	CircleDrawY, CircleYtop	; Z80 entry check: start row inside the view
+	TST	FillCircle		; half_lClip_Down/Up: FillCircle = 0 -> Fill
+	BNE	97$
+	JMP	ClipLFill
+97$:	CMP	CircleDrawY, CircleYtop	; Z80 entry check: start row inside the view
 	BLT	98$
 	CMP	CircleDrawY, CircleYbot
 	BLE	1$
@@ -2095,6 +2105,160 @@ ClipLHalf:
 	CMP	CircleDrawY, CircleYbot
 	BLE	10$
 99$:	RETURN
+
+; ClipRFill -- Z80 half_rClip_Fill (elite.asm:6983): the right side is off
+; screen. Each row ORs the left run b (R4) into the left word and fills the
+; words strictly between it and the right word l (R3) with colour 1; l itself
+; is not written (CalcAddr_rClip: column 31). Bresenham and x-steps as in
+; ClipRHalf, the run narrowing as in halfNoClipFill (srl b; b = 7Fh on the
+; next word); when c' reaches A' the two-sided fill loop takes over
+; (loc_83B7 -> loc_8191, loc_83BB -> loc_81D1).
+ClipRFill:
+	CALL	ClipFillChk		; start row inside the view?
+	BCS	99$
+1$:	CALL	CRFRow			; loc_8349
+	CALL	HNFStepY
+	BCS	99$
+	ADD	NoClipE, R5		; loc_8390
+	INCB	NoClipE
+	ADD	NoClipE, R5
+	TST	R5
+	BMI	1$
+	TST	R4			; srl b / jr nc
+	BNE	2$
+	ADD	#2, R2			; loc_83AE: inc e, l = e -> done
+	CMP	R2, R3
+	BEQ	99$
+	MOV	#052524, R4		; b = 7Fh
+	BR	3$
+2$:	ASL	R4
+	ASL	R4
+3$:	ADD	NoClipC, R5		; loc_839D
+	INCB	NoClipC
+	CMPB	NoClipC, ZC_Ap
+	BNE	4$
+	JMP	HNF8191
+4$:	ADD	NoClipC, R5
+	TST	R5
+	BMI	1$
+10$:	TST	R4			; loc_83CE: srl b
+	BNE	11$
+	ADD	#2, R2			; loc_83C5
+	CMP	R2, R3
+	BEQ	99$
+	MOV	#052524, R4
+	BR	12$
+11$:	ASL	R4
+	ASL	R4
+12$:	ADD	NoClipC, R5		; loc_83D2
+	INCB	NoClipC
+	BEQ	99$
+	CMPB	NoClipC, ZC_Ap
+	BNE	13$
+	JMP	HNF81D1
+13$:	ADD	NoClipC, R5
+	TST	R5
+	BPL	10$
+	ADD	NoClipE, R5
+	INCB	NoClipE
+	ADD	NoClipE, R5
+	CALL	CRFRow
+	CALL	HNFStepY
+	BCC	10$
+99$:	RETURN
+
+; ClipLFill -- Z80 half_lClip_Fill (elite.asm:6718): mirror image. Each row
+; ORs the right run c (R1) into the right word and fills from the left word
+; e (R2, column 1, included) up to the right word with colour 1. Before
+; handing over to the two-sided loop the Z80 also stops when l = e
+; (loc_82AD, loc_82B7).
+ClipLFill:
+	CALL	ClipFillChk
+	BCS	99$
+1$:	CALL	CLFRow			; loc_8240
+	CALL	HNFStepY
+	BCS	99$
+	ADD	NoClipE, R5		; loc_8285
+	INCB	NoClipE
+	ADD	NoClipE, R5
+	TST	R5
+	BMI	1$
+	TST	R1			; sla c / jr nc
+	BNE	2$
+	SUB	#2, R3			; loc_82A3: dec l, l < e -> done
+	CMP	R3, R2
+	BLO	99$
+	MOV	#012525, R1		; c = FEh
+	BR	3$
+2$:	ASR	R1
+	ASR	R1
+3$:	ADD	NoClipC, R5		; loc_8292
+	INCB	NoClipC
+	CMPB	NoClipC, ZC_Ap
+	BNE	4$
+	CMP	R3, R2			; loc_82AD
+	BEQ	99$
+	JMP	HNF8191
+4$:	ADD	NoClipC, R5
+	TST	R5
+	BMI	1$
+10$:	TST	R1			; loc_82D1: sla c
+	BNE	11$
+	SUB	#2, R3			; loc_82C7
+	CMP	R3, R2
+	BLO	99$
+	MOV	#012525, R1
+	BR	12$
+11$:	ASR	R1
+	ASR	R1
+12$:	ADD	NoClipC, R5		; loc_82D5
+	INCB	NoClipC
+	BEQ	99$
+	CMPB	NoClipC, ZC_Ap
+	BNE	13$
+	CMP	R3, R2			; loc_82B7
+	BEQ	99$
+	JMP	HNF81D1
+13$:	ADD	NoClipC, R5
+	TST	R5
+	BPL	10$
+	ADD	NoClipE, R5
+	INCB	NoClipE
+	ADD	NoClipE, R5
+	CALL	CLFRow
+	CALL	HNFStepY
+	BCC	10$
+99$:	RETURN
+
+; Entry check of half_l/rClip_Fill: C = 1 when the start row is outside
+; the view (the Z80 pops its return and draws nothing).
+ClipFillChk:
+	CMP	CircleDrawY, CircleYtop
+	BLT	1$
+	CMP	CircleDrawY, CircleYbot
+	BGT	1$
+	CLC
+	RETURN
+1$:	SEC
+	RETURN
+
+; CRFRow: left run ORed, words after it up to (not incl.) R3 set to colour 1.
+; CLFRow: right run ORed, words from R2 up to (not incl.) R3 set.
+CRFRow:	MMODE5
+	BIS	R4, (R2)
+	MOV	R2, R0
+	BR	CFRow1
+CLFRow:	MMODE5
+	BIS	R1, (R3)
+	MOV	R2, R0
+	BR	CFRow2
+CFRow1:	ADD	#2, R0
+CFRow2:	CMP	R0, R3
+	BHIS	CFRowE
+	MOV	#052525, (R0)
+	BR	CFRow1
+CFRowE:	MMODE1
+	RETURN
 
 ; The Z80 keeps the A' value of each path in AF', and two paths
 ; (loc_7EE2/sub_7ED8) feed the CARRY that was sitting in AF' into CalcCatet.
@@ -2298,7 +2462,12 @@ CalcAddrrClip:
 	CALL	CalcLeftAddrCircle
 	MOV	R2, R3
 	BIC	#77, R3
-	ADD	ZC_RCol2, R3
+	TST	FillCircle
+	BNE	1$
+	ADD	#76, R3			; filled: l = column 31 (or 1Fh, not patched), c = 0
+	CLR	R1
+	RETURN
+1$:	ADD	ZC_RCol2, R3
 	MOV	#040000, R1
 	RETURN
 
@@ -2318,7 +2487,10 @@ CalcAddrlClip:
 	BIC	#77, R2
 	ADD	ZC_LCol2, R2
 	MOV	#1, R4
-	RETURN
+	TST	FillCircle
+	BNE	1$
+	MOV	#052525, R4		; filled: b = FFh
+1$:	RETURN
 
 ; SetVars4Circle + the hl'/d'/b' part of half_*Clip_Up/Down.
 ; Out: R2 = radius. Also sets CircleDrawY to the centre row.
@@ -2444,7 +2616,7 @@ HNF1:	CALL	HNFRow
 	BCS	HNFExit
 	ADD	NoClipC, R5		; loc_818E: inc c without the wrap test
 	INCB	NoClipC
-	ADD	NoClipC, R5
+HNF8191:ADD	NoClipC, R5		; loc_8191 (entry from ClipRFill/ClipLFill)
 	TST	R5
 	BMI	HNF1
 ; loc_81C4: x-steps on the same row
@@ -2453,7 +2625,7 @@ HNF2:	CALL	HNFStepX		; (loc_81B2, loc_81BB)
 	ADD	NoClipC, R5
 	INCB	NoClipC
 	BEQ	HNFExit			; arc complete
-	ADD	NoClipC, R5
+HNF81D1:ADD	NoClipC, R5		; loc_81D1 (entry from ClipRFill/ClipLFill)
 	TST	R5
 	BPL	HNF2
 	ADD	NoClipE, R5		; Y Bresenham, draw the row, next row

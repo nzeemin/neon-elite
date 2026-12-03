@@ -473,6 +473,18 @@ collision box (`iy+1`): nose `+0E` bit 7 set, Z positive, not hostile, and
 2 x `+0A`, 2 x `+0C` (8-bit) < 3Ch -> `ManualDocking` = 1; >= DCh kills,
 in between damages the front shield.
 
+## Sun on the side edges (Emu80 capture, 2026-12-03)
+
+`scenarios/SunOnEdge/` from `x-elite-zx/ELITE128-SunOnEdge-Front.SNA`, same
+capture recipe as `CoriolisClose` (no pokes), 72 frames: 1-2 still, then roll
+LR = 0F. Sun radius 0Ch (`7C3A` flags 0C-0F); it leaves the left edge, goes
+round via the bottom edge, is on the right edge around frames 25-33 and back
+on the left around 56 (one full turn of the roll in ~55 frames). Filled
+side-edge clipping in the Z80: `CalcAddr_rClip` with `FillCircle` = 0 parks
+`l` on column 31 (`or 1Fh`, not patched for the map) with c = 0;
+`half_rClip_Fill` fills the bytes strictly between `e` and `l`;
+`half_lClip_Fill` fills from `e` (column 1) up to `l`.
+
 ## Station launching Vipers (Emu80 capture, 2026-12-03)
 
 `scenarios/CoriolisLaunch/` from `x-elite-zx/ELITE128-Coriolis-close-Front.SNA`
