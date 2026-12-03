@@ -12,7 +12,7 @@ import scen2mac                      # noqa: E402
 import scencmp                       # noqa: E402
 from PIL import Image                # noqa: E402
 
-MAC = os.path.join(ROOT, 'ELCOD2.MAC')
+MAC = os.path.join(ROOT, 'ELCODT.MAC')
 PASS_PNG = os.path.join(HERE, 'scen_pass.png')
 # Result screen region holding the three numbers (PNG pixels): x0,y0,x1,y1
 RESULT_BOX = (320, 76, 480, 102)
@@ -24,7 +24,7 @@ def set_switch(value):
         data = f.read()
     new, n = re.subn(rb'(?m)^(SCENARIO\s*=\s*)\d+\.?', rb'\g<1>' + (str(value) + ('.' if value else '')).encode(), data, count=1)
     if n != 1:
-        raise SystemExit('SCENARIO line not found in ELCOD2.MAC')
+        raise SystemExit('SCENARIO line not found in ELCODT.MAC')
     if new != data:
         with open(MAC, 'wb') as f:
             f.write(new)

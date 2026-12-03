@@ -10,8 +10,8 @@ frame) and pictures (the 3D view, pixel for pixel).
 |---|---|---|
 | `scenarios/NN-Name.txt` | repo | the scenario: step routine, initial state, per-frame sets and expects |
 | `tools/scen2mac.py` | repo | `NN-Name.txt` -> `SCENnn.MAC` (MACRO-11 data, `nn` = the two-digit number at the start of the file name); takes the file or a number; `--all` regenerates every `scenarios/NN-*.txt`. The generated files are not committed (`.gitignore`): `runscen.py` regenerates its file on every run; for a plain `!compilelink.bat` with `SCENARIO = n`, run `python tools/scen2mac.py n` first |
-| `RunScenario` (`SCENARIO = n`) | `ELCOD2.MAC` tests area | loads the state, runs the frames, counts mismatches |
-| `Step<Name>` routines | `ELCOD2.MAC`, "SCENARIO STEP ROUTINES" | one game frame of the ported pieces: move, clear view, draw |
+| `RunScenario` (`SCENARIO = n`) | `ELCODT.MAC` | loads the state, runs the frames, counts mismatches |
+| `Step<Name>` routines | `ELCODT.MAC`, "SCENARIO STEP ROUTINES" (scenario builds only) | one game frame of the ported pieces: move, clear view, draw |
 | `tools/runscen.py` | repo | generate, build, run headless, compare screenshots, report |
 | `scenarios/Name/frameNN.png` (+ `trace.txt`) | repo | a capture: ZX frames, 256x192 crops, `NN` = frame number, and the capture data scenarios are generated from. A folder without a number; each capture is stored once and shared by the scenarios that name it with `capture Name` |
 
@@ -55,7 +55,7 @@ frame 2
 - **Limit: 8 KB of test data** (`ScnInit` + `ScnData`, as counted by
   `scen2mac.py`, which refuses more). Check fewer frames or smaller records
   rather than raising it.
-  The program itself has grown to ~101000, so with the build's 120000 limit only about 7.5 KB really fit (scenario 15 had to drop to 7.1 KB); the next step is leaving the UI screens (ELCOD3.MAC) out of scenario builds.
+  The program itself has grown to ~101000, so with the build's 120000 limit only about 7.5 KB fit with the UI screens in. Scenario builds therefore leave `ELCOD3.MAC` out (`.IF EQ SCENARIO` in `ELCOD1.MAC`; the UI symbols the rest of the code calls become stubs on one `RETURN`), which gives ~4.9 KB back: the 8 KB data limit holds again. A new call from game code into `ELCOD3.MAC` needs its label added to that stub list.
 
 ## SCENnn.MAC (generated)
 
