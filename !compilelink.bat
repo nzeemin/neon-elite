@@ -52,7 +52,7 @@ rem Reuse VERSIO.MAC to pass parameters into ELBOOT.MAC
 echo ELLZSZ = %codelzsize%. >> VERSIO.MAC
 
 REM echo Compiling ELBOOT
-tools\macro11.exe ELBOOT.MAC -l ELBOOT.lst -o ELBOOT.obj -rt11 -se -m SYSMAC.SML
+tools\macro11.exe ELBOOT.MAC -l ELBOOT.lst -o ELBOOT.obj -rt11 -se -yus -m SYSMAC.SML
 if errorlevel 1 goto :Failed
 findstr /RC:"^[ABDEILMNOPQRTUZ\*] " ELBOOT.lst
 if %errorlevel%==0 goto :Failed

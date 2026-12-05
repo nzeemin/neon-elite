@@ -192,6 +192,11 @@ STBOOT:
 	MOV	#PALCOM, @#177530
 	NOP				;!
 
+; Saturn loading picture (ELBSAT.MAC), drawn while the screen is still
+; at 100000 (UR4/UR5); it stays on screen while the game loads
+	CALL	SatClear
+	CALL	Draw_Saturn
+
 ; Switch back to normal memory mode
 	MOV	@#BTUR4, @#161230
 	MOV	@#UR5BAK, @#161232
@@ -222,7 +227,7 @@ VIEW:	.WORD	4		; VWCRE command
 
 BTUR4:	.WORD	0		; Original UR4 value (ELBOOT only: ARCRE maps the screen
 				; into UR4/UR5 at 100000, the game into UR5/UR6)
-	.BLKW	8.	;!!! Chosen so that VARS = 001750, START = 002000 (see ELBOOT.MAP)
+	.BLKW	4.	;!!! Chosen so that VARS = 001750, START = 002000 (see ELBOOT.MAP)
 
 ;------------------------------------------------------------------------------
 ; These variables will be available to the main program
@@ -258,8 +263,9 @@ FINISH:
 
 PALCOM:	.WORD	15.		; PLCRE command
 	.WORD	1+140000	; VM2 + PL3
-	.BYTE	003,000,000,000,003,377,000,377
-	.BYTE	003,000,377,377,003,303,037,377
+	.BYTE	000,000,000,000,000,377,000,377	; colour bytes GGGRRRBB; colour 0
+	.BYTE	000,000,377,377,000,266,024,377	; (background) = 000 black,
+					; 1 = 266 grey ~71% (G5 R5 B2), 2 = 024 red ~71%
 	.BYTE	000,000,000,000,000,000,000,000
 	.BYTE	377,377,377,377,377,377,377,377
 
@@ -329,8 +335,13 @@ FAREA:	.BLKW	10
 
 ;------------------------------------------------------------------------------
 
+.INCLUDE /ELBSAT.MAC/		; Saturn loading picture (runs before the load)
+
 .INCLUDE /ELC3LZ.MAC/		; UI overlay
 .INCLUDE /ELC4LZ.MAC/		; 3D overlay
 .INCLUDE /ELC5LZ.MAC/		; HUD overlay: the cockpit picture + the HUD code
+
+BTEND:				; START = 002000; ELBOOT must end below ELLZST
+.IIF GT <BTEND-START>-<ELLZST-2000>, .ERROR ; ELBOOT overlaps the load area
 
 	.END	STBOOT

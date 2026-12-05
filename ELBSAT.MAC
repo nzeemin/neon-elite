@@ -1,0 +1,327 @@
+; ===========================================================
+; ELBSAT.MAC -- Saturn loading screen (port of the BBC Elite PLL1 routine),
+; .INCLUDEd by ELBOOT.MAC above START (overwritten when the game is
+; unpacked). ELBOOT calls Draw_Saturn once the view exists, while the
+; screen blocks are mapped at SCREEN (100000, UR4/UR5); the picture stays
+; up while ELCODE.LZS loads, and the game's CLS clears it.
+; Written for the UKNC first; Neon changes: PlotPixel below, the row clip
+; (192 game rows), the ring overflow check.
+; CPU with EIS (MUL); screen 256x192 pixels, PAR=1 (no aspect correction).
+; ===========================================================
+
+; ------ PlotPixel: R1 = Y (0..191), R2 = X (0..255); colour 1 ----------
+; Game row Y = screen area row Y+8 (as SCRTOP in ELCOD1.MAC). Clobbers R0,
+; R3.
+SATTOP = SCREEN+<8.*64.>
+PlotPixel:
+	MOV	R1, R3
+	ASH	#6, R3			; Y * 64 bytes per row
+	ADD	#SATTOP, R3
+	MOV	R2, R0
+	ASR	R0
+	ASR	R0
+	BIC	#1, R0			; (X / 8) * 2 = word offset
+	ADD	R0, R3
+	MOV	R2, R0
+	BIC	#177770, R0		; pixel 0..7 in the word
+	ASL	R0
+	BIS	SatMask(R0), (R3)
+	RETURN
+SatMask: .WORD	000001,000004,000020,000100,000400,002000,010000,040000
+
+; ELBOOT assembles with 6-character symbols: keep names unique in 6 chars.
+
+; ------ Clear the screen area (SCREEN, 208 rows) -------------
+SatClear:
+	MOV	#SCREEN, R0
+	MOV	#<SCRHEI*32.>, R1
+1$:	CLR	(R0)+
+	SOB	R1, 1$
+	RETURN
+
+; ------ Screen clipping limits -----------------------------
+SATYMN = 0                           ; top clip (pixels above screen top)
+SATYMX = 192.                        ; bottom clip (first off-screen row)
+
+; ------ Dot counts -----------------------------------------
+SATNDK  = 1200.                  ; Stage 1: planet disc
+SATNST = 380.              	; Stage 2: background stars
+SATNRG = 1080.                  ; Stage 3: rings
+
+; ------ PRNG state -----------------------------------------
+; 16-bit LCG: seed_new = seed*25173 + 13849 (mod 2^16)
+; Full-period by Hull-Dobell; output = high byte of new seed.
+; Consecutive outputs are essentially independent (unlike LFSR low bytes).
+Rand_Seed: .WORD 11111.
+
+Ring_r5:   .WORD 0                     ; saved r5 for Stage 3 occlusion check
+Ring_S:    .WORD 0                     ; saved x^2+y^2 for Stage 3 occlusion check
+
+; ===========================================================
+; Rand_Byte -- pseudo-random byte
+; Out: R0 = 0..255
+; Clobbers R0, R1.
+; ===========================================================
+Rand_Byte:
+	MOV	Rand_Seed, R0		; R0 = seed (even register for MUL)
+	MUL	#25173., R0		; R0:R1 = seed * 25173
+	ADD	#13849., R1		; R1 = (seed*25173 + 13849) mod 2^16
+	MOV	R1, Rand_Seed		; store new seed
+	SWAB	R1			; high byte of seed -> low byte position
+	BIC	#177400, R1		; isolate byte (0..255)
+	MOV	R1, R0			; return in R0
+	RETURN
+
+; ===========================================================
+; IsqrtR0 -- integer square root (digit-by-digit, 8 iterations)
+; In:  R0 = value, 0..16384
+; Out: R0 = floor(sqrt(value)), 0..128
+; Clobbers R0..R3.
+; ===========================================================
+IsqrtR0:
+	MOV	R0, R1			; R1 = n (remainder)
+	CLR	R0			; R0 = result (accumulates answer)
+	MOV	#16384., R2		; R2 = bit (starts at 2^14 = 128^2)
+IsqLop:
+	TST	R2
+	BEQ	IsqDon
+	MOV	R0, R3
+	ADD	R2, R3			; R3 = result + bit
+	CMP	R1, R3			; n >= result+bit ? (unsigned)
+	BLO	IsqSkp
+	SUB	R3, R1			; n -= result + bit
+	ASR	R0			; result >>= 1
+	ADD	R2, R0			; result += bit
+	BR	IsqNxt
+IsqSkp:
+	ASR	R0			; result >>= 1
+IsqNxt:
+	ASR	R2
+	ASR	R2			; bit >>= 2
+	BR	IsqLop
+IsqDon:
+	RETURN
+
+; ===========================================================
+; Draw_Saturn -- draw the Saturn loading screen image
+; Called by ELBOOT (screen mapped at SCREEN).
+; Clobbers all registers.
+; ===========================================================
+Draw_Saturn:
+
+; -----------------------------------------------------------
+; Stage 1: planet disk
+;
+; For each accepted dot:
+;   r1, r2 = signed random bytes (-128..127)
+;   filter: r1^2 + r2^2 < 128^2  (point inside unit disc)
+;   x  = sqrt(16384 - r1^2 - r2^2)   (gives lit-hemisphere shading)
+;   screen_x = x/2 + 128              (right-of-centre; light from right)
+;   screen_y = r2/2 + 96              (PAR=1: no correction)
+; -----------------------------------------------------------
+	MOV	#SATNDK, R5	; R5 = accepted-dot counter
+
+Disk_Loop:
+	CALL	Rand_Byte
+	SUB	#128., R0
+	MOV	R0, R3			; R3 = r1  (-128..127)
+
+	CALL	Rand_Byte
+	SUB	#128., R0
+	MOV	R0, R4			; R4 = r2  (-128..127)
+
+	; --- filter: r1^2 + r2^2 < 16384 ---
+	MOV	R3, R0
+	MUL	R3, R0			; R0:R1 = r1*r1  (R0=high word)
+	MOV	R1, R2			; R2 = r1^2
+
+	MOV	R4, R0
+	MUL	R4, R0			; R0:R1 = r2*r2
+
+	ADD	R2, R1			; R1 = r1^2 + r2^2
+	CMP	R1, #16384.
+	BHIS	Disk_Loop		; outside disc -> reject, retry
+
+	; --- x = sqrt(16384 - r1^2 - r2^2) ---
+	MOV	#16384., R0
+	SUB	R1, R0			; R0 = 16384 - sum
+	CALL	IsqrtR0			; R0 = x (0..128); clobbers R1,R2,R3
+
+	; --- screen X = x/2 + 128 ---
+	ASR	R0			; x/2  (0..64)
+	ADD	#128., R0
+	MOV	R0, R2			; R2 = screen X (128..192)
+
+	; --- screen Y = r2/2 + 96 ---
+	MOV	R4, R0			; R0 = r2
+	ASR	R0			; r2/2  (-64..63)
+	ADD	#96., R0
+	MOV	R0, R1			; R1 = screen Y (32..159)
+
+	CALL	PlotPixel		; R1=Y, R2=X
+
+	SOB	R5, Disk_Loop
+
+; -----------------------------------------------------------
+; Stage 2: background stars
+;
+; Fills the region outside the planet disc with random stars,
+; leaving a thin atmospheric gap around it.
+;   x, y   = signed random byte (-128..127)
+;   filter: x^2 + y^2 > 4352 (= 17*256) -> outside planet
+;   screen_x = x + 128              (always 0..255)
+;   screen_y = y + 96               (PAR=1; clip 0..191)
+; Off-screen dots are discarded without counting toward target.
+; -----------------------------------------------------------
+	MOV	#SATNST, R5
+
+Stars_Loop:
+	CALL	Rand_Byte
+	SUB	#128., R0
+	MOV	R0, R3			; R3 = x
+
+	CALL	Rand_Byte
+	SUB	#128., R0
+	MOV	R0, R4			; R4 = y
+
+	; --- filter: outside planet disc ---
+	MOV	R3, R0
+	MUL	R3, R0			; R0:R1 = x^2
+	MOV	R1, R2			; R2 = x^2
+
+	MOV	R4, R0
+	MUL	R4, R0			; R0:R1 = y^2
+
+	ADD	R2, R1			; R1 = x^2 + y^2
+	CMP	R1, #4353.		; >= 4353 means > 4352
+	BLO	Stars_Loop		; inside planet -> reject
+
+	; --- screen Y (clip) ---
+	MOV	R4, R0
+	ADD	#96., R0		; screen Y candidate
+	CMP	R0, #SATYMN
+	BLT	Stars_Loop		; above the screen
+	CMP	R0, #SATYMX
+	BGE	Stars_Loop		; below the screen
+	MOV	R0, R1			; R1 = screen Y
+
+	; --- screen X ---
+	MOV	R3, R0
+	ADD	#128., R0
+	MOV	R0, R2			; R2 = screen X (0..255)
+
+	CALL	PlotPixel
+
+	SOB	R5, Stars_Loop
+
+; -----------------------------------------------------------
+; Stage 3: rings
+;
+;   r5, r6 = signed random bytes (-128..127)
+;   r7  = r5 / 4
+;   x   = r6 + r7,   y = r6
+;
+;   Ring filter (rotated ellipse):  32 <= VAL < 80
+;     VAL ~ T1 - P/8
+;     T1  = 17*(x^2+y^2)/256  via SWAB trick: (R0hi*65536+R1lo)>>8
+;     P   = x*y
+;   Inner boundary: 17x^2-32xy+17y^2 = 8192 ; outer: = 20480
+;
+;   Occlusion:
+;     x^2+y^2 >= 4096 -> always plot  (ring outside planet disc)
+;     x^2+y^2 < 4096 -> plot only if r5 < 0  (front-facing ring arc)
+;
+;   screen_x = x + 128          (clip to 0..255)
+;   screen_y = y + 96           (PAR=1; clip to 0..191)
+; -----------------------------------------------------------
+	MOV	#SATNRG, R5
+
+Ring_Loop:
+	CALL	Rand_Byte
+	SUB	#128., R0
+	MOV	R0, Ring_r5		; R5 must survive; save r5 in memory
+
+	CALL	Rand_Byte
+	SUB	#128., R0
+	MOV	R0, R4			; R4 = r6 = y  (kept through whole body)
+
+	; r7 = r5 / 4
+	MOV	Ring_r5, R0
+	ASR	R0
+	ASR	R0			; R0 = r7
+
+	; x = r6 + r7  (R2 keeps x for the rest of this loop body)
+	MOV	R4, R2
+	ADD	R0, R2			; R2 = x
+
+	; --- Ellipse ring filter ---
+	; S = x^2 + y^2
+	MOV	R2, R0
+	MUL	R2, R0			; R0:R1 = x^2 (R2 = x, unchanged as src)
+	MOV	R1, R3			; R3 = x^2
+
+	MOV	R4, R0
+	MUL	R4, R0			; R0:R1 = y^2
+	ADD	R3, R1			; R1 = S = x^2+y^2
+	BMI	Ring_Loop		; S >= 32768: far outside the ring (its
+					; S <= 20480), and MUL #17 below is signed
+	MOV	R1, Ring_S		; save S for occlusion check
+
+	; T1 = 17*S / 256
+	; (R0_hi * 65536 + R1_lo) >> 8  =  SWAB(R0_hi) + (SWAB(R1_lo) & 0xFF)
+	MOV	R1, R0
+	MUL	#17., R0		; R0:R1 = 17*S
+	SWAB	R0			; R0 = high word * 256 (high word <= 10)
+	SWAB	R1
+	BIC	#177400, R1		; R1 = low word >> 8
+	ADD	R0, R1			; R1 = T1 ~ 17*S/256
+	MOV	R1, R3			; R3 = T1
+
+	; P/8 = x*y / 8
+	MOV	R2, R0
+	MUL	R4, R0			; R0:R1 = x*y; R1 = P (signed 16-bit)
+	ASR	R1
+	ASR	R1
+	ASR	R1			; R1 = P/8
+
+	; Ring filter: VAL = T1 - P/8
+	SUB	R1, R3			; R3 = VAL
+	CMP	R3, #32.
+	BLO	Ring_Loop		; VAL < 32: inside inner ring
+	CMP	R3, #80.
+	BHIS	Ring_Loop		; VAL >= 80: outside outer ring
+
+	; --- Occlusion check ---
+	CMP	Ring_S, #4096.
+	BHIS	Ring_Plot		; outside planet disc: always plot
+
+	TST	Ring_r5			; inside disc: front-facing only
+	BPL	Ring_Loop		; r5 >= 0: back of planet, skip
+
+Ring_Plot:
+	; screen X = x + 128  (clip to 0..255; x in [-160..158])
+	MOV	R2, R3			; R3 = x  (R3 free after filter)
+	ADD	#128., R3
+	TST	R3
+	BMI	Ring_Loop		; x + 128 < 0
+	CMP	R3, #256.
+	BHIS	Ring_Loop		; x + 128 >= 256
+
+	; screen Y = y + 96  (PAR=1; clip to 0..191)
+	MOV	R4, R0
+	ADD	#96., R0
+	CMP	R0, #SATYMN
+	BLT	Ring_Loop		; off top
+	CMP	R0, #SATYMX
+	BGE	Ring_Loop		; off bottom
+
+	MOV	R0, R1			; R1 = screen Y
+	MOV	R3, R2			; R2 = screen X
+	CALL	PlotPixel
+
+	DEC	R5			; SOB out of range (loop body > 126 bytes)
+	BNE	Ring_Loop
+
+	RETURN
+
+; ===========================================================

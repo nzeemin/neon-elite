@@ -58,6 +58,14 @@ algorithm notes).
   now just calls `Cmd_1_Launch`. Missing: stars, HUD, scanner,
   indicators, compass, page flipping (flicker), docking, collisions with
   the player, hyperjump from flight, laser hits.
+- **2026-12-05: Saturn loading picture.** `ELBSAT.MAC` (the BBC Elite
+  loader Saturn, first written for the UKNC) adapted to the Neon: 2bpp
+  `PlotPixel` into the ELBOOT screen area (game rows = area rows 8-199,
+  Y clip 192), `SatClear`, ring loop fix. ELBOOT calls it after the
+  palette, before `LOAMAI`; the picture stays until the game clears the
+  screen (no key wait). Symbols renamed to be unique in 6 chars (ELBOOT
+  has no `-ysl`); `-yus` added to the ELBOOT assembly. Verified headless:
+  disc, ring with occlusion and stars, then the intro.
 - **2026-12-05: overlays everywhere, picture inside ELCOD5.** The cockpit
   picture is now plain `.BYTE` data (`ELHUD.MAC`, label `HUDPIC`) at the
   start of ELCOD5; `ELHUD.LZS`, `HUDLEN`, `HUDMAP`, `ELOVL` and the
