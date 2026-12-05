@@ -3666,17 +3666,57 @@ KCMAxis:
 99$:	RETURN
 
 ; CalcAngSpeed4Prn, angle/speed part: the motion code reads the high bytes.
-; (The cockpit indicator values RotateLR/RotateDU/Speed are not ported.)
+; Also the cockpit indicator values RotateLR/RotateDU (15h +- the angle)
+; and Speed (HighDeltaSpeed*5+5).
 CalcAngSpeed4Prn:
 	MOV	AngleLeftRight, R0
 	SWAB	R0
 	MOVB	R0, HighAngleLR
+	CALL	CASRot
+	MOVB	R0, RotateLR
 	MOV	AngleUpDown, R0
 	SWAB	R0
 	MOVB	R0, HighAngleDU
+	CALL	CASRot
+	MOVB	R0, RotateDU
 	MOV	DeltaSpeed, R0
 	SWAB	R0
 	MOVB	R0, HighDeltaSpeed
+	BIC	#177400, R0		; Speed = a*5 + 5 (8-bit)
+	MOV	R0, R1
+	ASL	R0
+	ASL	R0
+	ADD	R1, R0
+	ADD	#5, R0
+	MOVB	R0, Speed
+	RETURN
+
+; CASRot: R0 low byte = high byte of an angle (bit 7 sign) -> R0 = 15h +
+; angle, or 15h - (angle & 7Fh) when negative (pointer position).
+CASRot:	BIC	#177400, R0
+	BIT	#200, R0
+	BEQ	1$
+	BIC	#200, R0
+	NEG	R0
+1$:	ADD	#25, R0			; 15h
+	RETURN
+
+; SetPilotFuel -- Z80 SetPilotFuel: clamp PilotFuel to 46h (7.0 LY) and
+; set the fuel bar: Fuel = 2a + 2a/8. Destroys R0, R1.
+SetPilotFuel:
+	CLR	R0
+	BISB	PilotFuel, R0
+	CMP	R0, #106		; 46h
+	BLO	1$
+	MOV	#106, R0
+1$:	MOVB	R0, PilotFuel
+	ASL	R0
+	MOV	R0, R1
+	ASR	R1
+	ASR	R1
+	ASR	R1
+	ADD	R1, R0
+	MOVB	R0, Fuel
 	RETURN
 
 ;==============================================================================
@@ -4368,7 +4408,36 @@ JDriveCoriolis:	.BYTE	0		; Z80 J_Drive_Coriolis (7078): 0 = J drive blocked
 IndDanger:	.BYTE	0		; Z80 IndDanger (7062): 0 = docked, 4 = in flight
 TypeOfPrint:	.BYTE	0		; Z80 TypeOfPrint: <>0 lines plot with XOR (big sun)
 JDriveReady4:	.BYTE	0		; Z80 J_Drive_Ready4
-TempLaser:	.BYTE	0		; Z80 TempLaser (704E): laser temperature, >=90h no fire
+; COCKPIT INDICATORS -- Z80 7045..705E: per indicator the byte shown on
+; the screen, then the current value; UpdateAllIndicators redraws one only
+; when the two differ. Order = IndScrAdr. Bar values: A0h = full.
+IndBlock:	.BYTE	0
+ShieldFront:	.BYTE	0		; Z80 ShieldFront (7046): front shield (FS)
+		.BYTE	0
+ShieldRear:	.BYTE	0		; rear shield (AS)
+		.BYTE	0
+Fuel:		.BYTE	0		; fuel bar (FU), SetPilotFuel
+		.BYTE	0
+Temperature:	.BYTE	0		; cabin temperature (CT)
+		.BYTE	0
+TempLaser:	.BYTE	0		; Z80 TempLaser (704E): laser temperature (LT), >=90h no fire
+		.BYTE	0
+Altitude:	.BYTE	0		; altitude (AL)
+		.BYTE	0
+Speed:		.BYTE	0		; speed bar (SP) = HighDeltaSpeed*5+5
+		.BYTE	0
+ShieldUnit1:	.BYTE	0		; energy banks 1-4
+		.BYTE	0
+ShieldUnit2:	.BYTE	0
+		.BYTE	0
+ShieldUnit3:	.BYTE	0
+		.BYTE	0
+ShieldUnit4:	.BYTE	0
+		.BYTE	0
+RotateLR:	.BYTE	0		; roll pointer (RL) = 15h +- HighAngleLR
+		.BYTE	0
+RotateDU:	.BYTE	0		; pitch pointer (DC) = 15h +- HighAngleDU
+IndBlkEnd:
 ByteEA50:	.BYTE	0		; Z80 byte_EA50: 1 = laser fired last frame
 Temp4PrnLaser:	.BYTE	0		; Z80 Temp4PrnLaser
 ControlKey3:	.BYTE	0		; Z80 ControlKey3 (FC11): bit 0 A fire, bit 4 E ECM
@@ -4510,6 +4579,7 @@ FMHold:	CLR	R1			; ControlKeyMove bits held this frame
 	CALL	ProcessLaserECM
 	CALL	CopyBuf2Screen		; view done: show it, then the HUD
 	CALL	PrintObjScaner
+	CALL	UpdateAllIndicators
 	JMP	FMKey
 6$:	CALL	ObjMoveAll		; menu screen: move only
 	CALL	ProcessLaserECM		; (returns at once: screen >= 4)
@@ -4782,7 +4852,193 @@ DrawHUD:
 1$:	MOV	(R0)+, (R1)+
 	SOB	R2, 1$
 	MMODE1
+	JMP	IndForce		; redraw every indicator next update
+
+;==============================================================================
+; COCKPIT INDICATORS -- port of Z80 UpdateAllIndicators (elite.asm:3686),
+; PrnInd_Type1/Type2, PrnInd_Begin/Null/Type1_2/Type1_3. 11 bars (Type1:
+; FS AS FU CT LT AL, SP, energy 1-4; value/4 = lit pixels, 0..40) and 2
+; pointers (Type2: RL DC; value = pointer position). Each is 5 rows x 5
+; bytes (40 px); every row gets the same 5 bytes.
+; Deviation: the Z80 patches its loops per type and writes byte by byte;
+; here IndBytes computes the same 5 bytes (all branches kept, see PrnInd),
+; then IndWrite puts them on the screen. A ZX byte is one Neon word (8 px):
+; set bits = INK white (colour 1), clear bits = PAPER red (colour 2), as
+; the cockpit attributes (AtrCocpit: 17h on every bar cell).
+; The screen must be the real one (after CopyBuf2Screen).
+;==============================================================================
+; Z80 AdrScrIndicators (5123h..) as Neon addresses: ZX row = 128 + 8*char
+; row + pixel line, column = low 5 bits.
+IndScrAdr:
+	.WORD	SCRTOP+<137.*SCRSTRD>+<3*2>	; FS  5123h
+	.WORD	SCRTOP+<145.*SCRSTRD>+<3*2>	; AS  5143h
+	.WORD	SCRTOP+<153.*SCRSTRD>+<3*2>	; FU  5163h
+	.WORD	SCRTOP+<161.*SCRSTRD>+<3*2>	; CT  5183h
+	.WORD	SCRTOP+<169.*SCRSTRD>+<3*2>	; LT  51A3h
+	.WORD	SCRTOP+<177.*SCRSTRD>+<3*2>	; AL  51C3h
+	.WORD	SCRTOP+<137.*SCRSTRD>+<24.*2>	; SP  5138h
+	.WORD	SCRTOP+<161.*SCRSTRD>+<24.*2>	; 1   5198h
+	.WORD	SCRTOP+<169.*SCRSTRD>+<24.*2>	; 2   51B8h
+	.WORD	SCRTOP+<177.*SCRSTRD>+<24.*2>	; 3   51D8h
+	.WORD	SCRTOP+<185.*SCRSTRD>+<24.*2>	; 4   51F8h
+	.WORD	SCRTOP+<145.*SCRSTRD>+<24.*2>	; RL  5158h
+	.WORD	SCRTOP+<153.*SCRSTRD>+<24.*2>	; DC  5178h
+.IIF LT SCRTOP+<137.*SCRSTRD>-140000, .error ; indicator rows must lie in UR6
+IndBytes: .BLKB	5			; one row of the indicator being drawn
+IndType: .BYTE	0			; Z80 TypeIndicator: 0 bar, 1 pointer
+	.EVEN
+
+; UpdateAllIndicators. Destroys R0-R5.
+UpdateAllIndicators:
+	MOV	#IndScrAdr, R4
+	MOV	#ShieldFront, R5
+	CLRB	IndType
+1$:	CMP	R4, #<IndScrAdr+<11.*2>>
+	BNE	2$
+	INCB	IndType			; the last two: pointers
+2$:	CMPB	(R5), -1(R5)
+	BEQ	3$
+	MOVB	(R5), -1(R5)		; now shown
+	CLR	R0
+	BISB	(R5), R0
+	TSTB	IndType
+	BNE	4$
+	ASR	R0			; bars: value / 4
+	ASR	R0
+4$:	MOV	R4, -(SP)
+	MOV	R5, -(SP)
+	CALL	IndCalc
+	MOV	(SP), R5
+	MOV	2(SP), R4
+	MOV	(R4), R3
+	CALL	IndWrite
+	MOV	(SP)+, R5
+	MOV	(SP)+, R4
+3$:	TST	(R4)+
+	ADD	#2, R5
+	CMP	R5, #<IndBlkEnd+1>
+	BLO	1$
+	CLRB	IndType
 	RETURN
+
+; IndForce: mark every indicator as not shown (after DrawHUD: the cockpit
+; picture holds the bars of its screenshot). Values never reach FFh.
+; Destroys R0.
+IndForce:
+	MOV	#IndBlock, R0
+1$:	MOVB	#377, (R0)+
+	INC	R0
+	CMP	R0, #IndBlkEnd
+	BLO	1$
+	RETURN
+
+; IndCalc -- the bytes PrnInd_Type1/Type2 write. In: R0 = value, IndType.
+; Out: IndBytes[0..4]. Destroys R0-R3.
+;   0                    -> PrnInd_Null: 00 00 00 00 01
+;   low 3 bits l = 0     -> c = FFh (bar) / 03h (pointer), a = value
+;   l <> 0               -> c = top l bits (bar) / PrnInd_Type1_2: 80h,
+;                           C0h, then C0h >> (l-2) (pointer); a = value+8
+;   n = a/8 (bytes up to the partial one), fill = FFh (bar) / 00 (pointer)
+;   n = 5 (loc_7935)     -> fill x4, c|1
+;   n = 1 (PrnInd_Begin) -> c 00 00 00 01
+;   else                 -> fill x(n-1), c, 00 x(4-n), 01
+;   PrnInd_Type1_3: a pointer whose c & FEh = 80h also sets the byte
+;   before c to 01 (the 2-pixel marker across a byte boundary).
+IndCalc:
+	MOV	#IndBytes, R1
+	CLRB	(R1)+
+	CLRB	(R1)+
+	CLRB	(R1)+
+	CLRB	(R1)+
+	MOVB	#1, (R1)
+	TST	R0
+	BEQ	9$			; PrnInd_Null
+	MOV	R0, R2
+	BIC	#177770, R2		; l
+	BNE	1$
+	MOV	#377, R3		; c (loc_78EC operand)
+	TSTB	IndType
+	BEQ	5$
+	MOV	#3, R3
+	BR	5$
+1$:	ADD	#10, R0			; a + 8
+	TSTB	IndType
+	BNE	3$
+	CLR	R3			; bar: xor a / scf, rra x l = top l bits
+2$:	ASR	R3
+	BIS	#200, R3
+	SOB	R2, 2$
+	BR	5$
+3$:	MOV	#200, R3		; PrnInd_Type1_2
+	DEC	R2
+	BEQ	5$
+	MOV	#300, R3
+	DEC	R2
+	BEQ	5$
+4$:	ASR	R3
+	SOB	R2, 4$
+5$:	BIC	#177400, R0		; n = a / 8
+	ASR	R0
+	ASR	R0
+	ASR	R0
+	MOV	#IndBytes, R1
+	MOV	#377, R2		; fill
+	TSTB	IndType
+	BEQ	6$
+	CLR	R2
+6$:	CMP	R0, #1
+	BNE	7$
+	MOVB	R3, (R1)		; PrnInd_Begin: c 00 00 00 01
+	BR	9$
+7$:	CMP	R0, #5
+	BNE	8$
+	BIS	#1, R3			; loc_7935: set 0,c (c is the last byte)
+8$:	DEC	R0			; fill x (n-1), n >= 2
+10$:	MOVB	R2, (R1)+
+	SOB	R0, 10$
+	MOVB	R3, (R1)		; PrnInd_Type1_3: ld (hl),c
+	TSTB	IndType
+	BEQ	9$
+	BIC	#1, R3
+	CMP	R3, #200
+	BNE	9$
+	MOVB	#1, -1(R1)		; marker's left pixel in the byte before
+9$:	RETURN
+
+; IndWrite: IndBytes to 5 rows at R3 (screen address in the UR6 window):
+; each byte -> one word, set pixels colour 1, clear pixels colour 2. ZX
+; bytes have bit 7 leftmost, PXCONV bit 0: the bits are reversed first.
+; Destroys R0-R5.
+IndWrite:
+	MOV	#IndBytes, R1
+	MOV	#IndWords, R2
+1$:	MOVB	(R1)+, R4
+	MOV	#8., R5
+	CLR	R0
+3$:	ASR	R4			; ZX bit 0 ...
+	ROL	R0			; ... ends as bit 7
+	SOB	R5, 3$
+	ASL	R0
+	MOV	PXCONV(R0), (R2)	; set pixels: colour 1 (plane 0)
+	COM	R0			; clear pixels: (~b) * 2
+	BIC	#177001, R0
+	MOV	PXCONV(R0), R0
+	ASL	R0			; colour 2 (plane 1)
+	BIS	R0, (R2)+
+	CMP	R1, #<IndBytes+5>
+	BLO	1$
+	MMODE5
+	MOV	#5, R2
+2$:	MOV	IndWords, (R3)+
+	MOV	IndWords+2, (R3)+
+	MOV	IndWords+4, (R3)+
+	MOV	IndWords+6, (R3)+
+	MOV	IndWords+10, (R3)+
+	ADD	#<SCRSTRD-10.>, R3
+	SOB	R2, 2$
+	MMODE1
+	RETURN
+IndWords: .BLKW	5
 
 FMTick:	.WORD	0
 FMMenus: .WORD	'I, 0, Cmd_I_GlobalMap
@@ -4806,7 +5062,7 @@ FMHolds: .BYTE	0, 0, 0, 0, 0, 0, 0
 ; are skipped, but the 11 frames that move the sun and planet
 ; (CalcCrdSunPlanet, loc_7BE5) still run, so the end state is the Z80's.
 ; Not ported (no variables yet): ManualDocking, BlockControl, Missile1,
-; Temperature, AutoDocking, shields/altitude/energy units = A0 (indicators).
+; AutoDocking, PrintMissiles.
 ; Destroys R0-R5.
 LaunchState:
 	MOVB	#4, IndDanger
@@ -4814,6 +5070,16 @@ LaunchState:
 	CLRB	JDriveCoriolis
 	CLRB	CloakingDeviceOn
 	CLRB	TempLaser		; InitVarLaunch
+	CLRB	Temperature
+	MOV	#240, R0		; A0h: shields, altitude, energy banks
+	MOVB	R0, ShieldFront
+	MOVB	R0, ShieldRear
+	MOVB	R0, Altitude
+	MOVB	R0, ShieldUnit1
+	MOVB	R0, ShieldUnit2
+	MOVB	R0, ShieldUnit3
+	MOVB	R0, ShieldUnit4
+	CALL	SetPilotFuel
 	MOV	#PlanetCrd, R0		; planet: X = Y = 0, Z = +018000
 	MOV	#7, R1
 1$:	CLRB	(R0)+

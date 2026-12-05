@@ -58,6 +58,19 @@ algorithm notes).
   now just calls `Cmd_1_Launch`. Missing: stars, HUD, scanner,
   indicators, compass, page flipping (flicker), docking, collisions with
   the player, hyperjump from flight, laser hits.
+- **2026-12-05: cockpit bars and pointers (HUD phase 1).** `UpdateAllIndicators`
+  (Z80 `UpdateAllIndicators` + `PrnInd_Type1/Type2`; same 5 bytes per row,
+  computed by `IndCalc`, written by `IndWrite` as colour 1 on colour 2, ZX bits
+  reversed for `PXCONV`) runs in `FlightMain` after the scanner. The 13 values
+  live in the Z80 layout (shown byte, current byte) at `IndBlock`;
+  `CalcAngSpeed4Prn` sets `Speed`/`RotateLR`/`RotateDU`, `LaunchState` sets
+  shields/altitude/energy = A0 and `SetPilotFuel`; `DrawHUD` calls `IndForce`
+  (the cockpit picture holds old bars). Headless: after launch 12 of 13 bars
+  match the ZX `RearLaunch` frame 1 pixel for pixel; SP follows Space and `/`,
+  RL/DC follow N/M/S/X. CT differs: the cabin temperature comes from
+  `PrintCompass` (`CalcTempAltitude`), phase 2. Postponed: compass + altitude
+  (phase 2), condition disk, station S, missiles (phase 3). Scenario steps
+  don't run the indicators, so the HUD masks stay.
 - **2026-12-05: the 3D view is drawn into a back buffer** (the second screen,
   blocks 2-3), as the Z80 does (`ClearScrBuffer` / `CopyBuf2Screen`): no more
   blank-then-redraw flicker. `TunnelClear` starts a buffered frame (`BufOn`),
