@@ -1,4 +1,4 @@
-; Station gate up close, flying in at speed 5, no controls, station made peaceful; docks in frame 21 (Emu80, ZX Elite 128, 2026-12-03)
+; Station gate up close, flying in at speed 5, no controls, station made peaceful; ManualDocking set in frame 22, docks after it (Emu80, ZX Elite 128, 2026-12-03)
 ; Start: x-elite-zx/ELITE128-Coriolis-close-Front.SNA (emu_load autorun=false), poked 6069=00, NOP 728D (CalcAngSpeed4Prn), 730A (stars), 7313 (crosshair);
 ;   breakpoint 731C; stop 0 = first stop. Before frame k: 7042/7043 = LR/DU of frame k. Line k = state after frame k;
 ;   frame k's picture is frame{k:02}.png (screenshot at stop k+1).

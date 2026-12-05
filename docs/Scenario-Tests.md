@@ -32,6 +32,9 @@ mask_xor_frame 18               # optional: ZX frame that shows only the
                                 #   view title; XORed out of every ZX frame
 mask_rect 80 8 176 15           # optional, repeatable: x0 y0 x1 y1 (view
                                 #   coords, inclusive) ignored in both images
+no_picture 22                   # optional: frames compared by numbers only
+                                #   (their ZX picture shows something else;
+                                #   frames with no frameNN.png are skipped too)
 init SunCrd 27 08 01 2A 4D 8F A2 89 85
 init WhatOnScreen 00
 frame 1
@@ -137,7 +140,7 @@ Planned ones (SNAs to prepare): `docs/Scenario-Wishlist.md`.
 | `CoriolisCrash` | 11 | `StepAllMove` | `CoriolisCrash`, 9 of 20 | flying into the station at speed 22h: its edges clipped as it fills the front view; each frame sets the 5 slots, seed, `FrameCounter`, `PlayerPirate` from the previous line; frame 20 (numbers only, no ZX picture): `CollisionWithObj` kills the player (`PlayerGameOver` 0F) |
 | `Shipwreck` | 12 | `StepAllMove` | `Shipwreck`, 9 of 30 | the Game Over loop (`init PlayerGameOver 0F`): cargo and two alloys pieces drift apart; same per-frame setting; "Game Over" text masked |
 | `PlanetClose` | 13 | `StepFlight` | `PlanetClose`, 47 | the planet fills the front view; pitching (DU 0F from frame 3) its edge rises from the bottom (4-20), then the far Coriolis is a 2x2 dot (40-47); sun, planet and 4 slots move; circle values checked at 17-23 (bug #26) |
-| `CoriolisClose` | 14 | `StepFlight` | `CoriolisClose`, 20 | flying into the station gate at speed 5 (station `+21` poked to 00: not hostile): the spinning gate grows until it fills the front view, edges clipped on all sides; the ZX docks in frame 21 (docking not ported); slots every 2nd frame |
+| `CoriolisClose` | 14 | `StepFlight` | `CoriolisClose`, 22 | flying into the station gate at speed 5 (station `+21` poked to 00: not hostile): the spinning gate grows until it fills the front view, edges clipped on all sides; frame 22: `CollisionWithObj` sets `ManualDocking` (numbers only, `no_picture 22`: the ZX picture is the docked screen); slots every 2nd frame |
 | `CoriolisLaunch` | 15 | `StepFlight` | `CoriolisLaunch`, 37 | Coriolis-close SNA (station hostile: the player fired at it), speed poked to 0: the station launches Vipers (slots 2, 3, 4 at frames 25, 29, 33) that fly at the player and past; frame 38 a Viper hits the player (collision not ported). Slots, `SunCrd`, `PlanetCrd` at 4-24 every 4th and 25-37 every 2nd (from 25); speed/angles set once by `init` |
 | `SunOnEdge` | 16 | `StepFlight` | `SunOnEdge`, 44 | SunOnEdge SNA: the small sun (radius 0Ch) on the left edge of the front view; frames 1-2 still, then roll LR = 0F: it swings off the left edge, round the bottom edge and onto the right edge (frames ~25-33). Filled clip paths at the side edges (`ClipRFill`/`ClipLFill`). Slots every 8th frame |
 | `Fight` | 17 | `StepFlight` | `Fight`, 60 | Fight SNA near the big sun (lines plot with XOR, bug #28), a Cobra pirate passes by and the two pirates fire enemy laser beams (frames 9, 17, 21; `OPLaserP`/`OPLaserG`). 30/30 pictures, numbers pass |

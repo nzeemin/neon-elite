@@ -10,6 +10,19 @@ algorithm notes).
 
 ## Where things stand
 
+- **2026-12-05: docking at the station gate.** `CollisionWithObj` sets
+  `ManualDocking` (Z80 `DA15`); `FlightMain` (`FMNext`, Z80 `GoDocking`)
+  clears it and runs the docking sequence (`FMDock` -> the `FMEsc` code:
+  docking tunnel, then docked). `LaunchState` clears it. Emu80 check on the
+  CoriolisClose SNA: written at `EB0F` in frame 22 (station Z = 9B < A0h,
+  gate square), the old note "docks in frame 21" was off by one. Scenario
+  14 extended to frame 22 (`expect ManualDocking` 00/01); its
+  `frame22.png` is the docked screen (the next ZX stop came after docking),
+  so new scenario keyword `no_picture 22` makes it numbers only. Headless:
+  `ManualDocking` poked in flight -> tunnel -> Commander screen. Not
+  ported: `byte_7C39` (a jump key blocks docking; no jump in flight yet),
+  the docking computer. Esc still docks at once (shortcut).
+
 - **2026-12-05: Game Over.** `FlightMain` ends each frame at `FMNext`:
   `PlayerGameOver` <> 0 (a crash, the sun) runs `FMGameOver` (Z80 GameMain
   `loc_732B`): speed 0, `CopyScaner2Scr`, `SetShipwreck` (all slots empty,
@@ -42,8 +55,7 @@ algorithm notes).
   sets `PlayerGameOver` 0F (the game-over loop; else the debris at the
   player would be rammed). `runscen.py` skips pictures for frames with no
   ZX screenshot; `tools/scen_pass.png` regenerated for the new palette.
-  Not hooked up yet: `ManualDocking` -> `GoDocking`, shield damage
-  (`Damage2Pilot`); `PilotFreeCargo` is 0 (the
+  Not hooked up yet: shield damage (`Damage2Pilot`); `PilotFreeCargo` is 0 (the
   market does not keep it), so scooping rams.
 
 - **2026-12-05: radar (scanner) works.** `PrintObjScaner` +

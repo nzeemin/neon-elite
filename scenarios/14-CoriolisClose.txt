@@ -2,11 +2,15 @@
 # (Coriolis-close SNA, station +21 poked 04 -> 00: no longer hostile, else
 # CollisionWithObj kills the player at the gate). No controls: the spinning
 # gate grows until it fills the front view, edges clipped on all sides.
-# The ZX docks in frame 21 (docking not ported), so the scenario ends at 20.
+# Frame 22: the station is within its collision distance (Z 9B < A0h), the gate
+# square: CollisionWithObj sets ManualDocking (Emu80: written at EB0F in that frame);
+# GoDocking starts the docking in the next frame.
 # Sun, planet and slots move; slots every 2nd frame, seed/FrameCounter every frame.
 step StepFlight
 capture CoriolisClose
-frames 20
+frames 22
+# frame22.png is the docked screen (the next ZX stop came after docking)
+no_picture 22
 init TitleOn 01
 init WhatOnScreen 00
 init SunCrd F4 0A 05 E0 C7 01 39 0D 13
@@ -186,3 +190,23 @@ expect PlanetCrd CA 50 80 0D 40 80 42 78 81
 expect ZSlots 18 00 80 16 00 00 B3 00 00 00 14 00 8F 00 FE 00 38 00 F1 00 16 00 71 00 3A 00 0B 00 00 C0 00 00 40 00 F0 9D 6A 7F 0C 37 12 00 C7 02 80 C2 55 80 00 14 00 8F 00 FE 00 F4 00 B6 00 8B 00 0D 00 FC 00 1E 0A 00 00 00 00 C0 20 FA E6 68 7E 00 6D 04 80 B0 0A 80 17 60 80 00 90 00 A4 FF F9 00 BB FF EB 00 27 FF 76 00 B2 00 06 0F 00 00 00 00 C2 02 00 89 66 7F 20 08 00 80 42 00 00 A9 06 00 00 83 00 07 FF 7F 00 2F FF 77 00 86 FF 76 00 AE 00 05 1D 00 10 00 00 00 04 00 A7 68 7E 00 25 19 00 22 05 80 DA 28 80 00 F0 00 15 00 BC 00 3C 00 08 00 F0 00 04 00 7F 00 13 20 02 02 00 00 C2 46 00 1B 6E 7E 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00
 expect IntRndSeed 8D 55
 expect FrameCounter 9D
+frame 21
+set HighAngleLR 00
+set HighAngleDU 00
+set HighDeltaSpeed 05
+expect SunCrd F4 0A 05 E0 C7 01 3D 0C 13
+expect PlanetCrd CA 50 80 0D 40 80 4E 78 81
+expect ZSlots 18 00 80 16 00 00 A7 00 00 00 14 00 8F 00 FE 00 2C 00 F6 00 15 00 76 00 2E 00 0D 00 00 C0 00 00 40 00 F0 9D 6A 7F 0C 3B 12 00 CA 02 80 E2 55 80 00 14 00 8F 00 FE 00 F4 00 B6 00 8B 00 0D 00 FC 00 1E 0A 00 00 00 00 C0 20 FA E6 68 7E 00 6D 04 80 B0 0A 80 17 60 80 00 90 00 A4 FF F9 00 BB FF EB 00 27 FF 76 00 B2 00 06 0F 00 00 00 00 C2 02 00 89 66 7F 20 08 00 80 42 00 00 A9 06 00 00 83 00 07 FF 7F 00 2F FF 77 00 86 FF 76 00 AE 00 05 1D 00 10 00 00 00 04 00 A7 68 7E 00 25 19 00 22 05 80 DA 28 80 00 F0 00 15 00 BC 00 3C 00 08 00 F0 00 04 00 7F 00 13 20 02 02 00 00 C2 46 00 1B 6E 7E 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00
+expect IntRndSeed AB 38
+expect FrameCounter 9C
+expect ManualDocking 00
+frame 22
+set HighAngleLR 00
+set HighAngleDU 00
+set HighDeltaSpeed 05
+expect SunCrd F4 0A 05 E0 C7 01 31 0C 13
+expect PlanetCrd CA 50 80 0D 40 80 5A 78 81
+expect ZSlots 18 00 80 16 00 00 9B 00 00 00 14 00 8F 00 FE 00 20 00 FA 00 14 00 7A 00 23 00 0F 00 00 C0 00 00 40 00 F0 9D 6A 7F 0C 3F 12 00 CD 02 80 02 56 80 00 14 00 8F 00 FE 00 F4 00 B6 00 8B 00 0D 00 FC 00 1E 0A 00 00 00 00 C0 20 FA E6 68 7E 00 6D 04 80 B0 0A 80 17 60 80 00 90 00 A4 FF F9 00 BB FF EB 00 27 FF 76 00 B2 00 06 0F 00 00 00 00 C2 02 00 89 66 7F 20 08 00 80 42 00 00 A9 06 00 00 83 00 07 FF 7F 00 2F FF 77 00 86 FF 76 00 AE 00 05 1D 00 10 00 00 00 04 00 A7 68 7E 00 25 19 00 22 05 80 DA 28 80 00 F0 00 15 00 BC 00 3C 00 08 00 F0 00 04 00 7F 00 13 20 02 02 00 00 C2 46 00 1B 6E 7E 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00
+expect IntRndSeed AB 38
+expect FrameCounter 9B
+expect ManualDocking 01

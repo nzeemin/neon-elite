@@ -34,7 +34,7 @@ def find_scenario(arg, root):
 def parse(path):
     sc = dict(id=scen_id(path), step=None, frames=None, wait=60,
               mask_xor_frame=None, mask_rect=[], hud_mask_rect=[], init=[], data=[],
-              capture=None)
+              capture=None, no_picture=set())
     cur = None
     for n, line in enumerate(open(path, encoding='utf-8'), 1):
         line = line.split('#', 1)[0].strip()
@@ -67,6 +67,8 @@ def parse(path):
             if len(a) != 4:
                 err('hud_mask_rect needs 4 numbers')
             sc['hud_mask_rect'].append(tuple(int(v) for v in a))
+        elif k == 'no_picture':          # the ZX picture of these frames shows
+            sc['no_picture'] |= {int(v) for v in a}   # something else: numbers only
         elif k == 'mask_rect':
             if len(a) != 4:
                 err('mask_rect needs 4 numbers')

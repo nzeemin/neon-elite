@@ -3787,8 +3787,8 @@ ShipLaunchMisile: .BYTE	0
 nBeepFX:	.BYTE	0
 DamageRearShield: .BYTE	0
 DamageFrontShield: .BYTE 0
-ManualDocking:	.BYTE	0		; Z80 ManualDocking: 1 = CollisionWithObj docked
-					; (GoDocking not hooked up yet)
+ManualDocking:	.BYTE	0		; Z80 ManualDocking (DA15): 1 = CollisionWithObj
+					; docked; FlightMain (FMNext) then docks
 PilotFreeCargo:	.BYTE	0		; Z80 PilotFreeCargo: free hold space;
 					; [GROW] not kept by the market yet: 0 = full, so
 					; a scooped container is rammed
@@ -3878,7 +3878,7 @@ Cmd_1_Launch:
 ; only after a pause, so each flight key counts as held for FLHOLD frames
 ; after its last character (TODO: real key state, Port-Status open items).
 ; KeyCtrl_Move runs FLTICK times per frame (the Z80 runs it at 50 Hz).
-; Not ported here: GoDocking, Use_J_Drive, messages, explosions
+; Not ported here: the docking computer, Use_J_Drive, messages, explosions
 ; (collisions with the player: ObjMoveAll; Game Over: FMGameOver).
 FLTICK = 2
 FLHOLD = 6
@@ -3996,7 +3996,11 @@ FMHold:	CLR	R1			; ControlKeyMove bits held this frame
 	BANK3D
 FMNext:	TSTB	PlayerGameOver		; loc_732B: the player was destroyed
 	BNE	FMGameOver
+	TSTB	ManualDocking		; GoDocking (next frame in the Z80, nothing
+	BNE	FMDock			; runs in between): CollisionWithObj docked
 	JMP	FMKey
+FMDock:	CLRB	ManualDocking		; GoDocking: xor a, ld (ManualDocking),a,
+	BR	FMEsc			; jr loc_70FB (byte_7C39: no jump yet)
 
 ; FMGameOver -- Z80 GameMain loc_732B with PlayerGameOver <> 0: speed 0,
 ; TypeOfPrint 0, the scanner restored (CopyScaner2Scr), SetShipwreck, the
@@ -4053,6 +4057,8 @@ FMGameOver:
 FMGOCnt: .WORD	0
 FMGOScr: .BYTE	0
 	.EVEN
+; FMEsc: Esc docks at once (a shortcut until the docking computer); also
+; the docking after CollisionWithObj (FMDock).
 FMEsc:	CMPB	WhatOnScreen, #4	; GoDocking loc_70FB: front view,
 	BLO	1$			; PrnCocpit_Ifn (cockpit after a menu)
 	CLRB	WhatOnScreen
@@ -4153,11 +4159,12 @@ FMHolds: .BYTE	0, 0, 0, 0, 0, 0, 0
 ; LaunchState -- Z80 BeginLaunch + InitVarLaunch up to the tunnel (the
 ; cockpit, the tunnel with its 11 CalcCrdSunPlanet frames, DockTunTail, and
 ; LaunchEnd = InitSpeedAngle follow in Cmd_1_Launch), minus the sound.
-; Not ported (no variables yet): ManualDocking, BlockControl, Missile1,
+; Not ported (no variables yet): BlockControl, Missile1,
 ; AutoDocking, PrintMissiles.
 ; Destroys R0-R5.
 LaunchState:
 	MOVB	#4, IndDanger
+	CLRB	ManualDocking
 	CLRB	WhatOnScreen
 	CLRB	JDriveCoriolis
 	CLRB	CloakingDeviceOn
