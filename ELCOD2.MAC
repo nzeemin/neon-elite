@@ -4394,6 +4394,7 @@ FMHold:	CLR	R1			; ControlKeyMove bits held this frame
 	BHIS	6$
 	CALL	TunnelClear
 	CALL	PrnSunPlanet
+	CALL	PrnMsgOnViewScr
 	CALL	ObjMoveAll
 	CALL	DrawAllSlots
 	CALL	ProcessLaserECM
@@ -4405,6 +4406,27 @@ FMEsc:	CLRB	IndDanger
 	CLRB	ControlKeyMove
 	CLRB	ControlKey3
 	JMP	Cmd_L_PilotInfo
+
+; PrnMsgOnViewScr -- Z80 PrnMsgOnViewScr / PrnTxtOnViewScr, every frame
+; after PrnSunPlanet: in a view (0-3) the title at text column 0Ah, row 1:
+; message 60h + view ("Front", "Rear", "Left", "Right"), then AFh (" View")
+; and CR/LF. The Z80 prints it into the back buffer with XOR (loc_BBBF);
+; PrintSymbol8x8 XORs onto the screen, the same pixels. Not ported yet:
+; SetPrnMsgOnVS (timed message line at row 0Eh, PrnCountdownJump,
+; PrintIndDanger). Destroys R0-R5.
+PrnMsgOnViewScr:
+	CLRB	FlgPrnSym1
+	CLR	R0
+	BISB	WhatOnScreen, R0
+	CMP	R0, #4
+	BHIS	9$			; info screen: only SetPrnMsgOnVS [GROW]
+	MOVB	#12, CrdXPrnSymbol	; hl = 010Ah
+	MOVB	#1, CrdYPrnSymbol
+	ADD	#140, R0		; 60h + view
+	CALL	PrintMessage1_A
+	MOV	#257, R0		; AFh
+	CALL	PrnMsgACRLF
+9$:	RETURN
 
 ; FMView -- Z80 sub_8F21 for keys 1-4 in flight: R0 = view 0-3. Coming
 ; from an info screen the whole screen is cleared (the view clear only

@@ -6,7 +6,7 @@
 step StepFlight
 capture PlanetClose
 frames 47
-mask_rect 80 8 176 15
+init TitleOn 01
 init WhatOnScreen 00
 init SunCrd 16 02 81 88 D5 85 AB 49 94
 init PlanetCrd 91 0A 00 87 07 80 8E 15 01

@@ -10,6 +10,14 @@ algorithm notes).
 
 ## Where things stand
 
+- **2026-12-05: view title ("Front View" etc.).** `PrnMsgOnViewScr`
+  (Z80 `PrnMsgOnViewScr`/`PrnTxtOnViewScr`): every frame after
+  `PrnSunPlanet`, in views 0-3, message 60h+view then AFh at text column
+  0Ah, row 1, XOR like the Z80 buffer print. In `FlightMain`, and in
+  `StepFlight` behind `TitleOn`: scenarios 13-18 set it and no longer mask
+  the title (`mask_rect 80 8 176 15` removed); all pictures exact. Not
+  ported: `SetPrnMsgOnVS` (timed message line at row 0Eh, countdown,
+  danger indicator). The scenario result line now resets the text cursor.
 - **2026-12-05: flight loop (`FlightMain`).** Key `1` docked ->
   `LaunchState` -> `FlightMain`, the in-flight branch of the Z80 `GameMain`,
   one pass per frame: keys (hold latch `FLHOLD`, `KeyCtrl_Move` x

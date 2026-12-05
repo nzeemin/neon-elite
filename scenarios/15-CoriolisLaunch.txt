@@ -7,7 +7,7 @@
 step StepFlight
 capture CoriolisLaunch
 frames 37
-mask_rect 80 8 176 15
+init TitleOn 01
 init WhatOnScreen 00
 init SunCrd F4 0A 05 E0 C7 01 39 0D 13
 init PlanetCrd CA 50 80 0D 40 80 52 77 81

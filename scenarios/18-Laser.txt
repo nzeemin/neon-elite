@@ -5,7 +5,7 @@
 step StepFlight
 capture Laser
 frames 40
-mask_rect 80 8 176 15
+init TitleOn 01
 init WhatOnScreen 00
 init SunCrd 27 08 01 E4 C5 8E CC 3D 06
 init PlanetCrd 00 00 00 10 FE 00 0E 0B 01

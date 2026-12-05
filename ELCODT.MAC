@@ -232,6 +232,8 @@ ScnStart:
 	CMP	ScnFrame, ScnFrames
 	BLO	1$
 	CALL	CLS
+	CLRB	CrdXPrnSymbol		; result line at the top left (the view
+	CLRB	CrdYPrnSymbol		; title moves the text cursor)
 	MOV	ScnBad, R3
 	CALL	PrintNumber_HL
 	CALL	PrintSymbol_SP
@@ -354,6 +356,10 @@ StepFlight:
 	CALL	CalcCrdCoriolis
 	CALL	TunnelClear
 	CALL	PrnSunPlanet		; as GameMain: sun/planet before the objects
+	TSTB	TitleOn			; view title (scenarios that compare it)
+	BEQ	2$
+	CALL	PrnMsgOnViewScr
+2$:
 	CALL	ObjMoveAll		; (XOR lines over a big sun need this order)
 	CALL	DrawAllSlots
 	TSTB	LaserECMOn		; scenarios captured with 7313 (call
@@ -361,6 +367,7 @@ StepFlight:
 	CALL	ProcessLaserECM
 1$:	RETURN
 LaserECMOn: .BYTE 0
+TitleOn: .BYTE	0
 	.EVEN
 .ENDC
 ; === END TEST ===

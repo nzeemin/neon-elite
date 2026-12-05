@@ -7,7 +7,7 @@
 step StepFlight
 capture SunOnEdge
 frames 44
-mask_rect 80 8 176 15
+init TitleOn 01
 init WhatOnScreen 00
 init SunCrd F6 8E 86 0C 0B 80 07 28 0D
 init PlanetCrd E6 73 80 F8 1B 81 1A 4F 80

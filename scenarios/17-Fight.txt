@@ -5,7 +5,7 @@
 step StepFlight
 capture Fight
 frames 30
-mask_rect 80 8 176 15
+init TitleOn 01
 init WhatOnScreen 00
 init SunCrd AE 11 80 62 52 02 7B AD 02
 init PlanetCrd D0 08 01 5F 4E 88 E4 65 88
