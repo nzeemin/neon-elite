@@ -4584,6 +4584,7 @@ FMHold:	CLR	R1			; ControlKeyMove bits held this frame
 	BHIS	6$
 	CALL	TunnelClear
 	CALL	PrnSunPlanet
+	CALL	PrintStars
 	CALL	PrnMsgOnViewScr
 	CALL	ObjMoveAll
 	CALL	DrawAllSlots
@@ -5557,6 +5558,826 @@ CalcCrdCoriolis:
 	BMI	9$
 	CLRB	JDriveCoriolis		; station near: J drive off
 	MOVB	#360, 34.(R5)		; +22 = F0
+9$:	RETURN
+
+;==============================================================================
+; STARS -- literal port of Z80 PrintStars (elite.asm:11856), CalcAndPrnStars,
+; CalcNewStar, Exchange_CrdX_Y, StarCrd2AdrPrn, PrnStarsInBuff and their
+; helpers (Mult_HL_A_C, Mult_A_hiA_C_2, Stars_Div_A0_B, Stars_Div_hl0_B,
+; InRnd_A_HL). Z80 labels are kept as names (SL9F1F = loc_9F1F). 16 stars
+; (4 in free space) of 5 bytes: Xh, Yh (bit 7 = sign), depth, Xl, Yl. Front
+; and rear views move the stars out from / into the centre, the side views
+; sideways (loc_A235); both then turn them by the roll and pitch (loc_9FFA,
+; loc_A09C). A star that leaves the view is reborn from RndWord
+; (CalcNewStar). Each star is one pixel XORed into the back buffer at
+; (80h +- Xh, 3Fh -+ Yh); the lower half comes from the Y sign, so Y = -0
+; lands on row 127 (as the Z80). The Z80 patches CalcNewStar's operands;
+; here they are the SMxxxx variables (same initial values, kept between
+; calls). Kept quirks: the Y step adds h+1 always (X only on carry), and
+; Stars_Div_hl0_B leaves d unchanged when the remainder is 0.
+; Not ported: CalcStarsForTonnel (stars after a hyperjump).
+; Scenarios never run the stars (all captures NOP them; noise for tests).
+;==============================================================================
+StarsFastScroll: .BYTE	0		; Z80 StarsFastScroll: 1 = J-drive scroll
+StarsAngleLR:	.BYTE	0		; roll magnitude (sign -> StarsFlg bit 4)
+StarsAngleDU:	.BYTE	0		; pitch magnitude (sign -> StarsFlg bit 3)
+StarsSpeed:	.BYTE	0		; HighDeltaSpeed/2 + 1
+StarsFlg:	.BYTE	0		; 7 X sign, 6 Y sign, 5 rear, 4 LR, 3 DU sign
+StarsMax:	.BYTE	0		; stars left this frame
+StarsNumPrn:	.BYTE	0		; pixels to print
+Byte99FA:	.BYTE	0		; 1 = side view
+Byte99F9:	.BYTE	0		; pitch factor
+StarsPrevViewScr: .BYTE	0
+StarsRndCrd:	.BYTE	125		; 55h
+StSpd:		.BYTE	0		; wrkSpeedStar (depth)
+SM358:		.BYTE	277		; CalcNewStar operands (loc_A358+1 ...)
+SM35F:		.BYTE	237
+SM361:		.BYTE	200
+SM3E0:		.BYTE	200
+SM3FA:		.BYTE	200
+SM3FC:		.BYTE	77
+SM424:		.BYTE	200
+	.EVEN
+StX:		.WORD	0		; wrkStarCrdXl (low), wrkStarCrdXh (high)
+StY:		.WORD	0		; wrkStarCrdYl, wrkStarCrdYh
+StHL:		.WORD	0		; hl of InRnd_A_HL (RndWord)
+AdrDataStar:	.WORD	0
+AdrInStarsBuf:	.WORD	0
+StarsAdrPrnData: .BLKB	32.		; per printed star: x, row
+DataStars:
+	.BYTE	000, 020, 377, 070, 113,  220, 020, 310, 001, 101
+	.BYTE	220, 000, 264, 027, 001,  220, 220, 240, 002, 003
+	.BYTE	000, 220, 322, 004, 071,  020, 220, 334, 131, 006
+	.BYTE	020, 000, 050, 042, 170,  020, 020, 062, 144, 025
+	.BYTE	002, 022, 043, 143, 171,  202, 006, 214, 003, 171
+	.BYTE	200, 003, 024, 173, 025,  156, 170, 074, 002, 042
+	.BYTE	004, 226, 114, 144, 014,  005, 040, 352, 053, 146
+	.BYTE	144, 070, 005, 151, 027,  004, 103, 070, 363, 347
+	.EVEN
+
+; PrintStars. Destroys R0-R5.
+PrintStars:
+	CMPB	StarsFastScroll, #1
+	BNE	CalcAndPrnStars
+	CLRB	StarsFastScroll
+	MOVB	#36, HighDeltaSpeed	; 1Eh
+	CALL	CalcAndPrnStars
+	MOVB	#20, HighDeltaSpeed	; 10h
+	CALL	CalcAndPrnStars		; (then falls in: a third pass)
+CalcAndPrnStars:
+	CLRB	StarsNumPrn
+	CLRB	Byte99FA
+	CLR	R0
+	BISB	HighDeltaSpeed, R0
+	ASR	R0
+	INC	R0
+	MOVB	R0, StarsSpeed
+	MOVB	HighAngleLR, StarsAngleLR
+	MOVB	HighAngleDU, StarsAngleDU
+	MOVB	#20, StarsMax		; 10h
+	TSTB	InFreeSpace
+	BEQ	1$
+	MOVB	#4, StarsMax
+1$:	CMPB	StarsPrevViewScr, WhatOnScreen
+	BEQ	2$
+	MOVB	WhatOnScreen, StarsPrevViewScr
+	CALL	ExchangeCrdXY
+2$:	MOV	#StarsAdrPrnData, AdrInStarsBuf
+	MOV	#DataStars, AdrDataStar
+	CLR	R5
+	CALL	StLoad
+	CMPB	StarsAngleLR, #200
+	BLO	3$
+	BICB	#200, StarsAngleLR
+	BIS	#20, R5			; bit 4
+3$:	CMPB	StarsAngleDU, #200
+	BLO	4$
+	BICB	#200, StarsAngleDU
+	BIS	#10, R5			; bit 3
+4$:	MOVB	R5, StarsFlg
+	TSTB	WhatOnScreen
+	BEQ	SL9F1F
+	JMP	SLA1DC
+
+; StLoad: the record at AdrDataStar into StX/StY/StSpd; sign bits into R5
+; (bit 7 X, bit 6 Y). Destroys R0, R1.
+StLoad:	MOV	AdrDataStar, R0
+	CLR	R1
+	BISB	(R0)+, R1
+	BIT	#200, R1
+	BEQ	1$
+	BIC	#200, R1
+	BIS	#200, R5
+1$:	MOVB	R1, StX+1
+	CLR	R1
+	BISB	(R0)+, R1
+	BIT	#200, R1
+	BEQ	2$
+	BIC	#200, R1
+	BIS	#100, R5
+2$:	MOVB	R1, StY+1
+	MOVB	(R0)+, StSpd
+	MOVB	(R0)+, StX
+	MOVB	(R0)+, StY
+	RETURN
+
+; loc_9F1F: front/rear: X and Y move by (coordinate * speed) / depth.
+SL9F1F:	MOV	#StX, R5
+	CLR	R4			; X: add h+1 only on carry
+	CALL	SLMove
+	BCC	1$
+	JMP	SCNew
+1$:	MOV	#StY, R5
+	MOV	#1, R4			; Y: add h+1 always (Z80 quirk)
+	CALL	SLMove
+	BCC	SL9FDB
+	JMP	SCNew
+; loc_9FDB: depth -= speed (front) / += speed (rear); 0 or a wrap -> new.
+SL9FDB:	CLR	R0
+	BISB	StSpd, R0
+	CLR	R1
+	BISB	StarsSpeed, R1
+	BITB	#40, StarsFlg
+	BNE	1$
+	CMP	R0, R1
+	BLOS	2$			; sub c: carry or zero
+	SUB	R1, R0
+	BR	3$
+1$:	ADD	R1, R0
+	BIT	#400, R0
+	BNE	2$
+	TSTB	R0
+	BNE	3$
+2$:	JMP	SCNew
+3$:	MOVB	R0, StSpd
+	JMP	SL9FFA
+
+; SLMove: one axis of loc_9F1F. R5 -> StX or StY, R4 = 1 for Y (always
+; inc a). Out: C = 1 -> new star. Destroys R0-R4 (R5 kept).
+SLMove:	CLR	R0
+	BISB	1(R5), R0		; h of the axis
+	CLR	R2
+	BISB	StarsSpeed, R2
+	MOV	#5, R3
+	CALL	MultHLAC
+	MOV	R1, -(SP)		; push hl
+	CLR	R0
+	BISB	(R5), R0		; l of the axis
+	CLR	R2
+	BISB	StarsSpeed, R2
+	MOV	#5, R3
+	CALL	MultHLAC
+	MOV	R1, R2
+	BIC	#177400, R2
+	CLR	R0
+	BISB	(R5), R0
+	ADD	R2, R0			; add a,l
+	MOVB	R0, (R5)
+	CLRB	R1
+	SWAB	R1			; a = h
+	TST	R4
+	BNE	1$
+	BIT	#400, R0
+	BEQ	2$
+1$:	INC	R1			; inc a
+	BIC	#177400, R1
+2$:	MOV	(SP)+, R4		; pop de
+	ADD	R1, R4			; add a,e / inc d
+; loc_9F49: bc = de / depth
+	CLR	R1
+	BISB	StSpd, R1		; b
+	MOV	R4, R2
+	CLRB	R2
+	SWAB	R2			; d
+	BNE	4$
+	MOV	R4, R0
+	BIC	#177400, R0		; e
+	CMP	R0, R1
+	BHIS	4$
+	CALL	StDivA0B
+	MOV	R2, R3			; b = 0, c = d
+	BR	5$
+4$:	MOV	R2, R0			; a = d, l = e (R4), d kept
+	MOV	R5, -(SP)
+	CALL	StarsDivHl0B
+	MOV	R5, R3			; b = c
+	MOV	(SP)+, R5
+	SWAB	R3
+	BIC	#177400, R2
+	BIS	R2, R3			; c = d
+5$:	MOV	(R5), R0		; loc_9F62: hl = the axis word
+	BITB	#40, StarsFlg
+	BNE	6$
+	ADD	R3, R0			; front: add hl,bc
+	MOV	R0, R1
+	CLRB	R1
+	SWAB	R1
+	CMP	R1, #170		; h >= 78h -> new
+	BHIS	8$
+	BR	7$
+6$:	SUB	R3, R0			; rear: sbc hl,bc
+	BCS	8$
+	CMP	R5, #StY		; X also: zero -> new
+	BEQ	7$
+	TST	R0
+	BEQ	8$
+7$:	MOV	R0, (R5)
+	CLC
+	RETURN
+8$:	SEC
+	RETURN
+
+; loc_9FFA: roll. Y turns X (add if b7^b6^b4), then X turns Y.
+SL9FFA:	TSTB	StarsAngleLR
+	BNE	1$
+	JMP	SLA09C
+1$:	CLR	R0
+	BISB	StY+1, R0
+	CLR	R2
+	BISB	StarsAngleLR, R2
+	CALL	MultAhiAC2
+	BEQ	SLA048
+	MOV	R0, R4			; l
+	CALL	SLPar			; R0 = b7 ^ b6 ^ b4
+	CLR	R1
+	BISB	StX+1, R1
+	TST	R0
+	BEQ	2$
+	ADD	R4, R1			; loc_A034
+	BIC	#177400, R1
+	CMP	R1, #170
+	BLO	3$
+	JMP	SCNew
+2$:	SUB	R4, R1			; loc_A03E
+	BCC	3$
+	CALL	InvertX
+3$:	MOVB	R1, StX+1
+SLA048:	CLR	R0
+	BISB	StX+1, R0
+	CLR	R2
+	BISB	StarsAngleLR, R2
+	CALL	MultAhiAC2
+	BEQ	SLA09C
+	MOV	R0, R4
+	CALL	SLPar
+	CLR	R1
+	BISB	StY+1, R1
+	TST	R0
+	BNE	2$
+	ADD	R4, R1			; sub_A090
+	BIC	#177400, R1
+	CMP	R1, #170
+	BLO	3$
+	JMP	SCNew
+2$:	SUB	R4, R1			; loc_A07C
+	BCC	3$
+	CALL	InvertY
+3$:	MOVB	R1, StY+1		; loc_A099
+
+; loc_A09C: pitch. Changes depth, X (scaled) and Y.
+SLA09C:	TSTB	StarsAngleDU
+	BNE	1$
+	JMP	SLA13D
+1$:	CLR	R0
+	BISB	StY+1, R0
+	CLR	R2
+	BISB	StarsAngleDU, R2
+	MOV	#4, R3
+	CALL	MultHLAC		; de = Yh * DU
+	MOV	#40000, R0
+	CALL	SLDUPar			; Z = 0: b6 <> b3
+	BEQ	2$
+	SUB	R1, R0			; loc_A0C5
+	BR	3$
+2$:	ADD	R1, R0			; loc_A0C2
+3$:	ASL	R0			; add hl,hl
+	CLRB	R0
+	SWAB	R0
+	MOVB	R0, Byte99F9		; h
+	MOV	R0, R2			; c = h
+	CLR	R0
+	BISB	StSpd, R0
+	MOV	#8., R3
+	CALL	MultHLAC		; hl = depth * h
+	ASL	R1			; adc hl,hl (carry 0)
+	BCS	4$
+	BEQ	4$
+	CLRB	R1
+	SWAB	R1
+	MOVB	R1, StSpd
+	CLR	R1
+	BISB	Byte99F9, R1
+	CLR	R0
+	BISB	StX+1, R0
+	ASR	R0
+	CALL	StDivA0B		; d = (Xh/2) / h
+	TST	R2
+	BEQ	4$
+	BIT	#200, R2
+	BNE	4$
+	MOVB	R2, StX+1
+	CLR	R1
+	BISB	StY+1, R1		; c
+	CLR	R2
+	BISB	StarsAngleDU, R2	; b
+	CALL	SLDUPar
+	BNE	5$
+	SUB	R2, R1			; loc_A112
+	BCC	6$
+	CALL	InvertY
+	BR	6$
+4$:	JMP	SCNew
+5$:	ADD	R2, R1			; loc_A11C
+6$:	BIC	#177400, R1		; loc_A11E: srl a
+	ASR	R1
+	MOV	R1, R0
+	CLR	R1
+	BISB	Byte99F9, R1
+	CALL	StDivA0B
+	TST	R2
+	BNE	7$
+	MOVB	StarsFlg, R0
+	MOV	#100, R1
+	XOR	R1, R0
+	MOVB	R0, StarsFlg
+7$:	CMP	R2, #100		; loc_A135
+	BHIS	4$
+	MOVB	R2, StY+1
+
+; loc_A13D: print it (Yh < 3Fh) and store the record.
+SLA13D:	CLR	R0
+	BISB	StY+1, R0
+	TSTB	StarsAngleLR
+	BNE	1$
+	CMP	R0, #77
+	BLO	1$
+	JMP	SCNew
+1$:	CMP	R0, #77
+	BHIS	SLA164
+	CALL	StPos
+	MOV	AdrInStarsBuf, R2
+	MOVB	R0, (R2)+
+	MOVB	R1, (R2)+
+	MOV	R2, AdrInStarsBuf
+	INCB	StarsNumPrn
+SLA164:	MOV	AdrDataStar, R0
+	MOVB	StX+1, R1
+	TSTB	StarsFlg
+	BPL	1$
+	BISB	#200, R1
+1$:	MOVB	R1, (R0)+
+	MOVB	StY+1, R1
+	BITB	#100, StarsFlg
+	BEQ	2$
+	BISB	#200, R1
+2$:	MOVB	R1, (R0)+
+	MOVB	StSpd, (R0)+
+	MOVB	StX, (R0)+
+	MOVB	StY, (R0)+
+	MOV	R0, AdrDataStar
+; loc_A193: next star
+SLA193:	DECB	StarsMax
+	BNE	1$
+	INCB	StarsMax		; (the Z80 leaves it at 1)
+	JMP	PrnStarsInBuff
+1$:	CLR	R5
+	BISB	StarsFlg, R5
+	BIC	#177704, R5		; and 3Bh
+	CALL	StLoad
+	MOVB	R5, StarsFlg
+	TSTB	Byte99FA
+	BEQ	2$
+	JMP	SLA235
+2$:	JMP	SL9F1F
+
+; loc_A1DC: first star of a rear or side view.
+SLA1DC:	CMPB	WhatOnScreen, #1
+	BNE	SLA1EA
+	MOVB	StarsFlg, R0		; rear: xor 38h
+	MOV	#70, R1
+	XOR	R1, R0
+	MOVB	R0, StarsFlg
+	JMP	SL9F1F
+SLA1EA:	MOVB	#1, Byte99FA
+	CLR	R0
+	BISB	StarsFlg, R0
+	CMPB	WhatOnScreen, #2
+	BNE	1$
+	MOV	#20, R1			; left: xor 10h
+	BR	2$
+1$:	MOV	#10, R1			; right: xor 8
+2$:	XOR	R1, R0
+	MOV	R0, R1			; swap bits 4 and 3
+	BIC	#177757, R1		; and 10h
+	ASR	R1
+	MOV	R0, R2
+	BIC	#177767, R2		; and 8
+	ASL	R2
+	BIS	R2, R1
+	BIC	#30, R0			; and E7h
+	BIS	R1, R0
+	CMPB	WhatOnScreen, #2
+	BEQ	3$
+	MOV	#40, R1			; right: xor 20h
+	XOR	R1, R0
+3$:	MOVB	R0, StarsFlg
+	MOVB	StarsAngleLR, R0	; loc_A227: swap the angles
+	MOVB	StarsAngleDU, StarsAngleLR
+	MOVB	R0, StarsAngleDU
+; loc_A235: side view: X moves by speed / depth.
+SLA235:	CLR	R1
+	BISB	StSpd, R1		; b
+	CLR	R0
+	BISB	StarsSpeed, R0
+	CMP	R0, R1
+	BHIS	4$
+	CALL	StDivA0B
+	ASR	R2			; srl d
+	INC	R2
+	CLR	R1
+	BISB	StX+1, R1
+	MOVB	StarsFlg, R0
+	BIC	#177737, R0		; bit 5
+	ASR	R0
+	ASR	R0			; -> bit 3
+	MOVB	StarsFlg, R3
+	BIC	#177577, R3		; bit 7
+	ASR	R3
+	ASR	R3
+	ASR	R3
+	ASR	R3			; -> bit 3
+	CMP	R0, R3
+	BNE	2$
+	SUB	R2, R1			; loc_A25B
+	BCC	3$
+	CALL	InvertX
+	BR	3$
+2$:	ADD	R2, R1			; loc_A264
+	BIC	#177400, R1
+	CMP	R1, #167		; 77h
+	BHIS	4$
+3$:	MOVB	R1, StX+1		; loc_A26C
+	JMP	SL9FFA
+4$:	JMP	SCNew
+
+; SLPar: R0 = 1 when StarsFlg bits 7, 6, 4 have odd parity. Destroys R1.
+SLPar:	CLR	R0
+	MOVB	StarsFlg, R1
+	BPL	1$
+	INC	R0
+1$:	BIT	#100, R1
+	BEQ	2$
+	INC	R0
+2$:	BIT	#20, R1
+	BEQ	3$
+	INC	R0
+3$:	BIC	#177776, R0
+	RETURN
+
+; SLDUPar: Z = 1 when StarsFlg bits 6 and 3 differ. Keeps R0-R2. Destroys R3.
+SLDUPar: MOVB	StarsFlg, R3
+	ASR	R3
+	ASR	R3
+	ASR	R3			; bit 6 -> bit 3
+	MOVB	StarsFlg, -(SP)
+	XOR	R3, (SP)
+	BIT	#10, (SP)+
+	BEQ	1$
+	SEZ
+	RETURN
+1$:	CLZ
+	RETURN
+
+; InvertX/InvertY -- Z80 InvertCrdX/Y: R1 = -R1 (8-bit), flip the sign.
+InvertX: NEG	R1
+	BIC	#177400, R1
+	MOVB	StarsFlg, R0
+	MOV	#200, R3
+	XOR	R3, R0
+	MOVB	R0, StarsFlg
+	RETURN
+InvertY: NEG	R1
+	BIC	#177400, R1
+	MOVB	StarsFlg, R0
+	MOV	#100, R3
+	XOR	R3, R0
+	MOVB	R0, StarsFlg
+	RETURN
+
+; StPos -- Z80 StarCrd2AdrPrn as (x, row): x = 80h +- Xh, row = 3Fh - Yh
+; (upper half) or 64 + (3Fh + Yh) & 3Fh (lower half, Y sign set).
+; Out: R0 = x, R1 = row. Destroys R2.
+StPos:	CLR	R2
+	BISB	StX+1, R2
+	MOV	#200, R0
+	TSTB	StarsFlg
+	BMI	1$
+	ADD	R2, R0
+	BR	2$
+1$:	SUB	R2, R0
+2$:	BIC	#177400, R0
+	CLR	R2
+	BISB	StY+1, R2
+	MOV	#77, R1
+	BITB	#100, StarsFlg
+	BNE	3$
+	SUB	R2, R1
+	BIC	#177700, R1
+	RETURN
+3$:	ADD	R2, R1
+	BIC	#177700, R1
+	ADD	#100, R1
+	RETURN
+
+; CalcNewStar -- a new star from RndWord in this record (Xh, Yh, depth;
+; Xl, Yl stay), then the next star (loc_A193).
+SCNew:	MOV	RndWord, StHL
+	MOV	AdrDataStar, R4		; de
+	TSTB	WhatOnScreen
+	BNE	SCA38D
+	TSTB	StarsAngleDU		; front
+	BNE	1$
+	MOVB	#277, SM358		; loc_A347
+	MOVB	#237, SM35F
+	CLRB	SM361
+	BR	SCA355
+1$:	MOVB	#77, SM35F		; loc_A36E
+	MOVB	#370, SM358
+	MOVB	#200, SM361
+	BITB	#10, StarsFlg
+	BEQ	SCA355
+	CLRB	SM361
+SCA355:	CLR	R1
+	CALL	InRndAHL
+	MOVB	SM358, R2
+	CALL	SCAnd
+	MOVB	R0, (R4)+
+	CLR	R1
+	CALL	InRndAHL
+	MOVB	SM35F, R2
+	CALL	SCAnd
+	BISB	SM361, R0
+	MOVB	R0, (R4)+
+	CLR	R1
+	CALL	InRndAHL
+	BIC	#177600, R0
+	ADD	#200, R0
+	JMP	SCA3E2
+SCA38D:	CMPB	WhatOnScreen, #1
+	BEQ	1$
+	JMP	SCA402
+1$:	TSTB	StarsAngleDU		; rear
+	BEQ	3$
+	MOVB	#200, SM3E0
+	BITB	#10, StarsFlg
+	BEQ	2$
+	CLRB	SM3FA
+	MOVB	#77, SM3FC
+	BR	SCA3C4
+2$:	MOVB	#277, SM3FC
+	BR	SCA3C4
+3$:	MOVB	#200, SM3FA
+	MOVB	#77, SM3FC
+	CLRB	SM3E0
+SCA3C4:	CALL	SCRlc			; C = old bit 7 of StarsRndCrd
+	BCS	SCA3F0
+	CLR	R1
+	CALL	InRndAHL
+	BIS	#177, R0
+	BIC	#10, R0			; and F7h
+	MOVB	R0, (R4)+
+	CLR	R1
+	CALL	InRndAHL
+	BIC	#100, R0		; and BFh
+	MOVB	R0, (R4)+
+SCA3DD:	CLR	R1
+	CALL	InRndAHL
+	BISB	SM3E0, R0
+SCA3E2:	MOVB	R0, (R4)+		; depth
+	ADD	#2, R4			; past Xl, Yl
+	MOV	R4, AdrDataStar
+	MOV	StHL, RndWord
+	JMP	SLA193
+SCA3F0:	MOV	#1, R1			; carry from rlca
+	CALL	InRndAHL
+	BIC	#10, R0
+	MOVB	R0, (R4)+
+	CLR	R1
+	CALL	InRndAHL
+	MOVB	SM3FA, R2
+	CALL	SCAnd
+	BISB	SM3FC, R0
+	MOVB	R0, (R4)+
+	BR	SCA3DD
+SCA402:	CLR	R5
+	BISB	WhatOnScreen, R5
+	DEC	R5			; c
+	TSTB	StarsAngleDU
+	BNE	SCA428
+	CLRB	SM424
+SCA40C:	DEC	R5
+	BNE	1$
+	MOVB	#170, (R4)+		; left: 78h
+	BR	2$
+1$:	MOVB	#370, (R4)+		; right: F8h
+2$:	CLR	R1
+	CALL	InRndAHL
+	BIC	#100, R0		; and BFh
+SCA41D:	MOVB	R0, (R4)+
+	CLR	R1
+	CALL	InRndAHL
+	BIC	#177600, R0
+	BISB	SM424, R0
+	BR	SCA3E2
+SCA428:	MOVB	#200, SM424
+	CALL	SCRlc
+	BCC	SCA40C
+	MOV	#1, R1
+	CALL	InRndAHL
+	BIC	#10, R0
+	MOVB	R0, (R4)+
+	MOV	#77, R0
+	BITB	#10, StarsFlg
+	BNE	SCA41D
+	MOV	#277, R0
+	BR	SCA41D
+
+; SCAnd: R0 = R0 & R2 (bytes). Destroys R2.
+SCAnd:	COM	R2
+	BIC	R2, R0
+	BIC	#177400, R0
+	RETURN
+
+; SCRlc: rlca on StarsRndCrd; C = the old bit 7. Destroys R0.
+SCRlc:	CLR	R0
+	BISB	StarsRndCrd, R0
+	ASL	R0
+	BIT	#400, R0
+	BEQ	1$
+	INC	R0
+1$:	MOVB	R0, StarsRndCrd
+	BIT	#1, R0			; C = bit 0 = old bit 7
+	BEQ	2$
+	SEC
+	RETURN
+2$:	CLC
+	RETURN
+
+; InRndAHL -- Z80 InRnd_A_HL on StHL: a = h; adc a,a; b = a; adc a,l;
+; h = a; l = b. In: R1 = carry in (0/1). Out: R0 = a. Destroys R1-R3.
+InRndAHL:
+	MOV	StHL, R0
+	CLRB	R0
+	SWAB	R0
+	ASL	R0
+	ADD	R1, R0			; adc a,a
+	MOV	R0, R2
+	CLRB	R2
+	SWAB	R2			; carry
+	BIC	#177400, R0		; b
+	MOV	StHL, R3
+	BIC	#177400, R3		; l
+	ADD	R0, R3
+	ADD	R2, R3			; adc a,l
+	BIC	#177400, R3		; new h
+	MOV	R3, R1
+	SWAB	R1
+	BIS	R0, R1			; l = b
+	MOV	R1, StHL
+	MOV	R3, R0
+	RETURN
+
+; ExchangeCrdXY -- Z80 Exchange_CrdX_Y: swap Xh and Yh of StarsMax stars.
+; Destroys R0-R2.
+ExchangeCrdXY:
+	MOV	#DataStars, R0
+	CLR	R2
+	BISB	StarsMax, R2
+1$:	MOVB	(R0), R1
+	MOVB	1(R0), (R0)
+	MOVB	R1, 1(R0)
+	ADD	#5, R0
+	SOB	R2, 1$
+	RETURN
+
+; PrnStarsInBuff: XOR each printed star (colour 1) into the buffer.
+; Destroys R0-R5.
+PrnStarsInBuff:
+	CLR	R5
+	BISB	StarsNumPrn, R5
+	BEQ	9$
+	MOV	#StarsAdrPrnData, R4
+1$:	CLR	R0
+	BISB	(R4)+, R0
+	CLR	R1
+	BISB	(R4)+, R1
+	CALL	PIXEL
+	MMODE5
+	XOR	R0, (R3)
+	MMODE1
+	SOB	R5, 1$
+9$:	RETURN
+
+; MultHLAC -- Z80 Mult_HL_A_C: R1 = R0 * (R2 & (2^R3 - 1)), R0, R2 bytes.
+; Destroys R0, R2, R3.
+MultHLAC:
+	CLR	R1
+	BIC	#177400, R0
+	BIC	#177400, R2
+1$:	ASR	R2
+	BCC	2$
+	ADD	R0, R1
+2$:	ASL	R0
+	SOB	R3, 1$
+	RETURN
+
+; MultAhiAC2 -- Z80 Mult_A_hiA_C_2: R0 = (R0 * (R2 & 15)) >> 7, byte;
+; Z set when 0. Destroys R1-R3.
+MultAhiAC2:
+	MOV	#4, R3
+	CALL	MultHLAC
+	MOV	R1, R0
+	ASH	#-7, R0
+	BIC	#177400, R0
+	RETURN
+
+; StDivA0B -- Z80 Stars_Div_A0_B: R2 = d = a.0 / b with the FEh
+; sentinel. In: R0 = a, R1 = b. Out: R2, R0 = remainder. Keeps R1.
+StDivA0B:
+	MOV	#376, R2
+1$:	BIC	#177400, R0
+	ASL	R0			; add a,a
+	BIT	#400, R0
+	BNE	3$
+	CMP	R0, R1
+	BHIS	3$
+	ASL	R2			; sla d
+	BIT	#400, R2
+	BEQ	9$			; ret nc
+	BIC	#177400, R2
+	BR	1$
+3$:	SUB	R1, R0			; sub b
+	BIC	#177400, R0
+	SEC
+	ROL	R2			; scf / rl d
+	BIT	#400, R2
+	BEQ	9$
+	BIC	#177400, R2
+	BR	1$
+9$:	BIC	#177400, R2
+	RETURN
+
+; StarsDivHl0B -- Z80 Stars_Div_hl0_B: a:l << 3, then c = (a:l) / b with
+; the F8h sentinel; a remainder <> 0 goes on into Stars_Div_A0_B (d),
+; else d is left as it was. In: R0 = a, R4 = l, R1 = b, R2 = d.
+; Out: R5 = c, R2 = d. Destroys R0, R4.
+StarsDivHl0B:
+	BIC	#177400, R0
+	SWAB	R0
+	BIC	#177400, R4
+	BIS	R4, R0			; a:l
+	ASL	R0
+	ASL	R0
+	ASL	R0			; sla l / rla x3
+	MOV	#370, R5		; c = F8h
+	MOV	R0, R4
+	CLRB	R0
+	SWAB	R0			; a
+	BIC	#177400, R4		; l
+	CMP	R0, R1
+	BHIS	3$
+	ASL	R5			; sla c (no test)
+	BIC	#177400, R5
+2$:	ASL	R4			; loc_A2C5: sla l / rla
+	BIT	#400, R4
+	BEQ	21$
+	BIC	#177400, R4
+	ASL	R0
+	INC	R0
+	BR	22$
+21$:	ASL	R0
+22$:	BIT	#400, R0
+	BNE	3$			; carry out of a
+	CMP	R0, R1
+	BHIS	3$
+	ASL	R5			; sla c
+	BIT	#400, R5
+	BEQ	8$			; nc: done
+	BIC	#177400, R5
+	BR	2$
+3$:	BIC	#177400, R0		; loc_A2D3: sub b, scf, rl c
+	SUB	R1, R0
+	BIC	#177400, R0
+	SEC
+	ROL	R5
+	BIT	#400, R5
+	BEQ	8$
+	BIC	#177400, R5
+	BR	2$
+8$:	BIC	#177400, R5		; loc_A2D9
+	TST	R0
+	BEQ	9$			; ret z: d unchanged
+	JMP	StDivA0B
 9$:	RETURN
 
 ; PrnSunPlanet -- Z80 PrnSunPlanet (elite.asm, 74BE) without the nova

@@ -58,6 +58,17 @@ algorithm notes).
   now just calls `Cmd_1_Launch`. Missing: stars, HUD, scanner,
   indicators, compass, page flipping (flicker), docking, collisions with
   the player, hyperjump from flight, laser hits.
+- **2026-12-05: stars.** `PrintStars` (Z80 `PrintStars`/`CalcAndPrnStars`,
+  per-view movers for front/rear and the side views with roll/pitch,
+  `CalcNewStar`, `Stars_Div_A0_B` as `StDivA0B` -- the tunnel's
+  `StarsDivA0B` is a different-interface copy, `Stars_Div_hl0_B` as
+  `StarsDivHl0B`; XOR plotting in the back buffer) runs in `FlightMain`
+  right after `PrnSunPlanet`, as in the Z80 GameMain. **Off in scenarios**
+  (not called from the `Step*` routines; the captures NOP 730A anyway).
+  Checked headless only: front-view stars stream outward and speed up,
+  new ones appear near the centre, side/rear views show stars; no ZX
+  capture to compare against. `CalcStarsForTonnel` (the hyperjump star
+  burst) is not ported.
 - **2026-12-05: title screen box and "---- E L I T E ----".** `IntroFrame`
   now follows the Z80 loop: `TunnelClear` (= `ClearScrBuffer`, view box),
   `PrintElite` (Z80 `Print_ELITE`, message 1Dh at X=5 Y=1), the ship, the
