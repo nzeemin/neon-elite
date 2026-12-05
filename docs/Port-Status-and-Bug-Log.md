@@ -58,6 +58,24 @@ algorithm notes).
   now just calls `Cmd_1_Launch`. Missing: stars, HUD, scanner,
   indicators, compass, page flipping (flicker), docking, collisions with
   the player, hyperjump from flight, laser hits.
+- **2026-12-05: launch and docking tunnel.** `DockTunnel` (Z80
+  `PrnDockingTonnel` / `sub_79A3` with the `LaunchDocking` settings: 8 rings
+  `byte_7AF0`, `byte_7ADF` = 40h) shares the ring pass `TunRingPass` with
+  `HyperTunnel`. 64 frames: 17 inside the first call (title only in the
+  first), then 36 (launch, `loc_7BD3`) or 47 (docking, `loc_7B43`); launch
+  ends with `DockTunTail`, 11 frames with `CalcCrdSunPlanet`/`PrnSunPlanet`
+  (`loc_7BE5`). `LaunchState` no longer runs those 11 moves; `LaunchEnd` =
+  InitSpeedAngle + ClearKeyBuffer. Esc in flight (stand-in for `GoDocking`)
+  switches to the front view (cockpit redrawn after an info screen) and runs
+  the docking tunnel. No stars in the tunnel (`CalcStarsForTonnel` and the
+  `PrintStars` calls left out by choice), no sound. Verified: hyperjump still
+  66/66; launch frames 18-64 vs `x-elite-zx/Launch/01..47` (rows 0-127):
+  every ring/planet pixel matches, the only differences are the ZX stars and
+  their XOR holes in row 127; docking rings equal the launch rings frame by
+  frame. Memory: the stars block is left out of scenario builds
+  (`PrintStars` = `RETURN`), else scenario 3 (7406 bytes of data) passed
+  120000; free space now ~480 bytes in the normal build, ~340 in the biggest
+  scenario build -- the ELCOD3 overlay is due soon.
 - **2026-12-05: stars.** `PrintStars` (Z80 `PrintStars`/`CalcAndPrnStars`,
   per-view movers for front/rear and the side views with roll/pitch,
   `CalcNewStar`, `Stars_Div_A0_B` as `StDivA0B` -- the tunnel's

@@ -1,18 +1,18 @@
 @echo off
 set rt11dsk=C:\bin\rt11dsk
 
-del x-neonbtl\System.dsk
-@if exist "x-neonbtl\System.dsk" (
+del x-neonbtl\Elite.dsk
+@if exist "x-neonbtl\Elite.dsk" (
   echo.
   echo ####### FAILED to delete old disk image file #######
   exit /b
 )
-copy x-neonbtl\SystemOrig.dsk System.dsk
-%rt11dsk% a System.dsk ELITE.SAV
-%rt11dsk% a System.dsk ELCODE.LZS
-move System.dsk x-neonbtl\System.dsk
+copy x-neonbtl\SystemOrig.dsk Elite.dsk
+%rt11dsk% a Elite.dsk ELITE.SAV
+%rt11dsk% a Elite.dsk ELCODE.LZS
+move Elite.dsk x-neonbtl\Elite.dsk
 
-@if not exist "x-neonbtl\System.dsk" (
+@if not exist "x-neonbtl\Elite.dsk" (
   echo ####### ERROR disk image file not found #######
   exit /b
 )
