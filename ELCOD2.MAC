@@ -452,6 +452,11 @@ GameMain:
 ;	BNE	9$
 ;	JMP	EXIT
 ;9$:
+	CMP	R0, #061		; 1 - Launch (docked)
+	BNE	9$
+	CALL	Cmd_1_Launch
+	BR	GameMain
+9$:
 	CMP	R0, #114		; L - Pilot Info
 	BNE	10$
 	CALL	Cmd_L_PilotInfo
@@ -3226,9 +3231,11 @@ CPCBit:	.WORD	0			; flag bit for |crd| <= Z (4 = X, 10 = Y)
 HighAngleLR:	.BYTE	0		; roll, bit 7 = sign, 00..0F
 HighAngleDU:	.BYTE	0		; pitch, bit 7 = sign, 00..0F
 HighDeltaSpeed:	.BYTE	7		; speed, 00..1F
-; 9-byte records X, Y, Z (low, med, hi; bit 7 of hi = sign), launch-end
-; state (docs/Elite-Z80-Ground-Truth.md, "Space scene right after launch")
-SunCrd:		.BYTE	047, 010, 001, 052, 115, 217, 242, 211, 205
+; 9-byte records X, Y, Z (low, med, hi; bit 7 of hi = sign). Docked state
+; at the game start: LaunchState flips the sun's Z and moves both 11 frames,
+; giving the launch-end state (docs/Elite-Z80-Ground-Truth.md, "Space scene
+; right after launch": sun Z -0589A2, planet Z +017F50).
+SunCrd:		.BYTE	047, 010, 001, 052, 115, 217, 362, 210, 005
 PlanetCrd:	.BYTE	000, 000, 000, 000, 000, 000, 120, 177, 001
 	.EVEN
 
@@ -3435,7 +3442,7 @@ CNCY:	.WORD	0
 ; 5 Symbol Shift slower. FlagsSetUp bit 2 = "reaction" (pressing against
 ; the turn stops it at once), bit 3 = auto-centring when no key is held.
 ; The Z80 runs KeyCtrl_Move from the 50 Hz interrupt; here the caller runs
-; it per frame (see FlyStep).
+; it FLTICK times per frame (see FlightMain).
 ;==============================================================================
 
 ControlKeyMove:	.BYTE	0
@@ -4248,6 +4255,7 @@ DamageRearShield: .BYTE	0
 DamageFrontShield: .BYTE 0
 PlayerPirate:	.BYTE	0
 JDriveCoriolis:	.BYTE	0		; Z80 J_Drive_Coriolis (7078): 0 = J drive blocked
+IndDanger:	.BYTE	0		; Z80 IndDanger (7062): 0 = docked, 4 = in flight
 TypeOfPrint:	.BYTE	0		; Z80 TypeOfPrint: <>0 lines plot with XOR (big sun)
 JDriveReady4:	.BYTE	0		; Z80 J_Drive_Ready4
 TempLaser:	.BYTE	0		; Z80 TempLaser (704E): laser temperature, >=90h no fire
@@ -4262,6 +4270,251 @@ IntRndSeed:	.WORD	0		; Z80 word_ED35
 LenVector:	.WORD	0
 DeltaCrd:	.BLKW	3		; Z80 deltaCrdX/Y/Z: bit 15 sign + magnitude
 ObjSpawnReq:	.WORD	0		; ObjSpawn calls (debug)
+
+; Cmd_1_Launch -- Z80 LaunchDocking (key 1 while docked, sub_8E95) without
+; the launch tunnel: LaunchState gives the state the launch ends in, then
+; the flight loop runs until Esc.
+Cmd_1_Launch:
+	TSTB	InFreeSpace		; LaunchDocking: ret nz
+	BNE	9$
+	TSTB	IndDanger		; in flight key 1 = front view (sub_8F21)
+	BNE	9$
+	CALL	LaunchState
+	CALL	CLS
+	CALL	DrawHUD
+	JMP	FlightMain
+9$:	RETURN
+
+; FlightMain -- the in-flight branch of the Z80 GameMain (IndDanger <> 0),
+; one pass per frame until Esc:
+;   keys (sub_8E95 / KeyCtrl_Move, see below), CalcAngSpeed4Prn,
+;   CalcCrdSunPlanet, CalcCrdCoriolis; in a view (WhatOnScreen 0-3):
+;   ClearScrBuffer, PrnSunPlanet, MoveAllObjects, Process_LaserECM;
+;   on a menu screen (4+) the objects move but nothing is drawn.
+; Keys: N/M roll, S/X pitch, Space faster, / slower, A fire, E ECM;
+; 1-4 front/rear/left/right view; I, O, P, K, L, Enter the info screens
+; (S/X/N/M/D/B move the cursor on the maps). Esc docks at once (test
+; convenience until GoDocking is ported): IndDanger = 0, Pilot Info.
+; The keyboard delivers characters, not key up/down, and a held key repeats
+; only after a pause, so each flight key counts as held for FLHOLD frames
+; after its last character (TODO: real key state, Port-Status open items).
+; KeyCtrl_Move runs FLTICK times per frame (the Z80 runs it at 50 Hz).
+; Not ported here: GoDocking, Use_J_Drive, stars, cockpit, scanner,
+; indicators, compass, messages, explosions, collisions with the player.
+FLTICK = 2
+FLHOLD = 6
+FlightMain:
+FMKey:	TSTB	@#177560		; read every pending key (raw: a lone
+	BPL	FMHold			; Esc must not block)
+	MOVB	@#177562, R0
+	BIC	#177400, R0
+	CMP	R0, #33
+	BNE	1$
+	JMP	FMEsc
+1$:	CMP	R0, #140
+	BLO	2$
+	SUB	#40, R0			; lower case -> upper case
+2$:	CMP	R0, #'1			; 1-4: view
+	BLO	4$
+	CMP	R0, #'4
+	BHI	4$
+	SUB	#'1, R0
+	CALL	FMView
+	BR	FMKey
+4$:	MOV	#FMMenus, R2		; info screens
+5$:	MOV	(R2)+, R3
+	BEQ	7$
+	MOV	(R2)+, R4		; screen id (0 = the command sets it)
+	MOV	(R2)+, R5
+	CMP	R0, R3
+	BNE	5$
+	TST	R4
+	BEQ	6$
+	MOVB	R4, WhatOnScreen
+6$:	CALL	(R5)
+	BR	FMKey
+7$:	CMPB	WhatOnScreen, #7	; maps: cursor keys
+	BLO	10$
+	CMPB	WhatOnScreen, #8.
+	BHI	10$
+	MOV	#FMMapKeys, R2
+8$:	MOV	(R2)+, R3
+	BEQ	10$
+	MOV	(R2)+, R5
+	CMP	R0, R3
+	BNE	8$
+	CALL	(R5)
+	BR	FMKey
+10$:	CMP	R0, #'E			; E: ECM (ControlKey3 bit 4)
+	BNE	11$
+	BISB	#20, ControlKey3
+	BR	FMKey
+11$:	MOV	#FMKeys, R2		; held keys: (re)start the hold
+	CLR	R3
+12$:	MOVB	(R2)+, R4
+	BEQ	FMKey			; not a flight key
+	TSTB	(R2)+
+	CMP	R0, R4
+	BEQ	13$
+	INC	R3
+	BR	12$
+13$:	MOVB	#FLHOLD, FMHolds(R3)
+	BR	FMKey
+FMHold:	CLR	R1			; ControlKeyMove bits held this frame
+	MOV	#FMKeys, R2
+	CLR	R3
+1$:	TSTB	(R2)+
+	BEQ	3$
+	MOVB	(R2)+, R4
+	TSTB	FMHolds(R3)
+	BEQ	2$
+	DECB	FMHolds(R3)
+	BIS	R4, R1
+	TST	R4
+	BNE	2$
+	BISB	#1, ControlKey3		; A: fire (FireLaser clears the bit)
+2$:	INC	R3
+	BR	1$
+3$:	CMPB	WhatOnScreen, #7	; no flight controls on the maps
+	BLO	4$
+	CMPB	WhatOnScreen, #8.
+	BHI	4$
+	CLR	R1
+4$:	MOV	#FLTICK, FMTick
+5$:	MOVB	R1, ControlKeyMove
+	MOV	R1, -(SP)
+	CALL	KeyCtrl_Move
+	MOV	(SP)+, R1
+	DEC	FMTick
+	BNE	5$
+	CALL	CalcAngSpeed4Prn
+	CALL	CalcCrdSunPlanet
+	CALL	CalcCrdCoriolis
+	CMPB	WhatOnScreen, #4
+	BHIS	6$
+	CALL	TunnelClear
+	CALL	PrnSunPlanet
+	CALL	ObjMoveAll
+	CALL	DrawAllSlots
+	CALL	ProcessLaserECM
+	JMP	FMKey
+6$:	CALL	ObjMoveAll		; menu screen: move only
+	CALL	ProcessLaserECM		; (returns at once: screen >= 4)
+	JMP	FMKey
+FMEsc:	CLRB	IndDanger
+	CLRB	ControlKeyMove
+	CLRB	ControlKey3
+	JMP	Cmd_L_PilotInfo
+
+; FMView -- Z80 sub_8F21 for keys 1-4 in flight: R0 = view 0-3. Coming
+; from an info screen the whole screen is cleared (the view clear only
+; covers rows 0-127).
+FMView:
+	CLR	R1
+	BISB	WhatOnScreen, R1
+	MOVB	R0, WhatOnScreen
+	CMP	R1, #4
+	BLO	1$
+	CALL	CLS
+	CALL	DrawHUD
+1$:	RETURN
+
+; DrawHUD -- the cockpit picture (Z80 PrnCocpit_Ifn, static part only):
+; ELHUD.raw (57 rows x 64 bytes, at the start of the HUDUR block) to view
+; rows 135-191, as on the Spectrum screen. Not UR4: remapping it after
+; VWCRE blanks the view (ELBOOT); the HUD block goes to UR5 instead, and the
+; target rows lie in the screen's second block, mapped at UR6. The frame
+; clear (TunnelClear) leaves rows 128+ alone, so this runs only after a
+; full CLS. Destroys R0-R2.
+HUDDST = SCRTOP+<135.*SCRSTRD>
+.IIF LT HUDDST-140000, .error ; DrawHUD: the HUD rows must lie in UR6
+DrawHUD:
+	MOV	@#HUDUR, @#161232	; HUD block at 120000
+	MOV	@#SCRUR6, @#161234	; screen 140000-157777
+	MOV	#120000, R0
+	MOV	#HUDDST, R1
+	MOV	#<57.*32.>, R2
+1$:	MOV	(R0)+, (R1)+
+	SOB	R2, 1$
+	MMODE1
+	RETURN
+
+FMTick:	.WORD	0
+FMMenus: .WORD	'I, 0, Cmd_I_GlobalMap
+	.WORD	'O, 0, Cmd_O_LocalMap
+	.WORD	'P, 40, Cmd_P_InfoPlanet	; 20h: planet info
+	.WORD	'K, 12, Cmd_K_MarketPrice	; 0Ah: market prices
+	.WORD	'L, 0, Cmd_L_PilotInfo
+	.WORD	15, 0, Cmd_Ent_Inventory	; Enter
+	.WORD	0
+FMMapKeys: .WORD 'S, MoveCursorUp, 'X, MoveCursorDown
+	.WORD	'N, MoveCursorLeft, 'M, MoveCursorRight
+	.WORD	'D, Cmd_D_Curs2NearPlanet, 'B, Cmd_B_Cursor2Start
+	.WORD	0
+; key, ControlKeyMove bit (0 = A: fire, ControlKey3 bit 0)
+FMKeys:	.BYTE	'N, 1, 'M, 2, 'X, 4, 'S, 10, 40, 20, '/, 40, 'A, 0, 0
+FMHolds: .BYTE	0, 0, 0, 0, 0, 0, 0
+	.EVEN
+
+; LaunchState -- Z80 BeginLaunch + InitVarLaunch + InitSpeedAngle, minus
+; the drawing (cockpit, tunnel, stars) and the sound: the 47 tunnel frames
+; are skipped, but the 11 frames that move the sun and planet
+; (CalcCrdSunPlanet, loc_7BE5) still run, so the end state is the Z80's.
+; Not ported (no variables yet): ManualDocking, BlockControl, Missile1,
+; Temperature, AutoDocking, shields/altitude/energy units = A0 (indicators).
+; Destroys R0-R5.
+LaunchState:
+	MOVB	#4, IndDanger
+	CLRB	WhatOnScreen
+	CLRB	JDriveCoriolis
+	CLRB	CloakingDeviceOn
+	CLRB	TempLaser		; InitVarLaunch
+	MOV	#PlanetCrd, R0		; planet: X = Y = 0, Z = +018000
+	MOV	#7, R1
+1$:	CLRB	(R0)+
+	SOB	R1, 1$
+	MOVB	#200, (R0)+
+	MOVB	#1, (R0)
+	CLR	R1			; sun: Z sign flipped (station -> space)
+	BISB	SunCrd+8., R1
+	MOV	#200, R0
+	XOR	R0, R1
+	MOVB	R1, SunCrd+8.
+	MOV	#ZSlots, R5		; station slot: clear +00..+1A
+	MOV	R5, R0
+	MOV	#27., R1
+2$:	CLRB	(R0)+
+	SOB	R1, 2$
+	MOVB	#360, 6(R5)		; Z = -00F0 (behind)
+	MOVB	#200, 8.(R5)
+	MOVB	#177, 14.(R5)		; +0E, +12, +16 = 7F: unit orientation
+	MOVB	#177, 18.(R5)
+	MOVB	#177, 22.(R5)
+	MOVB	#360, 34.(R5)		; +22 = F0: in space
+; The Z80 keeps +1B..+26 from the docked state; the Neon slot may be empty,
+; so set them as the Emu80 dump after the launch has them: +1D C0, +20 40,
+; blueprint +23/24 = 6A9D (Coriolis).
+	MOVB	#300, 29.(R5)
+	MOVB	#100, 32.(R5)
+	MOVB	#235, 35.(R5)
+	MOVB	#152, 36.(R5)
+	BICB	#4, 33.(R5)		; ClearAroundObj: res 2,(ix+21h)
+	CLRB	PlayerPirate
+	MOV	#<NZSLOTS-1>, R1	; +22 = 0 in every other slot
+3$:	ADD	#ZSLOTLEN, R5
+	CLRB	34.(R5)
+	SOB	R1, 3$
+	MOV	#11., LSCount		; loc_7BE5: 11 frames of CalcCrdSunPlanet
+4$:	CALL	CalcCrdSunPlanet
+	DEC	LSCount
+	BNE	4$
+	CLR	AngleLeftRight		; InitSpeedAngle
+	CLR	AngleUpDown
+	MOV	#6000, DeltaSpeed	; 0C00h: speed 0Ch after the launch
+	CLRB	ControlKeyMove		; ClearKeyBuffer
+	CLRB	ControlKey3
+	RETURN
+LSCount: .WORD	0
 
 ; CalcCrdCoriolis -- Z80 CalcCrdCoriolis (GameMain, after CalcCrdSunPlanet):
 ; while J_Drive_Coriolis <> 0 (or once the station slot is empty, which sets

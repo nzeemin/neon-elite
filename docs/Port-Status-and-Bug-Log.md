@@ -10,6 +10,31 @@ algorithm notes).
 
 ## Where things stand
 
+- **2026-12-05: flight loop (`FlightMain`).** Key `1` docked ->
+  `LaunchState` -> `FlightMain`, the in-flight branch of the Z80 `GameMain`,
+  one pass per frame: keys (hold latch `FLHOLD`, `KeyCtrl_Move` x
+  `FLTICK`), `CalcAngSpeed4Prn`, `CalcCrdSunPlanet`, `CalcCrdCoriolis`; in a
+  view: clear, `PrnSunPlanet`, `ObjMoveAll`, `DrawAllSlots`,
+  `ProcessLaserECM`; on an info screen (4+) objects move, nothing is drawn.
+  Keys: N/M, S/X, Space, /, A fire, E ECM, 1-4 views, I/O/P/K/L/Enter info
+  screens (map cursor keys on the maps), Esc = dock at once (test
+  convenience: `IndDanger` = 0, Pilot Info; a second launch flips the
+  moved sun again). Checked headless: front view planet + crosshair, laser
+  beams, rear view station, info screen and back, roll, Esc. `FLY_TEST`
+  now just calls `Cmd_1_Launch`. Missing: stars, HUD, scanner,
+  indicators, compass, page flipping (flicker), docking, collisions with
+  the player, hyperjump from flight, laser hits.
+- **2026-12-05: key `1` in the docked menu launches (no tunnel yet).**
+  `Cmd_1_Launch` (Z80 `LaunchDocking`) calls `LaunchState` (`BeginLaunch` +
+  `InitVarLaunch` + `InitSpeedAngle` minus drawing and sound; the 11
+  `CalcCrdSunPlanet` frames of the tunnel's second loop still run), then
+  draws one front-view frame and returns to the menu loop (flight loop =
+  next step). `SunCrd` now starts in the docked state (Z +0588F2); the
+  launch flips and moves it. Checked in the headless debugger: sun, planet,
+  station slot and `DeltaSpeed` (0C00) equal the Emu80 dump "Space scene
+  right after launch", planet arc x 21..235. `FLY_TEST` calls `LaunchState`.
+  Not ported: `IndDanger` is the only new state flag; shields/energy/
+  altitude, `ManualDocking`, `BlockControl` have no variables yet.
 - **2026-12-02: planet-only test flight works (step 3).** `FLY_TEST = 1`:
   launch-end state, keys N/M roll, S/X pitch, Space faster, / slower, Esc
   to the intro. Controls are the Z80 `KeyCtrl_Move` (ramp, reaction,
@@ -315,10 +340,13 @@ Spectrum `AddNormalCrd` (X,Y,Z) for the same faces: 0:(0,16,251) 1:(-7,12,255)
     Plan: two screen pages, draw into the hidden one, then switch the
     display list to show it -- no copy. (Fallback if that stalls: back
     buffer in RAM + copy of the 128 viewport rows, ~8 KB per frame.)
-12. **HUD/radar picture: data ready, not drawn yet.** `neon-cockpit.png`
-    (256x57, cut from ZX intro frame 1 and cleaned up) is built into
-    `ELHUD.raw` -> `ELHUD.LZS` -> `ELHUD.MAC` and unpacked by ELBOOT into its
-    own 8K block (`HUDUR`; 57 rows x 64 bytes at the block's start; checked
-    byte for byte in the debugger, 2026-12-03). Next: map `HUDUR` in the game
-    and copy it below the 3D view; colour 2 (red) is a guess -- check the
-    palette.
+12. RESOLVED (2026-12-05): **HUD/radar picture drawn.** `DrawHUD` copies
+    `ELHUD.raw` from the `HUDUR` block (mapped at UR5; not UR4, which blanks
+    the view after VWCRE) to view rows 135-191 (`HUDDST` = 141700, in the
+    UR6 window), after the `CLS` at launch and on return from an info
+    screen. Headless check: on/off pixels equal rows 135-191 of
+    `x-elite-zx/Intro/01.PNG` (0 differences). Colour 2 shows magenta
+    (231,0,198) with the current palette, not red. The picture still holds
+    the intro frame's bar values and compass dot: the moving parts
+    (`UpdateAllIndicators`, `PrintObjScaner`, `PrintCompass`) are not
+    ported.

@@ -365,80 +365,11 @@ LaserECMOn: .BYTE 0
 .ENDC
 ; === END TEST ===
 
-; === TEST planet-only flight (step 3): from the launch-end state, fly with
-;     the Spectrum keys: N/M roll left/right, S/X pitch up/down, Space
-;     faster, / slower (Symbol Shift on the Spectrum), Esc leaves to the
-;     intro. Per frame, like GameMain: controls (KeyCtrl_Move, FLY_TICKS
-;     times -- the Z80 runs it at 50 Hz from the interrupt), angles/speed
-;     (CalcAngSpeed4Prn), CalcCrdSunPlanet, clear the view, draw the sun
-;     (filled; not yet at the view's left/right edges) and the planet.
-;     No stars, no double buffer (flicker expected). FLY_TEST = 1 runs it. ===
+; === TEST flight: FLY_TEST = 1 starts in flight (Cmd_1_Launch: launch-end
+;     state, FlightMain with the Spectrum keys, see there); Esc leaves the
+;     flight, then the intro runs. ===
 FLY_TEST = 0
-FLY_TICKS = 2			; KeyCtrl_Move runs per frame (Z80: 50 Hz)
-FLY_HOLD = 6			; frames a key counts as held after its character
-; Hold latch (test-only): the keyboard delivers characters, not key
-; up/down, and a held key repeats only after a pause, so each key counts as
-; held for FLY_HOLD frames after its last character. TODO: real key state
-; (docs/Port-Status-and-Bug-Log.md, open items).
 .IF NE FLY_TEST
-	CALL	CLS
-1$:	TSTB	@#177560		; read every pending key (raw: a lone
-	BPL	5$			; Esc must not block)
-	MOVB	@#177562, R0
-	BIC	#177400, R0
-	CMP	R0, #33
-	BEQ	FlyDone
-	CMP	R0, #140
-	BLO	3$
-	SUB	#40, R0			; lower case -> upper case
-3$:	MOV	#FlyKeys, R2
-	CLR	R3			; key index
-4$:	MOVB	(R2)+, R4
-	BEQ	1$			; not a flight key
-	TSTB	(R2)+
-	CMP	R0, R4
-	BEQ	41$
-	INC	R3
-	BR	4$
-41$:	MOVB	#FLY_HOLD, FlyHold(R3)	; (re)start this key's hold
-	BR	1$
-5$:	CLR	R1			; keys held this frame
-	MOV	#FlyKeys, R2
-	CLR	R3
-51$:	TSTB	(R2)+
-	BEQ	53$
-	MOVB	(R2)+, R4
-	TSTB	FlyHold(R3)
-	BEQ	52$
-	BIS	R4, R1
-	DECB	FlyHold(R3)
-52$:	INC	R3
-	BR	51$
-53$:	MOV	#FLY_TICKS, FlyTick
-6$:	MOVB	R1, ControlKeyMove
-	MOV	R1, -(SP)
-	CALL	KeyCtrl_Move
-	MOV	(SP)+, R1
-	DEC	FlyTick
-	BNE	6$
-	CALL	CalcAngSpeed4Prn
-	CALL	CalcCrdSunPlanet
-	CALL	TunnelClear
-	MOV	#SunCrd, R5
-	CALL	CalcPrnCrdSun
-	TST	R0
-	BEQ	7$
-	CALL	PrnCircleFill
-7$:	MOV	#PlanetCrd, R5
-	CALL	CalcPrnCrdSun
-	TST	R0
-	BEQ	1$
-	CALL	PrnCircleNoFill
-	BR	1$
-FlyTick: .WORD	0
-FlyKeys: .BYTE	'N, 1, 'M, 2, 'X, 4, 'S, 10, 40, 20, '/, 40, 0
-FlyHold: .BYTE	0, 0, 0, 0, 0, 0
-	.EVEN
-FlyDone:
+	CALL	Cmd_1_Launch
 .ENDC
 ; === END TEST ===
