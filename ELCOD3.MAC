@@ -8,6 +8,7 @@
 ;==============================================================================
 
 
+; !!EXPORT!!
 BeginGame:
 ; establish the starting system (Lave: cursor == current system by default,
 ; so this finds Lave itself) and its market, before the first screen is shown.
@@ -158,6 +159,7 @@ AdrFunctions:
 ; LOCAL MAP SCREEN - opens by 'O' key
 ;==============================================================================
 
+; !!EXPORT!!
 Cmd_O_LocalMap:
 	MOVB	#7, WhatOnScreen	; screen id
 	CALL	ClsAndPrintRamk		; clear + frame
@@ -389,6 +391,7 @@ CalcCrdAdrPrnStar:
 ;==============================================================================
 
 ; Print galaxy map screen
+; !!EXPORT!!
 Cmd_I_GlobalMap:
 	MOVB	#8., WhatOnScreen	; screen id
 	CALL	ClsAndPrintRamk		; clear + frame (cursor X=0, Y=1)
@@ -531,6 +534,7 @@ PrintCursorOnScr:
 
 ;==============================================================================
 ; D - position the cursor on the nearest star/planet and print star name/distance
+; !!EXPORT!!
 Cmd_D_Curs2NearPlanet:
 	CALL	SearchNearPlanet	; find nearest system to cursor, move target there
 PrnNameFoundedPlanet:			; also the tail of Cmd_R_FindPlanetName [GROW]
@@ -553,6 +557,7 @@ PrnNameFoundedPlanet:			; also the tail of Cmd_R_FindPlanetName [GROW]
 ; we blank the UKNC screen words for rows 21-22, columns 1-30 (inside the
 ; frame).  PrintSymbol8x8 XORs, so printing spaces would not erase -- we must
 ; write zero words directly.
+; !!EXPORT!!
 Clear2ZnkLine:
 	MOV	#21., R0
 	CALL	SetPrnCrdY		; text cursor Y = 21
@@ -576,6 +581,7 @@ Clear2ZnkLine:
 FX_Beep:
 	RETURN
 
+; !!EXPORT!!
 MoveCursorUp:
 	CALL	PrintSmallCursOnMap	; remove the cursor
 	CLR	R0
@@ -586,6 +592,7 @@ MoveCursorUp:
 10$:	MOVB	R0, Pilot_CrdYTarget
 	JMP	PrintSmallCursOnMap	; draw the cursor in the new place
 
+; !!EXPORT!!
 MoveCursorDown:
 	CALL	PrintSmallCursOnMap	; remove the cursor
 	CLR	R0
@@ -597,6 +604,7 @@ MoveCursorDown:
 10$:	MOVB	R0, Pilot_CrdYTarget
 	JMP	PrintSmallCursOnMap	; draw the cursor in the new place
 
+; !!EXPORT!!
 MoveCursorLeft:
 	CALL	PrintSmallCursOnMap	; remove the cursor
 	CLR	R0
@@ -606,6 +614,7 @@ MoveCursorLeft:
 	MOVB	R0, Pilot_CrdXTarget
 10$:	JMP	PrintSmallCursOnMap	; draw the cursor in the new place
 
+; !!EXPORT!!
 MoveCursorRight:
 	CALL	PrintSmallCursOnMap	; remove the cursor
 	CLR	R0
@@ -618,6 +627,7 @@ MoveCursorRight:
 
 ; B - Retrieve cursor cross
 ; Returns the small cross to the larger one.
+; !!EXPORT!!
 Cmd_B_Cursor2Start:
 	CALL	PrintSmallCursOnMap	; remove the cursor
 	; copies word to copy both X and Y values
@@ -1350,6 +1360,7 @@ EquipPriceTable:
 ; PLANET INFO SCREEN - opens by 'P' key
 ;==============================================================================
 
+; !!EXPORT!!
 Cmd_P_InfoPlanet:
 	CALL	SearchNearPlanet
 	MOV	#226, R0		; 0x96 group-2 header (clear+frame+hline+setX)
@@ -1590,6 +1601,7 @@ byte_BC76:
 ; Mirrors Z80 PrnMsgDescrPlanet:
 ;   A -= 0x5B; look up byte_BC76[A] as base; call NextDescrPlanet for rand byte;
 ;   compute b (0..4) from rand byte; print Group-2 message (base + b).
+; !!EXPORT!!
 PrnMsgDescrPlanet:
 	SUB	#133, R0		; R0 = token - 0x5B (index 0..0x25)
 	MOV	#byte_BC76, R1
@@ -1620,6 +1632,7 @@ PrnMsgDescrPlanet:
 ; Orig PrnRndPairChr (group-2 control code 0x12).  Draws pairs from
 ; TxtChr4Descr (which spills into TxtPairOfChr).  Consumes description-RNG
 ; values so the overall description stays byte-in-sync with the Z80.
+; !!EXPORT!!
 PrnRndPairChr:
 	CALL	SetFlgPrnxx1		; first letter of the word -> caps
 	CALL	NextDescrPlanet		; R0 = random byte
@@ -1657,6 +1670,7 @@ PrnDescrChr:
 ; "ian" (LAVE -> Lavian; RIEDQUAT -> Riedquatian).  First letter capitalised.
 ; The Z80 buffers the name then rewinds over the vowel; we print directly, so
 ; we test the last char up front and just skip it when it is a vowel.
+; !!EXPORT!!
 PrnPlDestNewCase:
 	CALL	SetFlgPrnxx1		; first letter of the word -> caps
 	MOV	#plNameDest, R1		; R1 = name start
@@ -1708,12 +1722,14 @@ TxtSuffixIAN:				; orig byte_B96E "IAN"
 ; it out on flush, which is simpler and screen-width independent.
 
 ; Control code 0x0E: begin buffering description text.
+; !!EXPORT!!
 ClearDescrMsg:
 	MOVB	#1, FlgPrnDescr
 	MOV	#DescrBuf, DescrPtr
 	RETURN
 
 ; Control code 0x0F: stop buffering; emit anything still pending.
+; !!EXPORT!!
 CloseDescrMsg:
 	CLRB	FlgPrnDescr
 	CMP	DescrPtr, #DescrBuf
@@ -1723,6 +1739,7 @@ CloseDescrMsg:
 ; Lay out the buffered sentence [DescrBuf .. DescrPtr) as justified lines of
 ; DESCRW columns (word-wrapped, no mid-word breaks; the final line is left
 ; aligned), then reset the buffer.  R4 = segment start, R5 = buffer end.
+; !!EXPORT!!
 FlushDescr:
 	MOV	#DescrBuf, R4
 	MOV	DescrPtr, R5
@@ -1848,6 +1865,7 @@ PrintRadiusPlanet:
 ; MARKET PRICES SCREEN - opens by 'K' key
 ;==============================================================================
 
+; !!EXPORT!!
 Cmd_K_MarketPrice:
 	MOV	#226, R0		; 0x96 group-2 header (clear+frame+hline+setX)
 	CALL	PrintMessage2
@@ -1994,6 +2012,7 @@ PrintIndDanger:				; [GROW] danger indicator (ZX graphics)
 ; danger indicator, colour attrs, laser names.
 ;------------------------------------------------------------------------------
 
+; !!EXPORT!!
 Cmd_L_PilotInfo:
 	MOVB	#13, WhatOnScreen	; 0x0B - screen id
 	MOV	#226, R0		; 0x96 group-2 header (clear+frame+hline+setX)
@@ -2162,6 +2181,7 @@ PrintLaserName:
 ; SHIP INVENTORY SCREEN - opens by Enter key
 ;==============================================================================
 
+; !!EXPORT!!
 Cmd_Ent_Inventory:
 	MOVB	#12., WhatOnScreen	; 0x0C - screen id
 	MOV	#226, R0		; 0x96 group-2 header (clear+frame+hline+setX)
@@ -2385,6 +2405,7 @@ TableBasePrice:
 ; PlanetEconomy and PilotRnd.  Orig GenerateProductPrice: captures a fresh
 ; PilotRnd snapshot from RndWord, then falls into GenerateAnotherPrice.  Call
 ; this on a genuine system arrival (e.g. after a hyperspace jump).
+; !!EXPORT!!
 GenerateProductPrice:
 	CLR	R0
 	BISB	RndWord, R0		; low byte of RndWord (unsigned)
@@ -2500,6 +2521,7 @@ SaveHL_1:	.WORD	0		; SearchPlanetNearCursor: best (smallest) squared distance so
 ; Find the system nearest the target cursor, generate its info, and (on the
 ; local/global map screens) redraw the target cursor at the found system.
 ; Orig SearchNearPlanet.
+; !!EXPORT!!
 SearchNearPlanet:
 	MOVB	WhatOnScreen, R0
 	CMP	R0, #7.
@@ -2693,6 +2715,7 @@ GenerateInfoPlanet:
 ; (0..9999).  PrnCASHxxxx prints  "CASH:" <amount> " CR" + CRLF.
 ;------------------------------------------------------------------------------
 
+; !!EXPORT!!
 PrnCASHxxxx:
 	MOVB	#1, TextHi		; label in highlight colour
 	MOV	#305, R0		; group-1 msg 045 (0xC5) = "CASH"
@@ -2725,6 +2748,7 @@ PrintNumber_HLDE:			; R3 = high half, R0 = low half
 ; [GROW] orig prints the space via PrintSymbol_SP (inline byte); done directly.
 ;------------------------------------------------------------------------------
 
+; !!EXPORT!!
 PrintXXLightYears:
 	MOVB	#1, TextHi		; label in highlight colour
 	MOV	#151, R0		; group-1 msg 0151 (0x69) = "FUEL"
@@ -2742,6 +2766,7 @@ PrintXXLightYears:
 ; Galaxy number (port of PrintGalaxyNum): prints PilotNumGalaxy + 1, 2-wide.
 ;------------------------------------------------------------------------------
 
+; !!EXPORT!!
 PrintGalaxyNum:
 	MOVB	#2, DigitsInNumber
 	CLR	R0

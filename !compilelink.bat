@@ -38,37 +38,14 @@ REM ELHUD.LZS as .BYTE data, included at the end of ELBOOT.MAC
 python tools\bin2mac.py ELHUD.LZS ELHUD.MAC HUDLZS
 if errorlevel 1 goto :Failed
 
-tools\macro11.exe ELCOD1.MAC -l ELCOD1.lst -o ELCOD1.obj -rt11 -se -ysl 32 -yus
-if errorlevel 1 goto :Failed
-findstr /RC:"^[ABDEILMNOPQRTUZ\*] " ELCOD1.LST
-if %errorlevel%==0 goto :Failed
-echo ELCOD1 COMPILED SUCCESSFULLY
-
-tools\pclink11.exe /VERBOSITY:1 ELCOD1.obj /MAP /EXECUTE:ELCOD1.SAV
+REM Core + overlays (ELCOD3 UI, ELCOD4 3D): three builds, ELCODE.LZS,
+REM ELC3LZ.MAC/ELC4LZ.MAC/ELOVL.MAC for ELBOOT; one image for scenarios
+python tools\ovlbuild.py
 if errorlevel 1 (
-  echo ======= LINK FAILED =======
+  echo ======= ELCOD1 BUILD FAILED =======
   goto :Failed
 )
-for /f "delims=" %%a in ('findstr /B "Undefined globals" ELCOD1.MAP') do set "undefg=%%a"
-if not "%undefg%"=="" (
-  echo ======= LINK FAILED: Undefined globals =======
-  goto :Failed
-)
-echo ELCOD1 LINKED SUCCESSFULLY
-
-REM Get ELCOD1.SAV code size and cut off parts we don't need
-for /f "delims=" %%a in ('findstr /RC:"High limit = " ELCOD1.MAP') do set "codesizew=%%a"
-set "codesizew=%codesizew:~49,5%"
-REM echo Code limit %codesizew% words
-set /a codesize="%codesizew% * 2"
-powershell gc ELCOD1.SAV -Encoding byte -TotalCount %codesize% ^| sc ELCODE.CO0 -Encoding byte
-set /a codesize="%codesize% - 1024"
-powershell gc ELCODE.CO0 -Encoding byte -Tail %codesize% ^| sc ELCODE.COD -Encoding byte
-del ELCODE.CO0
-REM echo Code size %codesize% bytes
-dir /-c ELCODE.COD|findstr /R /C:"ELCODE.COD"
-
-tools\lzsa3.exe ELCODE.COD ELCODE.LZS
+echo ELCOD1 COMPILED AND LINKED SUCCESSFULLY
 dir /-c ELCODE.LZS|findstr /R /C:"ELCODE.LZS"
 call :FileSize ELCODE.LZS
 set "codelzsize=%fsize%"

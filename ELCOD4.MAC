@@ -6,56 +6,6 @@
 ; 100000-117777 (mapped during flight frames and the intro): code here may
 ; call core (ELCOD1/ELCOD2) only, never ELCOD3.
 
-;==============================================================================
-; ObjSlot -- the one per-instance object slot, port of the Z80 object-slot
-; concept (docs/spectrum-elite/Object-Slots-Spectrum.md): a small mutable
-; struct, separate from a ship's static blueprint data (ELSHIP.MAC), that
-; holds everything about a specific object currently being rendered.
-;
-; Z80's real slot is 31 bytes and includes plenty of gameplay state we don't
-; need yet (energy, speed, launch flags, explosion radius, ...). This is
-; deliberately just the rendering-relevant subset: orientation, world
-; position, a pointer back to the active blueprint, and the distance value
-; PrintObject's edge loop needs for LOD culling. Only one instance exists
-; for now (matching SetShip4Intro's single fixed slot, not the general
-; 8-slot in-flight array) -- extending to an array of slots later is a
-; matter of indexing this same struct shape, not redesigning it.
-;
-; Fields:
-;   Orient        9 bytes, packed sign+mag (V1,V2,V3) -- same format/layout
-;                 CalcMatrixRotate/RotateOrient already read and write.
-;   PosX/Y/Z      sign(byte)+magnitude(word) pairs -- same format
-;                 ZCalcVisible/ZMakeVertices consume. Matches
-;                 the doc's "2-byte magnitude plus separate 1-byte sign"
-;                 description of the real slot's position fields.
-;   BlueprintPtr  word -- absolute address of the active Ship_* header
-;                 (this port's equivalent of the real slot's blueprint
-;                 pointer at +0x23/+0x24, just absolute instead of
-;                 needing a separate lookup through AdrDataShips).
-;   DistanceToObj word -- for PrintObject's per-edge cull-byte comparison.
-;==============================================================================
-ObjSlot_Orient:
-	.BLKB	9.			; V1,V2,V3 -- filled in by whatever
-					; inits the slot (see the animation
-					; test's ObjSlot_Orient+0.. writes)
-	.EVEN
-; Object world position (sign+word-magnitude per axis) -- placed down the Z
-; axis so the perspective divide never sees a near-zero denominator.
-ObjSlot_PosX_sign: .BYTE 0
-	.EVEN
-ObjSlot_PosX_mag: .WORD 0
-ObjSlot_PosY_sign: .BYTE 0
-	.EVEN
-ObjSlot_PosY_mag: .WORD 0
-ObjSlot_PosZ_sign: .BYTE 0
-	.EVEN
-ObjSlot_PosZ_mag: .WORD 400.
-ObjSlot_BlueprintPtr: .WORD 0
-ObjSlot_DistanceToObj: .WORD 0
-
-TablCrdPrnVertex: .BLKW MAXOBJVERTICES
-TablSgnPrnVertex: .BLKB MAXOBJVERTICES	; per-vertex 2-bit sign code (bit1=signX,bit0=signY)
-	.EVEN
 ;------------------------------------------------------------------------------
 ; PrintObject -- generalized edge-walk draw loop, port of Z80 PrintObject
 ; (3D-Rendering-Spectrum.md #8), for real blueprint data.
@@ -500,6 +450,7 @@ ZV_T:	.BLKW	3
 ; shifted into A by the first `rla`).
 ; In:  ZD_DE, ZD_C, ZD_HL, ZD_A, ZD_Cin. Out: R0 = c. Destroys: R1-R5
 ;------------------------------------------------------------------------------
+; !!EXPORT!!
 ZDiv:
 	MOV	ZD_DE, R1		; DE
 	MOV	ZD_C, R2		; C
@@ -578,12 +529,6 @@ ZDiv:
 	MOV	R2, R0
 	RETURN
 
-ZD_DE:	.WORD	0
-ZD_C:	.WORD	0
-ZD_HL:	.WORD	0
-ZD_A:	.WORD	0
-ZD_Cin:	.WORD	0
-ZD_N:	.WORD	0
 
 ;------------------------------------------------------------------------------
 ; ZMakeVertices -- Z80 MakeTablPrnCrdVertex + CalcPrnCrdVertex (front view).
@@ -846,6 +791,7 @@ ZW_Sgn:	.BLKW	3
 ; orientation/distance -- caller just sets up the slot and calls this.
 ; Destroys: R0-R5
 ;------------------------------------------------------------------------------
+; !!EXPORT!!
 DrawObject:
 	CALL	CalcMatrixRotate
 ; DistanceToObj, as objPrnObj derives it from the depth (PrnObjIfVisible:
@@ -909,6 +855,7 @@ UnpackSignMag:
 ; Out: R0 = hi(B*C), 0..377
 ; Destroys: R2-R5
 ;------------------------------------------------------------------------------
+; !!EXPORT!!
 MultMagByte:
 	MOV	R0, R3
 	MOV	R1, R4
@@ -940,6 +887,7 @@ MultMagByte:
 ; Out: R0 = B*C (word)
 ; Destroys: R2-R5
 ;------------------------------------------------------------------------------
+; !!EXPORT!!
 MultMagWord:
 	MOV	R0, R3
 	MOV	R1, R4
@@ -1224,6 +1172,7 @@ CombineSM:
 ; Out: R0 = packed sign+mag byte
 ; Destroys: R1-R5
 ;------------------------------------------------------------------------------
+; !!EXPORT!!
 CalcNewCrdAxis:
 	CLR	R0
 	BISB	CNA_B, R0
@@ -1244,9 +1193,6 @@ CalcNewCrdAxis:
 	BISB	CNA_D, R3
 	BR	CombineSM
 
-CNA_D: .WORD 0
-CNA_B: .WORD 0
-CNA_Angle: .WORD 0
 
 ;------------------------------------------------------------------------------
 ; RotateOrientAxis -- port of RotateCrdNSCO's per-axis body: 4 chained
@@ -1308,6 +1254,7 @@ ROA_AxisPtr: .WORD 0
 ; worth of incremental turn applied to ObjSlot_Orient (Z80 loc_DD5D's three
 ; RotateCrdNSCO calls).
 ;------------------------------------------------------------------------------
+; !!EXPORT!!
 RotateOrient:
 	MOV	#ObjSlot_Orient+0, R3	; X axis
 	CALL	RotateOrientAxis
@@ -1316,13 +1263,6 @@ RotateOrient:
 	MOV	#ObjSlot_Orient+2, R3	; Z axis
 	BR	RotateOrientAxis
 
-; Title-screen turn angles, exactly as RotateIntroObj sets them
-; (AngleLR4Calc = 0x94, AngleDU4Calc = 0x8C). The rotation direction comes
-; from RotateCrdNSCO negating the angle on its first two calls, not from
-; flipping these bytes.
-AngleLR: .BYTE 224			; 0x94
-AngleDU: .BYTE 214			; 0x8C
-	.EVEN
 
 ;==============================================================================
 ; Renormalization (3D-Rendering-Spectrum.md #7). Port of Z80 CorrAxirY_SKO
@@ -1397,6 +1337,7 @@ CorrAxisVectorComponent:
 ; Out: same 3 bytes updated in place
 ; Destroys: R0-R5
 ;------------------------------------------------------------------------------
+; !!EXPORT!!
 CorrAxisVector:
 	MOV	R3, CAV_VecPtr
 ; ---- a := hi(sq(2*magX)) + hi(sq(2*magY)) + hi(sq(2*magZ)), mod 256 at
@@ -1493,6 +1434,7 @@ AddSignLE:
 ; Out: R0 = packed sign+mag byte (-(A.B))
 ; Destroys: R1-R5
 ;------------------------------------------------------------------------------
+; !!EXPORT!!
 ScalarMultAxis:
 	MOV	R3, SMA_APtr
 	MOV	R4, SMA_BPtr
@@ -1555,6 +1497,7 @@ SMA_T: .BLKW 6				; (sign, mag) x 3 terms
 ; signP = sign(e XOR V1), V2 = CombineSM(V2, c2, signP).
 ; Destroys: R0-R5
 ;------------------------------------------------------------------------------
+; !!EXPORT!!
 CorrOrthogonalizeV2:
 	MOV	#ObjSlot_Orient+0, R3	; V1
 	MOV	#ObjSlot_Orient+3, R4	; V2
@@ -1594,11 +1537,12 @@ COV_V1: .WORD 0
 
 ;==============================================================================
 ; TITLE SCREEN (intro) -- reached from START2 (top of ELCOD2.MAC): the
-; rotating Cobra, then the next ship of the preview cycle, then BeginGame.
-; Lives here with the other code that only runs while docked / before the
-; game (overlay candidate); DrawObject, TunnelClear etc. stay low.
+; rotating Cobra, then the next ship of the preview cycle; returns to START2.
+; Runs with the 3D overlay mapped (DrawObject is here); TunnelClear,
+; CopyBuf2Screen and the text printer are core.
 ;==============================================================================
 
+; !!EXPORT!!
 IntroMain:
 
 ; === TEST intro/title-screen demo ship (real-ship-data milestone): the
@@ -1671,7 +1615,7 @@ INTRO_DELAY = 0		; extra pause, ~0.38 ms per unit. 0 matches the Spectrum: its i
 	CALL	WAITUP
 .ENDC
 ; === END TEST ===
-	JMP	BeginGame		; -> Commander info, then GameMain
+	RETURN				; to START2 (core), which goes on to BeginGame
 
 ; One intro frame, Z80 RotateIntroObj order: rotate, then draw.
 IntroFrame:
@@ -1716,6 +1660,25 @@ NextIntroShip:
 	RETURN
 nShipOnPreview:	.BYTE	6		; Z80 7286, starts at 6 (first pick: Python)
 	.EVEN
+
+; Preview-cycle ships for NextIntroShip (n & 7), then test-only objects.
+IntroShips:
+	.WORD	Ship_AspMk2		; n&7 = 0: type 0Bh, d_ASP
+	.WORD	Ship_FerDeLance		; 1: type 0Ch
+	.WORD	Ship_Thargoid		; 2: type 0Dh, d_Targon
+	.WORD	Ship_Sidewinder		; 3: type 0Eh
+	.WORD	Ship_Krait		; 4: type 0Fh
+	.WORD	Ship_Viper		; 5: type 6
+	.WORD	Ship_CobraTrader	; 6: type 7, d_Cobra1
+	.WORD	Ship_PythonTrader	; 7: type 8, d_Python1
+	.WORD	Ship_Coriolis		; 8: only via INTRO_SHIP = 8 (test; not in the real cycle)
+	.WORD	Ship_Missile		; 9: test only (INTRO_SHIP = 9.)
+	.WORD	Ship_EscapePod		; 10: test only (INTRO_SHIP = 10.)
+	.WORD	Ship_Alloys		; 11: test only (INTRO_SHIP = 11.)
+	.WORD	Ship_Cargo		; 12: test only (INTRO_SHIP = 12.)
+	.WORD	Ship_Minerals		; 13: test only (INTRO_SHIP = 13.)
+	.WORD	Ship_Asteroid2		; 14: test only (INTRO_SHIP = 14.)
+	.WORD	Ship_Asteroid1		; 15: test only (INTRO_SHIP = 15.)
 
 ;------------------------------------------------------------------------------
 ; SetShip4Intro -- port of Z80 SetShip4Intro (elite.asm:30516-30554), the

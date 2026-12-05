@@ -15,6 +15,7 @@ ELLZST = 140000 - <<ELLZSZ+1>/2 * 2>	; Address to load the compressed code from
 	.ASCII	|ELITE PK-11/16 |
 .INCLUDE /VERSIO.MAC/
 	.EVEN
+.INCLUDE /ELOVL.MAC/		; ELOVL = 1: overlays ELCOD3/ELCOD4 (tools/ovlbuild.py)
 
 ;------------------------------------------------------------------------------
 
@@ -128,6 +129,7 @@ UNLZSA:
 STBOOT:
 	MTPS	#340			; disable all interruptions
 	MOV	@#161230, @#BTUR4	; Save the original UR4 value
+	MOV	@#161230, @#UR4BAK	; (also for the game: it maps the overlays there)
 	MOV	@#161232, @#UR5BAK	; UR5
 	MOV	@#161234, @#UR6BAK	; and UR6 (the game maps the screen there)
 
@@ -144,17 +146,19 @@ STBOOT:
 	NOP
 	NOP
 
-; Allocate 40K: 16K screen, 16K second screen, 8K HUD (and other assets);
-; the blocks are taken as consecutive (+040 per 8K block, see SETHUD)
+; Allocate 56K: 16K screen, 16K second screen, 8K HUD (and other assets),
+; 8K UI overlay (ELCOD3), 8K 3D overlay (ELCOD4); the blocks are taken as
+; consecutive (+040 per 8K block, see SETHUD)
 	MOVB	#'1, @#<ERRTXT+6>
-	MOV	#5, @#174200		; GET8K request 5 x 8K = 40K
+	MOV	#7, @#174200		; GET8K request 7 x 8K = 56K
 	BCC	10$
 	JMP	ERROR			; C=1 - error
 10$:
 	MOV	R0, @#SCRUR5		; Save block number 0 for the screen (game: UR5)
 	ADD	#000040, R0		; next block
 	MOV	R0, @#SCRUR6		; Save block number 1 for the screen (game: UR6)
-	CALL	SETHUD			; blocks 2-4, unpack the HUD (before ARCRE:
+	CALL	SETHUD			; blocks 2-6, unpack the HUD and the
+					; overlays (before ARCRE:
 					; remapping UR4 after VWCRE blanks the view)
 	MOV	@#SCRUR5, @#161230	; enable the screen blocks in UR4
 	MOV	@#SCRUR6, @#161232	; and UR5
@@ -219,7 +223,7 @@ VIEW:	.WORD	4		; VWCRE command
 
 BTUR4:	.WORD	0		; Original UR4 value (ELBOOT only: ARCRE maps the screen
 				; into UR4/UR5 at 100000, the game into UR5/UR6)
-	.BLKW	14.	;!!! Chosen so that VARS = 001756, START = 002000 (see ELBOOT.MAP)
+	.BLKW	8.	;!!! Chosen so that VARS = 001750, START = 002000 (see ELBOOT.MAP)
 
 ;------------------------------------------------------------------------------
 ; These variables will be available to the main program
@@ -234,6 +238,9 @@ VIEWID:	.WORD	0		; View ID
 SCR2U5:	.WORD	0		; second screen, first 8K (block 2)
 SCR2U6:	.WORD	0		; second screen, second 8K (block 3)
 HUDUR:	.WORD	0		; HUD block (block 4): ELHUD.raw at its start
+UR4BAK:	.WORD	0		; Original UR4 value (100000-117777)
+C3UR4:	.WORD	0		; UI overlay block (block 5): ELCOD3 at 100000 via UR4
+C4UR4:	.WORD	0		; 3D overlay block (block 6): ELCOD4 at 100000 via UR4
 
 START::					; The main program starts here
 
@@ -258,10 +265,11 @@ PALCOM:	.WORD	15.		; PLCRE command
 	.BYTE	377,377,377,377,377,377,377,377
 
 ;------------------------------------------------------------------------------
-; Subroutine: block numbers of the second screen (blocks 2, 3) and the HUD
-; (block 4), then unpack the HUD picture (ELHUD.MAC, at the end of this
-; file) into the HUD block, mapped at 100000 through UR4 (the caller
-; then maps the screen blocks there). Lives here, above START, because it runs only before the
+; Subroutine: block numbers of the second screen (blocks 2, 3), the HUD
+; (block 4) and the overlays (blocks 5, 6), then unpack the HUD picture
+; (ELHUD.MAC, at the end of this file) into the HUD block and the overlays
+; (ELC3LZ.MAC, ELC4LZ.MAC, when ELOVL = 1) into theirs, each mapped at
+; 100000 through UR4 (the caller then maps the screen blocks there). Lives here, above START, because it runs only before the
 ; code is unpacked over this area (HUDLZS included).
 SETHUD:
 	MOV	@#SCRUR6, R0
@@ -271,10 +279,25 @@ SETHUD:
 	MOV	R0, @#SCR2U6
 	ADD	#000040, R0
 	MOV	R0, @#HUDUR
-	MOV	R0, @#161230		; HUD block at 100000
+	ADD	#000040, R0
+	MOV	R0, @#C3UR4
+	ADD	#000040, R0
+	MOV	R0, @#C4UR4
+	MOV	@#HUDUR, @#161230	; HUD block at 100000
 	MOV	#HUDLZS, R1		; From
 	MOV	#100000, R2		; To
-	JMP	UNLZSA
+	CALL	UNLZSA
+.IF NE ELOVL
+	MOV	@#C3UR4, @#161230	; UI overlay block at 100000
+	MOV	#C3LZS, R1
+	MOV	#100000, R2
+	CALL	UNLZSA
+	MOV	@#C4UR4, @#161230	; 3D overlay block at 100000
+	MOV	#C4LZS, R1
+	MOV	#100000, R2
+	CALL	UNLZSA
+.ENDC
+	RETURN
 
 ERRTXT:	.ASCIZ	/ERROR 0/		; used only before the code is unpacked
 	.EVEN
@@ -310,5 +333,9 @@ FAREA:	.BLKW	10
 ;------------------------------------------------------------------------------
 
 .INCLUDE /ELHUD.MAC/
+.IF NE ELOVL
+.INCLUDE /ELC3LZ.MAC/
+.INCLUDE /ELC4LZ.MAC/
+.ENDC
 
 	.END	STBOOT

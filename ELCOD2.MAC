@@ -5,25 +5,11 @@
 
 ;------------------------------------------------------------------------------
 
-START2:	JMP	IntroMain		; title screen (ELCOD3.MAC); scenario builds: stub
+START2:	BANK3D
+	CALL	IntroMain		; title screen (ELCOD4.MAC, 3D overlay)
+	BANKUI
+	JMP	BeginGame		; Commander info, then GameMain (ELCOD3.MAC, UI overlay)
 
-IntroShips:
-	.WORD	Ship_AspMk2		; n&7 = 0: type 0Bh, d_ASP
-	.WORD	Ship_FerDeLance		; 1: type 0Ch
-	.WORD	Ship_Thargoid		; 2: type 0Dh, d_Targon
-	.WORD	Ship_Sidewinder		; 3: type 0Eh
-	.WORD	Ship_Krait		; 4: type 0Fh
-	.WORD	Ship_Viper		; 5: type 6
-	.WORD	Ship_CobraTrader	; 6: type 7, d_Cobra1
-	.WORD	Ship_PythonTrader	; 7: type 8, d_Python1
-	.WORD	Ship_Coriolis		; 8: only via INTRO_SHIP = 8 (test; not in the real cycle)
-	.WORD	Ship_Missile		; 9: test only (INTRO_SHIP = 9.)
-	.WORD	Ship_EscapePod		; 10: test only (INTRO_SHIP = 10.)
-	.WORD	Ship_Alloys		; 11: test only (INTRO_SHIP = 11.)
-	.WORD	Ship_Cargo		; 12: test only (INTRO_SHIP = 12.)
-	.WORD	Ship_Minerals		; 13: test only (INTRO_SHIP = 13.)
-	.WORD	Ship_Asteroid2		; 14: test only (INTRO_SHIP = 14.)
-	.WORD	Ship_Asteroid1		; 15: test only (INTRO_SHIP = 15.)
 
 CrdXPrnSymbol:	.BYTE	0		; Print cursor column (X)
 CrdYPrnSymbol:	.BYTE	0		; Print cursor row (Y)
@@ -3857,6 +3843,7 @@ Cmd_1_Launch:
 	BNE	9$
 	TSTB	IndDanger		; in flight key 1 = front view (sub_8F21)
 	BNE	9$
+	BANK3D				; flight: 3D overlay (back to UI in FMEsc)
 	CALL	LaunchState
 	CALL	CLS
 	CALL	DrawHUD
@@ -3914,7 +3901,9 @@ FMKey:	TSTB	@#177560		; read every pending key (raw: a lone
 	TST	R4
 	BEQ	6$
 	MOVB	R4, WhatOnScreen
-6$:	CALL	(R5)
+6$:	BANKUI				; info screens are in the UI overlay
+	CALL	(R5)
+	BANK3D
 	BR	FMKey
 7$:	CMPB	WhatOnScreen, #7	; maps: cursor keys
 	BLO	10$
@@ -3926,7 +3915,9 @@ FMKey:	TSTB	@#177560		; read every pending key (raw: a lone
 	MOV	(R2)+, R5
 	CMP	R0, R3
 	BNE	8$
+	BANKUI				; map cursor: UI overlay
 	CALL	(R5)
+	BANK3D
 	BR	FMKey
 10$:	CMP	R0, #'E			; E: ECM (ControlKey3 bit 4)
 	BNE	11$
@@ -4003,6 +3994,7 @@ FMEsc:	CMPB	WhatOnScreen, #4	; GoDocking loc_70FB: front view,
 	CLRB	IndDanger
 	CLRB	ControlKeyMove
 	CLRB	ControlKey3
+	BANKUI				; docked: UI overlay (GameMain called us)
 	JMP	Cmd_L_PilotInfo
 
 ; PrnMsgOnViewScr -- Z80 PrnMsgOnViewScr / PrnTxtOnViewScr, every frame
@@ -8457,8 +8449,83 @@ MAXOBJVERTICES = 32.
 MAXOBJEDGES = 40.
 MAXOBJFACES = 16.
 
+; 3D pipeline variables that core code writes (ObjPrnIfVisible, ObjMove,
+; MoveObject) -- kept in core so they stay valid whatever overlay is mapped;
+; the code that uses them is in ELCOD4.MAC.
+;==============================================================================
+; ObjSlot -- the one per-instance object slot, port of the Z80 object-slot
+; concept (docs/spectrum-elite/Object-Slots-Spectrum.md): a small mutable
+; struct, separate from a ship's static blueprint data (ELSHIP.MAC), that
+; holds everything about a specific object currently being rendered.
+;
+; Z80's real slot is 31 bytes and includes plenty of gameplay state we don't
+; need yet (energy, speed, launch flags, explosion radius, ...). This is
+; deliberately just the rendering-relevant subset: orientation, world
+; position, a pointer back to the active blueprint, and the distance value
+; PrintObject's edge loop needs for LOD culling. Only one instance exists
+; for now (matching SetShip4Intro's single fixed slot, not the general
+; 8-slot in-flight array) -- extending to an array of slots later is a
+; matter of indexing this same struct shape, not redesigning it.
+;
+; Fields:
+;   Orient        9 bytes, packed sign+mag (V1,V2,V3) -- same format/layout
+;                 CalcMatrixRotate/RotateOrient already read and write.
+;   PosX/Y/Z      sign(byte)+magnitude(word) pairs -- same format
+;                 ZCalcVisible/ZMakeVertices consume. Matches
+;                 the doc's "2-byte magnitude plus separate 1-byte sign"
+;                 description of the real slot's position fields.
+;   BlueprintPtr  word -- absolute address of the active Ship_* header
+;                 (this port's equivalent of the real slot's blueprint
+;                 pointer at +0x23/+0x24, just absolute instead of
+;                 needing a separate lookup through AdrDataShips).
+;   DistanceToObj word -- for PrintObject's per-edge cull-byte comparison.
+;==============================================================================
+ObjSlot_Orient:
+	.BLKB	9.			; V1,V2,V3 -- filled in by whatever
+					; inits the slot (see the animation
+					; test's ObjSlot_Orient+0.. writes)
+	.EVEN
+; Object world position (sign+word-magnitude per axis) -- placed down the Z
+; axis so the perspective divide never sees a near-zero denominator.
+ObjSlot_PosX_sign: .BYTE 0
+	.EVEN
+ObjSlot_PosX_mag: .WORD 0
+ObjSlot_PosY_sign: .BYTE 0
+	.EVEN
+ObjSlot_PosY_mag: .WORD 0
+ObjSlot_PosZ_sign: .BYTE 0
+	.EVEN
+ObjSlot_PosZ_mag: .WORD 400.
+ObjSlot_BlueprintPtr: .WORD 0
+ObjSlot_DistanceToObj: .WORD 0
+
+TablCrdPrnVertex: .BLKW MAXOBJVERTICES
+TablSgnPrnVertex: .BLKB MAXOBJVERTICES	; per-vertex 2-bit sign code (bit1=signX,bit0=signY)
+	.EVEN
+
+; ZDiv operands (ELCOD4 ZDiv).
+ZD_DE:	.WORD	0
+ZD_C:	.WORD	0
+ZD_HL:	.WORD	0
+ZD_A:	.WORD	0
+ZD_Cin:	.WORD	0
+ZD_N:	.WORD	0
+
+; CalcNewCrdAxis operands (ELCOD4).
+CNA_D: .WORD 0
+CNA_B: .WORD 0
+CNA_Angle: .WORD 0
+
+; Title-screen turn angles, exactly as RotateIntroObj sets them
+; (AngleLR4Calc = 0x94, AngleDU4Calc = 0x8C). The rotation direction comes
+; from RotateCrdNSCO negating the angle on its first two calls, not from
+; flipping these bytes.
+AngleLR: .BYTE 224			; 0x94
+AngleDU: .BYTE 214			; 0x8C
+	.EVEN
+
 ;------------------------------------------------------------------------------
-; The 3D pipeline code (ObjSlot, PrintObject, ZCalcVisible, ZMakeVertices,
+; The 3D pipeline code (PrintObject, ZCalcVisible, ZMakeVertices,
 ; DrawObject, CalcMatrixRotate, RotateOrient, CorrAxisVector, ...) is in
 ; ELCOD4.MAC; the constants above stay here for the core code that uses them.
 

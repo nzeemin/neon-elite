@@ -58,6 +58,35 @@ algorithm notes).
   now just calls `Cmd_1_Launch`. Missing: stars, HUD, scanner,
   indicators, compass, page flipping (flicker), docking, collisions with
   the player, hyperjump from flight, laser hits.
+- **2026-12-05: overlays live.** ELBOOT allocates 7 blocks (5 = ELCOD3,
+  6 = ELCOD4) and unpacks the overlays in `SETHUD`; `BTVARS` 12 words at
+  001750 (+`UR4BAK`, `C3UR4`, `C4UR4`); `EXIT` restores UR4. Core maps the
+  bank with `BANKUI`/`BANK3D` at `START2`, `Cmd_1_Launch`, `FMEsc` and
+  around the flight-loop info-screen/map-key calls. `!compilelink.bat`
+  runs `tools/ovlbuild.py` (one image when `SCENARIO` is set). Headless:
+  intro, Commander, launch, galactic/short-range charts in flight, rear
+  view with station, dock, market, relaunch; scenario 13 passes. Two
+  ovlbuild bugs found on the way: (1) core cut from 001000 instead of 002000
+  (`START`), so ELBOOT unpacked it 1000 too high -- crash at 002002;
+  (2) the map's "High limit" is the last word's address, so the RAW lost
+  ELCOD3's last word (`JMP PrintNumber_A` offset = 0 -> HALT at 114730 on
+  `I` in flight). Now cut to high limit + 2.
+- **2026-12-05: `BLDOVL` switch and `tools/ovlbuild.py`.** ELCOD1.MAC
+  tail: scenario data and STACK moved into core, then the ELCOD3/ELCOD4
+  stubs (`.INC`, or the RETURN list in scenario builds), the 100000 check,
+  padding and the overlay. Three builds give core 001000-063476 (25918
+  bytes, LZS 17407), ELCOD3 100000-114726 (6614, LZS 4612), ELCOD4
+  100000-116226 (7318, LZS 5510); shared symbols agree. The one-image
+  build is unchanged (high limit 116656), scenario 13 passes. Not run yet:
+  ELBOOT does not load the overlays, core does not switch banks.
+- **2026-12-05: overlay export markers, `tools/ovlgen.py`.** 25 ELCOD3
+  and 29 ELCOD4 labels marked `; !!EXPORT!!` (line before the label);
+  ovlgen writes stub includes `ELCOD3.INC`/`ELCOD4.INC` (placeholders or
+  addresses from a listing) and checks core/overlay references. To pass the
+  checks: the core-written 3D variables (`ObjSlot_*`, `TablCrd/SgnPrnVertex`,
+  `ZD_*`, `CNA_*`, `AngleLR/DU`) moved to ELCOD2; `IntroMain` RETURNs to
+  `START2`, which jumps to `BeginGame` (no ELCOD4->ELCOD3 jump);
+  `IntroShips` moved to ELCOD4. Not used by the build yet.
 - **2026-12-05: `ELCOD4.MAC`, the 3D overlay group.** The 3D pipeline
   (from `ObjSlot_*` to `CorrOrthogonalizeV2`, out of ELCOD2; the `SHF_*`/
   `MAX*` constants stay there), the title screen (out of ELCOD3) and the
@@ -492,7 +521,10 @@ Spectrum `AddNormalCrd` (X,Y,Z) for the same faces: 0:(0,16,251) 1:(-7,12,255)
     buffer in RAM + copy of the 128 viewport rows, ~8 KB per frame.)
 12. RESOLVED (2026-12-05): **HUD/radar picture drawn.** `DrawHUD` copies
     `ELHUD.raw` from the `HUDUR` block (mapped at UR5; not UR4, which blanks
-    the view after VWCRE) to view rows 135-191 (`HUDDST` = 141700, in the
+    the view after VWCRE -- in ELBOOT, while UR4 still held the screen
+    blocks. In the game, remapping UR4 is safe: a 2026-12-05 headless test
+    mapped the HUD block at 100000, read it back, and the view stayed intact,
+    with the original memory back after restoring UR4) to view rows 135-191 (`HUDDST` = 141700, in the
     UR6 window), after the `CLS` at launch and on return from an info
     screen. Headless check: on/off pixels equal rows 135-191 of
     `x-elite-zx/Intro/01.PNG` (0 differences). Colour 2 shows magenta

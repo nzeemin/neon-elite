@@ -42,6 +42,7 @@
 ;------------------------------------------------------------------------------
 ; Coriolis space station -- 16 vertices, 28 edges, 14 normals.
 ;------------------------------------------------------------------------------
+; !!EXPORT!!
 Ship_Coriolis:
 	.BYTE	0			; field_0  cargo bay
 	.BYTE	160.			; field_1  collision distance
@@ -136,6 +137,7 @@ Ship_Coriolis_Normals:
 ; treat a zero normal count as "every face always visible" and skip the
 ; culling test entirely, so this pointer is never meant to be dereferenced.
 ;------------------------------------------------------------------------------
+; !!EXPORT!!
 Ship_Alloys:
 	.BYTE	128.			; field_0  cargo bay
 	.BYTE	10.			; field_1  collision distance
@@ -174,6 +176,7 @@ Ship_Alloys_Edges:
 ;------------------------------------------------------------------------------
 ; Escape pod -- 4 vertices, 6 edges, 4 normals.
 ;------------------------------------------------------------------------------
+; !!EXPORT!!
 Ship_EscapePod:
 	.BYTE	32.			; field_0  cargo bay
 	.BYTE	16.			; field_1  collision distance
@@ -222,6 +225,7 @@ Ship_EscapePod_Normals:
 ; vertex/edge topology shape as the escape pod (both are the small
 ; 4-vertex canister/pod shape), different geometry and normals.
 ;------------------------------------------------------------------------------
+; !!EXPORT!!
 Ship_Minerals:
 	.BYTE	176.			; field_0  cargo bay
 	.BYTE	16.			; field_1  collision distance
@@ -268,6 +272,7 @@ Ship_Minerals_Normals:
 ;------------------------------------------------------------------------------
 ; Missile -- 17 vertices, 24 edges, 9 normals.
 ;------------------------------------------------------------------------------
+; !!EXPORT!!
 Ship_Missile:
 	.BYTE	0			; field_0  cargo bay
 	.BYTE	40.			; field_1  collision distance
@@ -350,6 +355,7 @@ Ship_Missile_Normals:
 ;------------------------------------------------------------------------------
 ; Cargo (canister) -- 10 vertices, 15 edges, 7 normals.
 ;------------------------------------------------------------------------------
+; !!EXPORT!!
 Ship_Cargo:
 	.BYTE	0			; field_0  cargo bay
 	.BYTE	20.			; field_1  collision distance
@@ -414,6 +420,7 @@ Ship_Cargo_Normals:
 ;------------------------------------------------------------------------------
 ; Asteroid type 2 -- 9 vertices, 21 edges, 14 normals.
 ;------------------------------------------------------------------------------
+; !!EXPORT!!
 Ship_Asteroid2:
 	.BYTE	0			; field_0  cargo bay
 	.BYTE	80.			; field_1  collision distance
@@ -500,6 +507,7 @@ Ship_Asteroid2_Normals:
 ; port makes the sharing explicit: Asteroid1's table-address fields point
 ; directly at Ship_Asteroid2's tables.
 ;------------------------------------------------------------------------------
+; !!EXPORT!!
 Ship_Asteroid1:
 	.BYTE	7			; field_0  cargo bay
 	.BYTE	80.			; field_1  collision distance
@@ -526,6 +534,7 @@ Ship_Asteroid1:
 ;------------------------------------------------------------------------------
 ; Sidewinder -- 10 vertices, 15 edges, 7 normals.
 ;------------------------------------------------------------------------------
+; !!EXPORT!!
 Ship_Sidewinder:
 	.BYTE	0			; field_0  cargo bay
 	.BYTE	65.			; field_1  collision distance
@@ -594,6 +603,7 @@ Ship_Sidewinder_Normals:
 ; -- the Thargoid mothership/carrier). Transcribed from d_Targlet;
 ; flagging this since the label names alone are easy to swap by mistake.
 ;------------------------------------------------------------------------------
+; !!EXPORT!!
 Ship_Thargon:
 	.BYTE	240.			; field_0  cargo bay
 	.BYTE	40.			; field_1  collision distance
@@ -666,6 +676,7 @@ Ship_Thargon_Normals:
 ; variants' headers point at it explicitly here, and only the gameplay
 ; fields (bounty, launch flags, rating, etc.) differ between them.
 ;------------------------------------------------------------------------------
+; !!EXPORT!!
 Ship_CobraTrader:
 	.BYTE	3			; field_0  cargo bay
 	.BYTE	95.			; field_1  collision distance
@@ -689,6 +700,7 @@ Ship_CobraTrader:
 	.EVEN
 	.WORD	512.			; field_15 rating
 
+; !!EXPORT!!
 Ship_CobraPirate:
 	.BYTE	1			; field_0  cargo bay
 	.BYTE	95.			; field_1  collision distance
@@ -801,6 +813,7 @@ Ship_Cobra_Normals:
 ; Python -- trader and pirate variants, 11 vertices, 26 edges, 13 normals.
 ; Same trader-aliases-pirate's-geometry pattern as the Cobra pair above.
 ;------------------------------------------------------------------------------
+; !!EXPORT!!
 Ship_PythonTrader:
 	.BYTE	5			; field_0  cargo bay
 	.BYTE	80.			; field_1  collision distance
@@ -824,6 +837,7 @@ Ship_PythonTrader:
 	.EVEN
 	.WORD	512.			; field_15 rating
 
+; !!EXPORT!!
 Ship_PythonPirate:
 	.BYTE	2			; field_0  cargo bay
 	.BYTE	80.			; field_1  collision distance
@@ -906,6 +920,7 @@ Ship_Python_Normals:
 ;------------------------------------------------------------------------------
 ; Viper -- 15 vertices, 20 edges, 7 normals.
 ;------------------------------------------------------------------------------
+; !!EXPORT!!
 Ship_Viper:
 	.BYTE	0			; field_0  cargo bay
 	.BYTE	75.			; field_1  collision distance
@@ -980,6 +995,7 @@ Ship_Viper_Normals:
 ;------------------------------------------------------------------------------
 ; Krait -- 17 vertices, 21 edges, 6 normals.
 ;------------------------------------------------------------------------------
+; !!EXPORT!!
 Ship_Krait:
 	.BYTE	1			; field_0  cargo bay
 	.BYTE	60.			; field_1  collision distance
@@ -1061,6 +1077,7 @@ Ship_Krait_Normals:
 ; original source; this port keeps them as two distinct objects rather
 ; than guessing which one "Thargoid" should mean.
 ;------------------------------------------------------------------------------
+; !!EXPORT!!
 Ship_Thargoid:
 	.BYTE	0			; field_0  cargo bay
 	.BYTE	99.			; field_1  collision distance
@@ -1149,6 +1166,7 @@ Ship_Thargoid_Normals:
 ;------------------------------------------------------------------------------
 ; Fer-de-Lance -- 19 vertices, 27 edges, 10 normals.
 ;------------------------------------------------------------------------------
+; !!EXPORT!!
 Ship_FerDeLance:
 	.BYTE	0			; field_0  cargo bay
 	.BYTE	40.			; field_1  collision distance
@@ -1237,6 +1255,7 @@ Ship_FerDeLance_Normals:
 ;------------------------------------------------------------------------------
 ; Asp Mk II -- 19 vertices, 28 edges, 12 normals.
 ;------------------------------------------------------------------------------
+; !!EXPORT!!
 Ship_AspMk2:
 	.BYTE	0			; field_0  cargo bay
 	.BYTE	60.			; field_1  collision distance
