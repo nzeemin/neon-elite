@@ -48,6 +48,9 @@ def build():
 
 def prepare(work):
     os.makedirs(work, exist_ok=True)
+    for f in os.listdir(work):           # old screenshots and the debugger's
+        if f.endswith('.png') or f == 'trace.log':   # trace.log (appended, grows)
+            os.remove(os.path.join(work, f))
     shutil.copy(os.path.join(ROOT, 'x-neonbtl', 'SystemOrig.dsk'), os.path.join(work, 'System.dsk'))
     for n in ('ELITE.SAV', 'ELCODE.LZS'):
         shutil.copy(os.path.join(ROOT, n), work)
@@ -108,7 +111,7 @@ def main():
     finally:
         if not keep:
             set_switch(0)
-    work = os.path.join(ROOT, 'scenwork')
+    work = os.path.join(ROOT, 'x-temp')
     prepare(work)
     run_debugger(work, N, sc['wait'])
 
