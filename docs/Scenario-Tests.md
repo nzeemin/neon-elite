@@ -43,7 +43,7 @@ frame 2
 
 - `init LABEL bytes...`: copied once before frame 1.
 - `frame N`: starts ZX frame N. Numbers must rise but may skip (scenario 3
-  checks 1-30, every 5th, 60-70); `frames` is the count of `frame` lines.
+  checks 1-12, every 2nd to 30, every 5th, every 2nd 60-70); `frames` is the count of `frame` lines.
   Each listed frame is one key press on the Neon and is compared with
   `frameNN.png` of its own number. Its `set` records are applied before the step
   routine, its `expect` records compared after it. A frame that skips others
@@ -55,7 +55,7 @@ frame 2
 - **Limit: 8 KB of test data** (`ScnInit` + `ScnData`, as counted by
   `scen2mac.py`, which refuses more). Check fewer frames or smaller records
   rather than raising it.
-  The program itself has grown to ~101000, so with the build's 120000 limit only about 7.5 KB fit with the UI screens in. Scenario builds therefore leave `ELCOD3.MAC` out (`.IF EQ SCENARIO` in `ELCOD1.MAC`; the UI symbols the rest of the code calls become stubs on one `RETURN`), which gives ~4.9 KB back: the 8 KB data limit holds again. A new call from game code into `ELCOD3.MAC` needs its label added to that stub list.
+  The program itself has grown to ~101000, so with the build's 120000 limit only about 7.5 KB fit with the UI screens in. Scenario builds therefore leave `ELCOD3.MAC` out (`.IF EQ SCENARIO` in `ELCOD1.MAC`; the UI symbols the rest of the code calls become stubs on one `RETURN`), which gives ~4.9 KB back: the 8 KB data limit holds again. A new call from game code into `ELCOD3.MAC` needs its label added to that stub list. Since 2026-12-05 the stars block is left out of scenario builds too (`PrintStars` = `RETURN`), and the big scenarios were trimmed (3, 4, 7, 15, 18: fewer `expect` records, constant `set`s moved to `init`) so the largest one is ~5 KB: in practice keep a new scenario at about 5 KB, the room left under 120000.
 
 ## SCENnn.MAC (generated)
 
@@ -126,11 +126,11 @@ Planned ones (SNAs to prepare): `docs/Scenario-Wishlist.md`.
 |---|---|---|---|---|
 | `PlanetProj` | 1 | `StepPlanetProj` | `PlanetFlight`, 33 | projection only: `PlanetCrd` set per frame, `CircleCrdY/X/Flg/Radius` expected |
 | `PlanetFlight` | 2 | `StepPlanet` | `PlanetFlight`, 33 | motion: controls set per frame, `SunCrd`/`PlanetCrd` expected |
-| `RearLaunch` | 3 | `StepRearDraw` | `RearLaunch`, 70 captured, 46 checked (1-30, 35-55 step 5, 60-70) | rear-view drawing of station + Python from slot data: `ZSlots` set per frame, V3 bytes expected; numbers and 46/46 pictures pass |
-| `RearStation` | 4 | `StepRearStation` | `RearLaunch`, 70 | station motion (`ObjMove`): slot 0 starts from trace line 0 and is expected whole (39 bytes) after every frame; the Python's slot is set from the trace. Note: a `trace.txt` line holds the slots in two 64-byte blocks (`6048`, `6088`), and line k is the state after frame k |
+| `RearLaunch` | 3 | `StepRearDraw` | `RearLaunch`, 70 captured, 32 checked (1-12, 14-30 step 2, 35-55 step 5, 60-70 step 2) | rear-view drawing of station + Python from slot data: slots 0-1 set per frame (slot 2 is always empty), V3 bytes expected; numbers and pictures pass |
+| `RearStation` | 4 | `StepRearStation` | `RearLaunch`, 70 | station motion (`ObjMove`): slot 0 starts from trace line 0 and is expected whole (39 bytes) after frames 1-5 and every 5th (pictures every frame); the Python's slot is set from the trace. Note: a `trace.txt` line holds the slots in two 64-byte blocks (`6048`, `6088`), and line k is the state after frame k |
 | `CoriolisRight` | 5 | `StepRearStation` | `CoriolisRight`, 20 | right view (X = depth, Z = screen X, mirrored), ship stopped: station moves (`ObjMove`), slot 0 expected whole after every frame; the two off-view Pythons are set from the trace |
 | `CoriolisRightAI` | 6 | `StepAllMove` | `CoriolisRight`, 20 | same capture, every slot moves by itself (`ObjMoveAll`: `ReactionObject` schedule + `ObjMove`); all slots, `IntRndSeed` and `FrameCounter` expected after every frame |
-| `CoriolisPythonRight` | 7 | `StepAllMove` | `CoriolisPythonRight`, 40 | station plus a visible Python in slot 3 (4 slots); all objects move, AI out of range |
+| `CoriolisPythonRight` | 7 | `StepAllMove` | `CoriolisPythonRight`, 40 | station plus a visible Python in slot 3 (4 slots); all objects move, AI out of range. All slots expected at 1-5 and every 5th, seed and `FrameCounter` every frame |
 | `PythonAttackRight` | 8 | `StepAllMove` | `PythonAttackRight`, 60 | as 7 with slot 3 poked aggressive (`+21` = 24): `MoveObject` turns it, `PlayerPirate` makes all slots aggressive; frame 16 the station launches a Viper into slot 4 (`ShipSetShip`). One continuous run: seed and `FrameCounter` every frame, all 7 slots at 15-18, 20 and every 5th |
 | `SunFront` | 9 | `StepSunPlanet` | `SunFront`, 40 | filled sun near the centre of the front view while the ship rolls (LR 0F from frame 3); `SunCrd`/`PlanetCrd` expected |
 | `SunFrontEdges` | 10 | `StepSunPlanet` | `SunFront2`, 8 of 45 | sun crossing the top edge (1-7) and, rolled round, the bottom edge (22-31); each checked frame sets `SunCrd`/`PlanetCrd` from the previous trace line, so frames can be skipped |
@@ -138,10 +138,10 @@ Planned ones (SNAs to prepare): `docs/Scenario-Wishlist.md`.
 | `Shipwreck` | 12 | `StepAllMove` | `Shipwreck`, 9 of 30 | the Game Over loop: cargo and two alloys pieces drift apart; same per-frame setting; "Game Over" text masked |
 | `PlanetClose` | 13 | `StepFlight` | `PlanetClose`, 47 | the planet fills the front view; pitching (DU 0F from frame 3) its edge rises from the bottom (4-20), then the far Coriolis is a 2x2 dot (40-47); sun, planet and 4 slots move; circle values checked at 17-23 (bug #26) |
 | `CoriolisClose` | 14 | `StepFlight` | `CoriolisClose`, 20 | flying into the station gate at speed 5 (station `+21` poked to 00: not hostile): the spinning gate grows until it fills the front view, edges clipped on all sides; the ZX docks in frame 21 (docking not ported); slots every 2nd frame |
-| `CoriolisLaunch` | 15 | `StepFlight` | `CoriolisLaunch`, 37 | Coriolis-close SNA (station hostile: the player fired at it), speed poked to 0: the station launches Vipers (slots 2, 3, 4 at frames 25, 29, 33) that fly at the player and past; frame 38 a Viper hits the player (collision not ported). Slots at 4-24 every 4th and around the launches |
+| `CoriolisLaunch` | 15 | `StepFlight` | `CoriolisLaunch`, 37 | Coriolis-close SNA (station hostile: the player fired at it), speed poked to 0: the station launches Vipers (slots 2, 3, 4 at frames 25, 29, 33) that fly at the player and past; frame 38 a Viper hits the player (collision not ported). Slots, `SunCrd`, `PlanetCrd` at 4-24 every 4th and 25-37 every 2nd (from 25); speed/angles set once by `init` |
 | `SunOnEdge` | 16 | `StepFlight` | `SunOnEdge`, 44 | SunOnEdge SNA: the small sun (radius 0Ch) on the left edge of the front view; frames 1-2 still, then roll LR = 0F: it swings off the left edge, round the bottom edge and onto the right edge (frames ~25-33). Filled clip paths at the side edges (`ClipRFill`/`ClipLFill`). Slots every 8th frame |
 | `Fight` | 17 | `StepFlight` | `Fight`, 60 | Fight SNA near the big sun (lines plot with XOR, bug #28), a Cobra pirate passes by and the two pirates fire enemy laser beams (frames 9, 17, 21; `OPLaserP`/`OPLaserG`). 30/30 pictures, numbers pass |
-| `Laser` | 18 | `StepFlight` | `Laser`, 40 | CoriolisBehind SNA (front view, speed 0Fh), the player holds A (`FC11` bit 0 poked before every frame): pulse-laser beams every other frame and the crosshair (`ProcessLaserECM`, `FireLaser`, `PrnLaser`; `init LaserECMOn 01` makes `StepFlight` call them, older scenarios were captured with `7313` NOP'd). `TempLaser`/`ByteEA50` expected every frame. 40/40 pictures, numbers pass |
+| `Laser` | 18 | `StepFlight` | `Laser`, 40 | CoriolisBehind SNA (front view, speed 0Fh), the player holds A (`FC11` bit 0 poked before every frame): pulse-laser beams every other frame and the crosshair (`ProcessLaserECM`, `FireLaser`, `PrnLaser`; `init LaserECMOn 01` makes `StepFlight` call them, older scenarios were captured with `7313` NOP'd). `TempLaser`/`ByteEA50`, seed and `FrameCounter` expected every frame; slots, `SunCrd`, `PlanetCrd` at 6-36 every 6th and 40; speed/angles set once by `init`. 40/40 pictures, numbers pass |
 | `PlanetLeft` | 19 | `StepFlight` | `PlanetLeft`, 3 | Planet-Left SNA (left view, speed 0), the big planet disk crossing the view's left edge and the title, a far dot; `TitleOn`. 3 frames (the view barely changes). `CalcPrnCrdSun` side views (`CPCViews`). 3/3 pictures, numbers pass |
 
 **View title (2026-12-05):** `StepFlight` scenarios 13-18 set `init TitleOn 01`
