@@ -1,0 +1,41 @@
+# 19-PlanetLeft: Planet-Left SNA (left view, speed 0), the big planet disk
+# crossing the view's left edge, a far object as a dot, the "Left View"
+# title (TitleOn). Sun/planet/seed/FrameCounter every frame, slots at frame 3. The view barely changes, so 3 frames.
+step StepFlight
+capture PlanetLeft
+frames 3
+init TitleOn 01
+init WhatOnScreen 02
+init SunCrd DF 48 8A C2 0A 02 82 FF 0B
+init PlanetCrd DB 3C 81 7C 18 00 A0 B5 80
+init ZSlots 68 0B 00 43 01 00 9B 0B 80 00 F8 00 92 00 A8 00 AC 00 3B 00 68 00 82 00 EC 00 46 00 00 C0 00 00 40 00 F0 9D 6A 7F 0C 9B 10 80 8D 03 80 D7 16 80 00 F8 00 92 00 A8 00 93 00 D6 00 5D 00 51 00 BA 00 D0 0A 00 00 00 00 C0 20 FA E6 68 7E 00 B7 93 80 18 04 80 03 2F 80 00 F8 00 92 00 A8 00 86 00 7B 00 A3 00 C5 00 15 00 6A 0A 00 00 00 00 C0 20 FA E6 68 7E 00 33 78 80 5B 07 80 1A 2B 80 00 F8 00 92 00 A8 00 A8 00 81 00 79 00 3E 00 EF 00 08 0A 00 00 00 00 C0 20 FA E6 68 7E 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00
+init IntRndSeed AB D8
+init FrameCounter 36
+init ByteF2C9 00
+init PlayerPirate 00
+init JDriveCoriolis 00
+frame 1
+set HighAngleLR 00
+set HighAngleDU 00
+set HighDeltaSpeed 00
+expect SunCrd DF 48 8A C2 0A 02 80 FF 0B
+expect PlanetCrd DB 3C 81 7C 18 00 A2 B5 80
+expect IntRndSeed AB D8
+expect FrameCounter 35
+frame 2
+set HighAngleLR 00
+set HighAngleDU 00
+set HighDeltaSpeed 00
+expect SunCrd DF 48 8A C2 0A 02 7E FF 0B
+expect PlanetCrd DB 3C 81 7C 18 00 A4 B5 80
+expect IntRndSeed B1 5D
+expect FrameCounter 34
+frame 3
+set HighAngleLR 00
+set HighAngleDU 00
+set HighDeltaSpeed 00
+expect SunCrd DF 48 8A C2 0A 02 7C FF 0B
+expect PlanetCrd DB 3C 81 7C 18 00 A6 B5 80
+expect IntRndSeed B1 5D
+expect FrameCounter 33
+expect ZSlots 68 0B 00 43 01 00 A1 0B 80 00 F8 00 92 00 A8 00 A9 00 58 00 53 00 8D 00 D6 00 5F 00 00 C0 00 00 40 00 F0 9D 6A 7F 0C D4 10 80 96 03 80 F2 16 80 00 F8 00 92 00 A8 00 93 00 D6 00 5D 00 51 00 BA 00 D0 0A 00 00 00 00 C0 20 FA E6 68 7E 00 F0 93 80 21 04 80 1E 2F 80 00 F8 00 92 00 A8 00 86 00 7B 00 A3 00 C5 00 15 00 6A 0A 00 00 00 00 C0 20 FA E6 68 7E 00 6C 78 80 64 07 80 35 2B 80 00 F8 00 92 00 A8 00 A8 00 81 00 79 00 3E 00 EF 00 08 0A 00 00 00 00 C0 20 FA E6 68 7E 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00

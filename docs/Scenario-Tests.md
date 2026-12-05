@@ -142,6 +142,7 @@ Planned ones (SNAs to prepare): `docs/Scenario-Wishlist.md`.
 | `SunOnEdge` | 16 | `StepFlight` | `SunOnEdge`, 44 | SunOnEdge SNA: the small sun (radius 0Ch) on the left edge of the front view; frames 1-2 still, then roll LR = 0F: it swings off the left edge, round the bottom edge and onto the right edge (frames ~25-33). Filled clip paths at the side edges (`ClipRFill`/`ClipLFill`). Slots every 8th frame |
 | `Fight` | 17 | `StepFlight` | `Fight`, 60 | Fight SNA near the big sun (lines plot with XOR, bug #28), a Cobra pirate passes by and the two pirates fire enemy laser beams (frames 9, 17, 21; `OPLaserP`/`OPLaserG`). 30/30 pictures, numbers pass |
 | `Laser` | 18 | `StepFlight` | `Laser`, 40 | CoriolisBehind SNA (front view, speed 0Fh), the player holds A (`FC11` bit 0 poked before every frame): pulse-laser beams every other frame and the crosshair (`ProcessLaserECM`, `FireLaser`, `PrnLaser`; `init LaserECMOn 01` makes `StepFlight` call them, older scenarios were captured with `7313` NOP'd). `TempLaser`/`ByteEA50` expected every frame. 40/40 pictures, numbers pass |
+| `PlanetLeft` | 19 | `StepFlight` | `PlanetLeft`, 3 | Planet-Left SNA (left view, speed 0), the big planet disk crossing the view's left edge and the title, a far dot; `TitleOn`. 3 frames (the view barely changes). `CalcPrnCrdSun` side views (`CPCViews`). 3/3 pictures, numbers pass |
 
 **View title (2026-12-05):** `StepFlight` scenarios 13-18 set `init TitleOn 01`
 (`PrnMsgOnViewScr` after `PrnSunPlanet`) and compare the title area too; the

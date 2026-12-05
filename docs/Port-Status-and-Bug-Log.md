@@ -10,6 +10,14 @@ algorithm notes).
 
 ## Where things stand
 
+- **2026-12-05: sun/planet in all four views.** `CalcPrnCrdSun` was front
+  only; now a table `CPCViews` gives per view the depth axis (Z front/rear,
+  X left/right) and its required sign, and the horizontal axis (X / Z)
+  with which sign means the right half (Z80 `loc_75D3` rear, `loc_7601`
+  left, `loc_76AD` right). The depth's sign bit is cleared for the
+  division and radius, as the Z80 stores `CircleCrdZhigh`/`XHigh` & 7Fh.
+  Scenario 19 PlanetLeft 3/3; front scenarios 2, 9, 13, 16, 17 unchanged.
+  Rear and right views have no sun/planet scenario yet.
 - **2026-12-05: view title ("Front View" etc.).** `PrnMsgOnViewScr`
   (Z80 `PrnMsgOnViewScr`/`PrnTxtOnViewScr`): every frame after
   `PrnSunPlanet`, in views 0-3, message 60h+view then AFh at text column

@@ -3101,7 +3101,8 @@ TunRings:	.WORD	0
 
 ;==============================================================================
 ; SUN / PLANET PROJECTION -- port of Z80 CalcPrnCrdSun (elite.asm:2945),
-; front view only for now (WhatOnScreen <> 0 returns "cannot draw"), with
+; all four views (CPCViews: depth axis Z/X and its required sign, the
+; horizontal axis X/Z and which of its signs means "right half"), with
 ; CalcOnePrnCrdSun/sub_76D6 and Div_A0_B/Div_AE_B (elite.asm:3263-3439).
 ; Verified against the 33 frames of scenarios/02-PlanetFlight/trace.txt.
 ;
@@ -3119,23 +3120,51 @@ TunRings:	.WORD	0
 ; Out: R0 = 0 cannot draw, 1 = CircleCrdY/X/Flg/Radius set.
 ; Destroys R1-R5.
 CalcPrnCrdSun:
-	TSTB	WhatOnScreen
-	BNE	CPCFail			; not front: other views not ported yet
-	TSTB	8.(R5)			; Z sign
-	BMI	CPCFail			; behind the ship
-	CLR	CPCFlg			; b' = 0
-	MOV	R5, CPCPtr
-; X / Z -> CircleCrdX, flag bits 0 (X positive) and 2 (|X| <= Z)
 	CLR	R0
-	BISB	2(R5), R0		; X hi
-	BMI	1$
-	BIS	#1, CPCFlg		; centre in the right half
-1$:	BIC	#177600, R0		; and 7Fh
+	BISB	WhatOnScreen, R0
+	CMP	R0, #4
+	BLO	1$
+	JMP	CPCFail
+1$:	ASL	R0
+	ASL	R0
+	ADD	#CPCViews, R0		; R0 -> dep, sign, hor, inv
+	MOV	R5, CPCPtr
+	CLR	R1
+	BISB	(R0)+, R1
+	ADD	R5, R1
+	MOV	R1, CPCDepP		; depth axis (Z front/rear, X left/right)
+	CLR	R2
+	BISB	2(R1), R2
+	BIC	#177577, R2		; its sign
+	CLR	R3
+	BISB	(R0)+, R3
+	CMP	R2, R3			; must be + (front, right) / - (rear, left),
+	BEQ	14$			; else behind the view
+	JMP	CPCFail
+14$:
+	CLR	R1
+	BISB	(R0)+, R1
+	ADD	R5, R1
+	MOV	R1, CPCHorP		; horizontal axis (X front/rear, Z left/right)
+	MOVB	(R0), CPCInv
+	CLR	CPCFlg			; b' = 0
+; hor / depth -> CircleCrdX, flag bits 0 (right half) and 2 (|hor| <= depth)
+	MOV	CPCHorP, R5
+	CLR	R0
+	BISB	2(R5), R0		; hor hi
+	BMI	11$
+	TSTB	CPCInv			; positive: right half unless inverted
+	BNE	13$
+	BR	12$
+11$:	TSTB	CPCInv			; negative: right half if inverted
+	BEQ	13$
+12$:	BIS	#1, CPCFlg		; centre in the right half
+13$:	BIC	#177600, R0		; and 7Fh
 	SWAB	R0
-	BISB	1(R5), R0		; R0 = hl = X hi:med
+	BISB	1(R5), R0		; R0 = hl = hor hi:med
 	CLR	R1
 	BISB	(R5), R1
-	SWAB	R1			; R1 = c (X low) << 8
+	SWAB	R1			; R1 = c (hor low) << 8
 	MOV	#4, CPCBit
 	CALL	CPCLoadZ
 	CALL	CalcOnePrnCrdSun
@@ -3159,19 +3188,20 @@ CalcPrnCrdSun:
 	BCS	CPCFail
 	MOV	R0, CircleCrdY
 	MOV	CPCFlg, CircleFlg
-; Radius = 1.0 / Z as an 8-bit fraction (loc_7597 / loc_75C6)
-	MOV	CPCPtr, R5
+; Radius = 1.0 / depth as an 8-bit fraction (loc_7597 / loc_75C6)
+	MOV	CPCDepP, R5
 	CLR	R2
-	BISB	8.(R5), R2		; Z hi (sign already known clear)
+	BISB	2(R5), R2		; depth hi
+	BIC	#177600, R2		; and 7Fh (the Z80 stores it unsigned)
 	SWAB	R2
-	BISB	7(R5), R2		; R2 = Z hi:med
+	BISB	1(R5), R2		; R2 = depth hi:med
 	CMP	R2, #400
-	BHIS	3$			; Z hi <> 0
-	MOV	#377, R0		; Z hi = 0: Z med:low <= A000h -> FFh
+	BHIS	3$			; depth hi <> 0
+	MOV	#377, R0		; hi = 0: depth med:low <= A000h -> FFh
 	CLR	R1
-	BISB	7(R5), R1
+	BISB	1(R5), R1
 	SWAB	R1
-	BISB	6(R5), R1		; R1 = Z med:low
+	BISB	(R5), R1		; R1 = depth med:low
 	CMP	R1, #120000
 	BLOS	9$
 3$:	CMP	R2, #120000		; Z hi:med > A000h: too far
@@ -3204,18 +3234,31 @@ CPCFail:				; loc_7766
 	CLR	R0
 	RETURN
 
-; R2 = Z hi:med, R3 = Z low << 8 (from the record at CPCPtr). Keeps R0, R1.
+; R2 = depth hi:med (sign cleared), R3 = depth low << 8. Keeps R0, R1.
 CPCLoadZ:
-	MOV	CPCPtr, R5
+	MOV	CPCDepP, R5
 	CLR	R2
-	BISB	8.(R5), R2
+	BISB	2(R5), R2
+	BIC	#177600, R2
 	SWAB	R2
-	BISB	7(R5), R2
+	BISB	1(R5), R2
 	CLR	R3
-	BISB	6(R5), R3
+	BISB	(R5), R3
 	SWAB	R3
 	RETURN
 
+; Per view: depth axis offset, its required sign, horizontal axis offset,
+; 1 = a negative horizontal coordinate is the right half (Z80 loc_75D3,
+; loc_7601, loc_76AD).
+CPCViews:
+	.BYTE	6, 0, 0, 0		; front: Z > 0, X
+	.BYTE	6, 200, 0, 1		; rear: Z < 0, X mirrored
+	.BYTE	0, 200, 6, 0		; left: X < 0, Z
+	.BYTE	0, 0, 6, 1		; right: X > 0, Z mirrored
+CPCDepP: .WORD	0			; depth axis of the record
+CPCHorP: .WORD	0			; horizontal axis of the record
+CPCInv:	.BYTE	0
+	.EVEN
 CPCPtr:	.WORD	0
 CPCFlg:	.WORD	0			; b': circle flags being built
 CPCBit:	.WORD	0			; flag bit for |crd| <= Z (4 = X, 10 = Y)
