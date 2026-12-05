@@ -220,6 +220,7 @@ ScnStart:
 	CALL	ScnApply		; this frame's "set" records
 	MOV	R5, ScnPtr
 	CALL	@ScnStep
+	CALL	CopyBuf2Screen		; steps without the radar (no-op otherwise)
 	MOV	ScnPtr, R5
 	CALL	ScnCheck		; this frame's "expect" records
 	MOV	R5, ScnPtr
@@ -352,6 +353,7 @@ StepAllMove:
 	CALL	ObjMoveAll
 	CALL	TunnelClear
 	CALL	DrawAllSlots
+	CALL	CopyBuf2Screen
 	JMP	PrintObjScaner		; (FlgObjNear set by ObjMoveAll)
 
 ; Flight with everything ported: sun and planet move, every slot moves by
@@ -370,10 +372,12 @@ StepFlight:
 	TSTB	LaserECMOn		; scenarios captured with 7313 (call
 	BEQ	1$			; Process_LaserECM) NOP'd leave it 0
 	CALL	ProcessLaserECM
-1$:	JMP	PrintObjScaner		; as GameMain: radar after the view
+1$:	CALL	CopyBuf2Screen
+	JMP	PrintObjScaner		; as GameMain: radar after the view
 
 ; Steps without ObjMoveAll: FlgObjNear from the slots, then the radar.
 StepScanSlots:
+	CALL	CopyBuf2Screen
 	CALL	CalcFlgObjNear
 	JMP	PrintObjScaner
 LaserECMOn: .BYTE 0

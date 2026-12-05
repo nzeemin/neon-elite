@@ -87,8 +87,10 @@ IntroFrame:
 	CALL	CorrAxisVector
 	MOV	#ObjSlot_Orient+3, R3
 	CALL	CorrAxisVector
-	CALL	CLS
-	JMP	DrawObject
+	CALL	BufOn				; draw into the back buffer
+	CALL	CLSCur
+	CALL	DrawObject
+	JMP	CopyBuf2Screen
 
 ; NextIntroShip -- Z80 BeginGame loc_71CE: nShipOnPreview += 1, then
 ; type = (n & 7) + 1, + 0Ah if below 6; CallFunctionObj(type*16 + 9) puts
@@ -3033,12 +3035,14 @@ HyperTunnel:
 	CALL	PrnCircleNoFillNoRadius
 30$:	DEC	TunRings
 	BNE	20$
+	CALL	CopyBuf2Screen
 .IF NE TUN_STEP
 	CALL	WTKEY
 .ENDC
 	DEC	TunCount		; dec a / cp 1 / jr c -> done
 	BNE	10$
-	BR	TunnelClear
+	CALL	TunnelClear
+	JMP	CopyBuf2Screen
 
 ; Stars_Div_C_A0_B (elite.asm): c = a.0 / 0.b, an 8-bit restoring divide
 ; with a sentinel bit (c starts at FEh).
@@ -3069,8 +3073,10 @@ StarsDivA0B:
 
 ; Clear the 3D view (rows 0..127) and draw its box, like the Z80
 ; ClearScrBuffer pattern: rows 0 and 127 from x=8 to 247, columns x=8 and
-; x=247 on every row.
+; x=247 on every row. Starts a buffered frame (BufOn): the view is drawn
+; into the back buffer until CopyBuf2Screen shows it.
 TunnelClear:
+	CALL	BufOn
 	MMODE5
 	MOV	#SCRTOP, R3
 	MOV	#<128.*32.>, R2
@@ -3089,6 +3095,67 @@ TunnelClear:
 	ADD	#SCRSTRD, R3
 	SOB	R2, 3$
 	MMODE1
+	RETURN
+
+; BACK BUFFER -- the Z80 draws the 3D view into a buffer at C000h
+; (ClearScrBuffer) and copies it to the screen (CopyBuf2Screen, rows
+; 0-127). Here the buffer is the second screen (blocks 2-3, SCR2U5/SCR2U6,
+; laid out as the screen): BufOn swaps them into SCRUR5/SCRUR6, so every
+; MMODE5 drawing routine writes to the buffer unchanged. The real screen's
+; values wait in FRNUR5/FRNUR6.
+; Anything for the real screen (HUD, scanner, HUD indicators ported later)
+; must run after CopyBuf2Screen (or BufOff); drawn while the buffer is on,
+; it lands in the buffer and is never shown (rows 128+ are not copied).
+; BufOn: no-op when already on. Destroys nothing.
+BufOn:	TST	BufFlg
+	BNE	1$
+	INC	BufFlg
+	MOV	SCRUR5, FRNUR5
+	MOV	SCRUR6, FRNUR6
+	MOV	SCR2U5, SCRUR5
+	MOV	SCR2U6, SCRUR6
+1$:	RETURN
+
+; BufOff: back to the real screen (no-op when off). Destroys nothing.
+BufOff:	TST	BufFlg
+	BEQ	1$
+	CLR	BufFlg
+	MOV	FRNUR5, SCRUR5
+	MOV	FRNUR6, SCRUR6
+1$:	RETURN
+
+; CopyBuf2Screen -- view rows 0-127 from the buffer to the screen, then
+; BufOff (no-op when the buffer is off). Only UR5/UR6 are free (UR4 must
+; not be remapped), so in two parts, buffer at UR5 and screen at UR6:
+; rows 0-119 lie in the first 8K (121000..), rows 120-127 at the start of
+; the second (120000..). Destroys R0-R2.
+VBROWS1 = <140000-SCRTOP>/SCRSTRD	; view rows in the first 8K (120.)
+CopyBuf2Screen:
+	TST	BufFlg
+	BEQ	9$
+	MOV	SCR2U5, @#161232	; buffer, first 8K
+	MOV	FRNUR5, @#161234	; screen, first 8K
+	MOV	#SCRTOP, R0
+	MOV	#<SCRTOP+20000>, R1
+	MOV	#VBROWS1, R2
+	CALL	CB2SRows
+	MOV	SCR2U6, @#161232	; second 8K
+	MOV	FRNUR6, @#161234
+	MOV	#120000, R0
+	MOV	#140000, R1
+	MOV	#<128.-VBROWS1>, R2
+	CALL	CB2SRows
+	MMODE1
+	CALL	BufOff
+9$:	RETURN
+
+; CB2SRows: copy R2 rows of 64 bytes from (R0) to (R1), one row per pass.
+CB2SRows:
+1$:	.REPT	32.
+	MOV	(R0)+, (R1)+
+	.ENDR
+	DEC	R2
+	BNE	1$
 	RETURN
 
 TunDepthInit:
@@ -4441,6 +4508,7 @@ FMHold:	CLR	R1			; ControlKeyMove bits held this frame
 	CALL	ObjMoveAll
 	CALL	DrawAllSlots
 	CALL	ProcessLaserECM
+	CALL	CopyBuf2Screen		; view done: show it, then the HUD
 	CALL	PrintObjScaner
 	JMP	FMKey
 6$:	CALL	ObjMoveAll		; menu screen: move only
@@ -4769,12 +4837,15 @@ LaunchState:
 	MOVB	#177, 22.(R5)
 	MOVB	#360, 34.(R5)		; +22 = F0: in space
 ; The Z80 keeps +1B..+26 from the docked state; the Neon slot may be empty,
-; so set them as the Emu80 dump after the launch has them: +1D C0, +20 40,
-; blueprint +23/24 = 6A9D (Coriolis).
+; so set them as the ZX has them after the launch (scenarios/RearLaunch):
+; +1D C0, +20 40, blueprint +23/24 = 6A9D (Coriolis), +25 7F, +26 0C
+; (bit 2 = station: without it the AI steers it like a ship and it tumbles).
 	MOVB	#300, 29.(R5)
 	MOVB	#100, 32.(R5)
 	MOVB	#235, 35.(R5)
 	MOVB	#152, 36.(R5)
+	MOVB	#177, 37.(R5)
+	MOVB	#14, 38.(R5)
 	BICB	#4, 33.(R5)		; ClearAroundObj: res 2,(ix+21h)
 	CLRB	PlayerPirate
 	MOV	#<NZSLOTS-1>, R1	; +22 = 0 in every other slot

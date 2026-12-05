@@ -58,6 +58,14 @@ algorithm notes).
   now just calls `Cmd_1_Launch`. Missing: stars, HUD, scanner,
   indicators, compass, page flipping (flicker), docking, collisions with
   the player, hyperjump from flight, laser hits.
+- **2026-12-05: the 3D view is drawn into a back buffer** (the second screen,
+  blocks 2-3), as the Z80 does (`ClearScrBuffer` / `CopyBuf2Screen`): no more
+  blank-then-redraw flicker. `TunnelClear` starts a buffered frame (`BufOn`),
+  `CopyBuf2Screen` copies rows 0-127 in two 8K parts (buffer at UR5, screen at
+  UR6: rows 0-119, then 120-127) and turns it off; flight loop, tunnel, intro
+  and the scenario steps copy before the scanner. Verified headless: scenarios
+  1, 4, 17, 18 exact (pictures, HUD, numbers), tunnel 66/66, intro frames
+  1-32 ship pixels exact, launch + rear view. Stopgap until real page flipping.
 - **2026-12-05: key `1` in the docked menu launches (no tunnel yet).**
   `Cmd_1_Launch` (Z80 `LaunchDocking`) calls `LaunchState` (`BeginLaunch` +
   `InitVarLaunch` + `InitSpeedAngle` minus drawing and sound; the 11
@@ -259,6 +267,7 @@ explosions.
 | 29 | Scenario 17: slot 0 Z drifts from the ZX (+2/frame) although the station is not in space (+22 = 0) | Z80 `CalcCrdCoriolis` (GameMain, after `CalcCrdSunPlanet`) runs `ReCalcCrdObj` on the Coriolis slot while `J_Drive_Coriolis` (7078) <> 0 or the slot is empty; not ported | `CalcCrdCoriolis` + `JDriveCoriolis` (scenario `init JDriveCoriolis FF` for the Fight SNA; the other StepFlight SNAs have 00 with the station in space); `ObjMove` split into `ReCalcCrdObj` + `OMCorr`. Pitfall met on the way: `CalcCrdSunPlanet` falls through into `CalcNewCrdObj_Pl` -- nothing may be inserted between them |
 | 30 | Scenario 17: enemy laser beams missing (frames 9, 17, 21) and `IntRndSeed` one step behind from frame 9 | `objPrintLaser`/`objPrnLaser` not ported: a slot that fired (+20 bit 3) draws a beam from its projection (every `PrnObjIfVisible` exit after the projection) or, as a wireframe, from the gun vertex (field_14) to (FFh-r, r) with r = `IntRnd_A2` and the inverted signs; `MoveAllObjects` then clears bit 3 | `OPLaserP`/`OPLaserG` in `ObjPrnIfVisible`/`OPObj`, `OPSign` = full `CrdXYsign` byte, `DrawAllSlots` clears +20 bit 3 |
 | 31 | Scenario 18: no crosshair or player laser beams, `IntRndSeed` wrong from frame 1 | `Process_LaserECM` (crosshair, `FireLaser` heat/fire rate, `PrnLaser` four beams to a random point, ECM timer) not ported | `ProcessLaserECM`/`FireLaser`/`PrnLaser` in ELCOD2; `ObjMoveAll` clears `DamageEnergyUnit`/`ObjInTarget`. Not ported yet: the hit path (`ObjInTarget` <> 0, FireLaser+7Dh) |
+| 32 | Key 1 (launch), Rear View: the Coriolis tumbles and the docking slot turns away (the ZX station only rolls, slot facing us) | `LaunchState` set up the station slot without +25 (7F) and +26 (0C); with +26 bit 2 (station) clear, the AI (`ORF846`) takes the `DirectObj` path and steers the station like a ship | `LaunchState` writes +25 = 7F, +26 = 0C (as the ZX BeginLaunch slot); checked headless against `scenarios/RearLaunch/` |
 
 Also done: Russian comments in `ELBOOT.MAC` and `ELCOD1.MAC` translated to
 English (comments only).

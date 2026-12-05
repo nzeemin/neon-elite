@@ -67,6 +67,11 @@ VIEWID:	.WORD	0		; View ID
 SCR2U5:	.WORD	0		; Second screen, first 8K (block 2)
 SCR2U6:	.WORD	0		; Second screen, second 8K (block 3)
 HUDUR:	.WORD	0		; HUD block: ELHUD.raw (57 rows x 64 bytes) at its start
+; Back buffer (BufOn/CopyBuf2Screen, ELCOD2): while BufFlg <> 0, SCRUR5/
+; SCRUR6 hold SCR2U5/SCR2U6 and the real screen's values wait here.
+FRNUR5:	.WORD	0		; real screen, first 8K (while the buffer is on)
+FRNUR6:	.WORD	0		; real screen, second 8K
+BufFlg:	.WORD	0		; <> 0: MMODE5 draws into the back buffer
 
 OSTACK:	.WORD	01000			; Saved initial SP
 ;
@@ -149,9 +154,11 @@ PREPAR:
 ; All preparatory operations are complete
 	RETURN
 
-; Procedure: Clear screen
-CLS:
-	MMODE5				; Set memory mode 5
+; Procedure: Clear screen. CLS first leaves the back buffer (a frame cut
+; short, e.g. by docking, must not hide the next screen); CLSCur clears
+; whatever MMODE5 maps (the buffer while it is on).
+CLS:	CALL	BufOff
+CLSCur:	MMODE5				; Set memory mode 5
 	MOV	#SCREEN, R3
 	MOV	#SCRHEI, R4
 10$:	MOV	#32., R1
