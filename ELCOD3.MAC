@@ -3,6 +3,158 @@
 ; overlay at 100000-117777: keep each screen's data here with its code.
 
 ;==============================================================================
+; DOCKED KEY LOOP -- BeginGame (starting system, market, Commander screen)
+; and GameMain with its key table AdrFunctions; runs only while docked.
+;==============================================================================
+
+
+BeginGame:
+; establish the starting system (Lave: cursor == current system by default,
+; so this finds Lave itself) and its market, before the first screen is shown.
+; Orig InitGame calls GenerateAnotherPrice (not GenerateProductPrice) here, so
+; the very first market uses PilotRnd's power-on value (0), NOT a RndWord
+; snapshot -- do not call AdvanceRnd or GenerateProductPrice before this.
+	CALL	SearchPlanetNearCursor	; populate PlanetEconomy/etc for Lave
+; PilotPlanetTechLvl is normally set by sub_D6B3 (arrival at a system, e.g.
+; after a jump) copying the freshly-computed PlanetTechLevel -- but sub_D6B3
+; never runs during InitGame, so at the very first boot this variable still
+; holds whatever RestorePilotFromMemory just copied from the canned "Jameson"
+; commander template (PilotDataSaved+72 = 5), NOT a live GenerateInfoPlanet
+; result (which computes 4 for Lave).  Same class of discrepancy as PilotRnd.
+	MOVB	#5., PilotPlanetTechLvl
+	CALL	GenerateAnotherPrice	; build the starting market (PilotRnd = 0)
+	CALL	Cmd_L_PilotInfo		; first screen: Commander info
+GameMain:
+	CALL	WTKEY ;STUB
+	MOV	R0, -(SP)		; save the key code: AdvanceRnd clobbers R0/R1
+	CALL	AdvanceRnd		; keep RndWord moving for future market regenerations
+	MOV	(SP)+, R0
+;
+; Exit disabled: EXIT leaves the game's view window open (TODO in EXIT).
+;	CMP	R0, #15433		; Esc Esc - back to RT-11 (WTKEY puts the
+;					; Esc prefix of a sequence in the high byte)
+;	BNE	9$
+;	JMP	EXIT
+;9$:
+	CMP	R0, #061		; 1 - Launch (docked)
+	BNE	9$
+	CALL	Cmd_1_Launch
+	BR	GameMain
+9$:
+	CMP	R0, #114		; L - Pilot Info
+	BNE	10$
+	CALL	Cmd_L_PilotInfo
+	BR	GameMain
+10$:
+	CMP	R0, #113		; K - Market prices
+	BNE	11$
+	CALL	Cmd_K_MarketPrice
+	BR	GameMain
+11$:
+	CMP	R0, #13.		; Enter - Inventory
+	BNE	12$
+	CALL	Cmd_Ent_Inventory
+	BR	GameMain
+12$:
+	CMP	R0, #064		; 4 - Equip Ship
+	BNE	13$
+	CALL	Cmd_4_BuyEquip
+	BR	GameMain
+13$:
+	CMP	R0, #062		; 2 - purchase mode in Market Prices
+	BNE	14$
+	CALL	Cmd_2_BuyCargo
+	BR	GameMain
+14$:
+	CMP	R0, #063		; 3 - sell mode
+	BNE	15$
+	CALL	Cmd_3_SellCargo
+	BR	GameMain
+15$:
+	CMP	R0, #110		; H - hyper jump
+	BNE	16$
+	CALL	Cmd_H_HyperJump
+	BR	GameMain
+16$:
+;TODO Hyper jump on G (Galactic Hyperdrive)
+;
+	;CALL	ControlKeyIfMapOn
+;
+	CMP	R0, #111		; I - Global Map
+	BNE	22$
+	CALL	Cmd_I_GlobalMap
+	BR	GameMain
+22$:
+	CMP	R0, #117		; O - Local Map
+	BNE	23$
+	CALL	Cmd_O_LocalMap
+	BR	GameMain
+23$:
+	CMP	R0, #120		; P - Planet Info
+	BNE	24$
+	CALL	Cmd_P_InfoPlanet
+	BR	GameMain
+24$:
+	MOVB	WhatOnScreen, R1
+	CMP	R1, #7.
+	BLO	50$			; screen < 7 (not a map): just search
+	CMP	R1, #9.
+	BHIS	50$			; screen >= 9 (not a map): just search
+; Global or Local map - process keys
+	CMP	R0, #123		; S = UP
+	BNE	30$
+	CALL	MoveCursorUp
+	BR	GameMain
+30$:
+	CMP	R0, #130		; X = DOWN
+	BNE	32$
+	CALL	MoveCursorDown
+	BR	GameMain
+32$:
+	CMP	R0, #116		; N = LEFT
+	BNE	34$
+	CALL	MoveCursorLeft
+	BR	GameMain
+34$:
+	CMP	R0, #115		; M = RIGHT
+	BNE	36$
+	CALL	MoveCursorRight
+	BR	GameMain
+36$:
+	CMP	R0, #104		; D - cursor to nearest star/planet
+	BNE	40$
+	CALL	Cmd_D_Curs2NearPlanet
+	BR	GameMain
+40$:
+	CMP	R0, #102		; B - retrieve cursor cross
+	BNE	42$
+	CALL	Cmd_B_Cursor2Start
+	BR	GameMain
+42$:
+;TODO
+50$:
+;
+	BR	GameMain
+
+AdrFunctions:
+	.WORD	Cmd_2_BuyCargo
+	.WORD	Cmd_3_SellCargo
+	.WORD	Cmd_4_BuyEquip
+	.WORD	Cmd_I_GlobalMap
+	.WORD	Cmd_O_LocalMap
+	.WORD	Cmd_P_InfoPlanet
+	.WORD	Cmd_K_MarketPrice
+	.WORD	Cmd_L_PilotInfo
+	.WORD	Cmd_Ent_Inventory
+	.WORD	0;MoveCursorLeft
+	.WORD	0;MoveCursorRight
+	.WORD	0;MoveCursorUp
+	.WORD	Cmd_B_Cursor2Start
+	.WORD	Cmd_D_Curs2NearPlanet
+	.WORD	0;Cmd_R_FindPlanetName
+
+
+;==============================================================================
 ; LOCAL MAP SCREEN - opens by 'O' key
 ;==============================================================================
 
@@ -2180,3 +2332,419 @@ TrialCash1:	.WORD	0
 TrialCash2:	.WORD	0
 	.EVEN
 	.EVEN
+
+;==============================================================================
+; MARKET PRICES, SYSTEM SEARCH, PLANET INFO, UI NUMBER PRINTERS -- moved from
+; ELCOD2.MAC (2026-12-05): only the UI screens, the docked loop (BeginGame)
+; and the docked hyperjump prompt call them. Shared state (RndWord, PilotRnd,
+; ProductPrice, MktQuantity, the planet/seed variables) stays in ELCOD2.
+;==============================================================================
+
+; Market scratch (GenerateAnotherPrice; MktIdx is also the screens' index).
+MktIdx:		.BYTE	0		; GenerateProductPrice: good index 0..16
+MktE:		.BYTE	0		; current good's TableBasePrice byte 0
+MktD:		.BYTE	0		; current good's TableBasePrice byte 1 (weight + sign bit)
+MktB:		.BYTE	0		; current good's TableBasePrice byte 2 (addend)
+MktC:		.BYTE	0		; current good's TableBasePrice byte 3 (random mask)
+MktSaveA:	.BYTE	0		; economy-weighted term for the current good
+MktQty:		.BYTE	0		; current good's computed quantity (0..63)
+	.EVEN
+MktTmp:		.WORD	0		; scratch: (PilotRnd & mask) + addend
+MktTablePtr:	.WORD	0		; -> TableBasePrice, current good
+MktPricePtr:	.WORD	0		; -> ProductPrice, current good
+MktQtyPtr:	.WORD	0		; -> MktQuantity, current good
+
+	.EVEN
+
+; 17 goods x 4 bytes [E, D, B, C] (orig TableBasePrice).  D's low 5 bits are
+; the economic weight; D's bit 7 selects which of the two derived terms
+; (quantity vs price) get the weighted-economy contribution added as-is vs
+; one's-complemented -- this is what makes an economy that favours a good
+; sell it cheaper AND in greater quantity (and vice versa).
+TableBasePrice:
+	.BYTE	023,202,006,001		; 0  FOOD
+	.BYTE	024,201,012,003		; 1  TEXTILES
+	.BYTE	101,203,002,007		; 2  RADIOACTIVES
+	.BYTE	050,205,342,037		; 3  SLAVES
+	.BYTE	123,205,373,017		; 4  LIQUOR/WINES
+	.BYTE	304,010,066,003		; 5  LUXURIES
+	.BYTE	353,035,010,170		; 6  NARCOTICS
+	.BYTE	232,016,070,003		; 7  COMPUTERS
+	.BYTE	165,006,050,007		; 8  MACHINERY
+	.BYTE	116,001,021,037		; 9  ALLOYS
+	.BYTE	174,015,035,007		; 10 FIREARMS
+	.BYTE	260,211,334,077		; 11 FURS
+	.BYTE	040,201,065,003		; 12 MINERALS
+	.BYTE	141,241,102,007		; 13 GOLD
+	.BYTE	253,242,067,037		; 14 PLATINUM
+	.BYTE	055,301,372,017		; 15 GEM-STONES
+	.BYTE	065,017,300,007		; 16 ALIEN ITEMS
+	.EVEN
+
+; Compute this system's market: 17 (price, quantity) pairs derived from
+; PlanetEconomy and PilotRnd.  Orig GenerateProductPrice: captures a fresh
+; PilotRnd snapshot from RndWord, then falls into GenerateAnotherPrice.  Call
+; this on a genuine system arrival (e.g. after a hyperspace jump).
+GenerateProductPrice:
+	CLR	R0
+	BISB	RndWord, R0		; low byte of RndWord (unsigned)
+	MOVB	R0, PilotRnd
+; Regenerate the market using whatever PilotRnd already holds, without
+; capturing a fresh snapshot.  Orig GenerateAnotherPrice.  InitGame calls
+; this entry directly, so the very first market (before any snapshot has
+; ever been taken) runs with PilotRnd at its power-on value (0) -- call this
+; entry (not GenerateProductPrice) for the game's initial market to match.
+GenerateAnotherPrice:
+	CLRB	MktIdx
+	MOV	#TableBasePrice, MktTablePtr
+	MOV	#ProductPrice, MktPricePtr
+	MOV	#MktQuantity, MktQtyPtr
+10$:	MOV	MktTablePtr, R4
+	CLR	R0
+	BISB	(R4)+, R0
+	MOVB	R0, MktE
+	CLR	R0
+	BISB	(R4)+, R0
+	MOVB	R0, MktD
+	CLR	R0
+	BISB	(R4)+, R0
+	MOVB	R0, MktB
+	CLR	R0
+	BISB	(R4)+, R0
+	MOVB	R0, MktC
+	MOV	R4, MktTablePtr		; save the advanced table pointer
+; w = D & 0x1F; SaveA = (economy * w) mod 256, via repeated addition
+	CLR	R0
+	BISB	MktD, R0
+	BIC	#177740, R0		; R0 = w (0..31)
+	BEQ	12$			; w==0 -> SaveA = 0
+	MOV	R0, R1			; R1 = w (SOB counter)
+	CLR	R0
+	CLR	R5
+	BISB	PlanetEconomy, R5
+11$:	ADD	R5, R0
+	SOB	R1, 11$
+	BIC	#177400, R0
+	MOVB	R0, MktSaveA
+	BR	13$
+12$:	CLRB	MktSaveA
+; --- quantity path: term = (rnd & C) + B; combine with (+-)SaveA; clamp 0..63
+13$:	CLR	R0
+	BISB	PilotRnd, R0
+	CLR	R1
+	BISB	MktC, R1
+	COM	R1
+	BIC	R1, R0			; R0 = PilotRnd & MktC  (COM+BIC = AND of two bytes)
+	CLR	R1
+	BISB	MktB, R1
+	ADD	R1, R0
+	BIC	#177400, R0
+	MOV	R0, MktTmp		; MktTmp = (rnd&C) + B
+	CLR	R0
+	BISB	MktSaveA, R0
+	CLR	R1
+	BISB	MktD, R1
+	BIT	#200, R1		; test D's sign bit
+	BNE	14$			; set -> use SaveA as-is (quantity path polarity)
+	COM	R0
+	BIC	#177400, R0		; clear -> one's complement of SaveA
+14$:	ADD	MktTmp, R0
+	BIC	#177400, R0
+	MOV	R0, R1
+	BIT	#200, R1		; result went negative (top bit set)?
+	BEQ	15$
+	CLR	R0			; clamp to 0
+15$:	BIC	#177700, R0		; keep low 6 bits -> quantity 0..63
+	MOVB	R0, MktQty
+; --- price path: term = (rnd & C) + E; combine with (+-)SaveA; no clamp, x4
+	CLR	R0
+	BISB	PilotRnd, R0
+	CLR	R1
+	BISB	MktC, R1
+	COM	R1
+	BIC	R1, R0			; R0 = PilotRnd & MktC (same mask as above)
+	CLR	R1
+	BISB	MktE, R1
+	ADD	R1, R0
+	BIC	#177400, R0
+	MOV	R0, MktTmp		; MktTmp = (rnd&C) + E
+	CLR	R0
+	BISB	MktSaveA, R0
+	CLR	R1
+	BISB	MktD, R1
+	BIT	#200, R1		; opposite polarity to the quantity path
+	BEQ	16$			; clear -> use SaveA as-is
+	COM	R0
+	BIC	#177400, R0		; set -> one's complement of SaveA
+16$:	ADD	MktTmp, R0
+	BIC	#177400, R0		; raw price byte 0..255 (unclamped)
+	ASL	R0
+	ASL	R0			; x4 -> price in tenths of a credit
+; store this good's price and quantity, then advance to the next good
+	MOV	MktPricePtr, R3
+	MOV	R0, (R3)+
+	MOV	R3, MktPricePtr
+	MOV	MktQtyPtr, R2
+	CLR	R0
+	BISB	MktQty, R0
+	MOVB	R0, (R2)+
+	MOV	R2, MktQtyPtr
+	INCB	MktIdx
+	CMPB	MktIdx, #17.
+	BHIS	99$
+	JMP	10$			; loop back (out of SOB/branch range)
+99$:	RETURN
+
+SaveHL_1:	.WORD	0		; SearchPlanetNearCursor: best (smallest) squared distance so far
+
+; Find the system nearest the target cursor, generate its info, and (on the
+; local/global map screens) redraw the target cursor at the found system.
+; Orig SearchNearPlanet.
+SearchNearPlanet:
+	MOVB	WhatOnScreen, R0
+	CMP	R0, #7.
+	BLO	SearchPlanetNearCursor	; screen < 7 (not a map): just search
+	CMP	R0, #9.
+	BHIS	SearchPlanetNearCursor	; screen >= 9 (not a map): just search
+; local map (7) or galaxy map (8): erase old cursor, search, redraw at new spot
+	CALL	PrintSmallCursOnMap
+	CALL	SearchPlanetNearCursor
+	JMP	PrintSmallCursOnMap	; tail
+
+; Find the closest system to the cursor, form its data, and select it as target.
+; Orig SearchPlanetNearCursor.  Scans all 256 systems of the current galaxy,
+; keeps the one with the smallest squared distance to the cursor, then builds
+; its economy/government/tech/population/productivity/name and the jump fuel.
+SearchPlanetNearCursor:
+	CALL	CopyGalaxyToPlanet	; working seed = galaxy 1
+	MOV	#177777, SaveHL_1	; best distance = 0xFFFF
+	MOV	#256., R4		; scan all 256 systems
+1$:	MOV	R4, -(SP)		; save counter across the body (callees clobber R4)
+	CLR	R1
+	BISB	DataOfPlanet1+1, R1	; R1 = system X (high byte of s1)
+	CLR	R0
+	BISB	DataOfPlanet+1, R0	; R0 = system Y (high byte of s0)
+	CALL	CalcDistanceToCursor	; R3 = squared distance, C = overflow
+	BCS	2$			; overflow: too far, skip
+	CMP	SaveHL_1, R3		; best - dist (unsigned)
+	BLO	2$			; best < dist: this one is farther, skip
+	MOV	R3, SaveHL_1		; new best distance
+	CALL	SavePlanetData		; remember this system's seed
+2$:	CALL	NextPlanetData		; advance to next system
+	MOV	(SP)+, R4		; restore counter
+	SOB	R4, 1$
+	MOV	SaveHL_1, R3
+	CALL	CalcFuelForDistance	; FuelToPlanet = 4*sqrt(best)
+	CALL	RestorePlanetData	; working seed = closest system
+	CALL	GenerateInfoPlanet	; economy/gov/tech/pop/gross + target X/Y + PlanetData0-2
+	CALL	GeneratePlanetName	; TempName = system name
+	CALL	CopyPlanetName		; plNameDest = TempName
+; Orig CalcFuelForJump: fuel from the current system to the selected planet.
+	CLR	R1
+	BISB	Pilot_CrdXSystem, R1	; R1 = current system X
+	CLR	R0
+	BISB	Pilot_CrdYSystem, R0	; R0 = current system Y
+	CALL	CalcDistanceToCursor	; distance current system -> cursor (= found planet)
+	BR	CalcFuelForDistance	; FuelToPlanet = jump fuel
+
+; Squared distance from a point to the target cursor.  Orig CalcDistanceToCursor.
+; In:  R1 = point X, R0 = point Y (both 0..255).
+; Out: R3 = dx*dx + (dy/2)*(dy/2); C = 1 if the sum overflowed 16 bits.
+; Uses target = (Pilot_CrdXTarget, Pilot_CrdYTarget).
+CalcDistanceToCursor:
+	MOV	R0, R4			; R4 = point Y
+; dx = |targetX - X|
+	CLR	R0
+	BISB	Pilot_CrdXTarget, R0
+	SUB	R1, R0			; targetX - X (small signed)
+	BPL	1$
+	NEG	R0			; |dx|
+1$:	MOV	R0, R1
+	MUL	R0, R1			; R1 = dx*dx (odd dest -> low 16 bits, exact as dx<256)
+	MOV	R1, -(SP)		; save dx*dx
+; dy/2 = |targetY - Y| / 2
+	CLR	R0
+	BISB	Pilot_CrdYTarget, R0
+	SUB	R4, R0			; targetY - Y
+	BPL	2$
+	NEG	R0			; |dy|
+2$:	ASR	R0			; |dy| / 2
+	MOV	R0, R1
+	MUL	R0, R1			; R1 = (dy/2)^2
+	MOV	(SP)+, R3		; R3 = dx*dx
+	ADD	R1, R3			; R3 = dx*dx + (dy/2)^2, C = unsigned overflow
+	RETURN
+
+; Jump fuel for a squared distance.  Orig CalcFuelForDistance.
+; In:  R3 = squared distance; C = 1 means the distance overflowed (clamp to max).
+; Out: FuelToPlanet = 4 * isqrt(distance^2), or 0 if distance^2 = 0.
+CalcFuelForDistance:
+	BCC	1$
+	MOV	#177777, R3		; overflow: clamp to 0xFFFF
+1$:	TST	R3
+	BEQ	2$			; distance^2 = 0 -> fuel 0
+	MOV	R3, R0
+	CALL	ISqrt			; R0 = isqrt(distance^2), 0..255
+	ASL	R0
+	ASL	R0			; * 4
+	MOV	R0, R3
+2$:	MOV	R3, FuelToPlanet
+	RETURN
+
+; Integer square root.  In: R0 = value (unsigned 16-bit).  Out: R0 = floor(sqrt).
+; Uses R1 (remainder), R2 (bit), R3 (res+bit). Bit-by-bit method.
+ISqrt:
+	MOV	R0, R1			; R1 = n
+	CLR	R0			; R0 = result
+	MOV	#40000, R2		; R2 = bit = 0x4000 (largest power of 4 <= 0xFFFF)
+1$:	CMP	R2, R1			; while bit > n: bit >>= 2
+	BLOS	2$
+	ASR	R2
+	ASR	R2
+	BR	1$
+2$:	TST	R2
+	BEQ	4$			; bit = 0: done
+	MOV	R0, R3
+	ADD	R2, R3			; R3 = res + bit
+	CMP	R1, R3			; n >= res + bit ?
+	BLO	3$
+	SUB	R3, R1			; n -= res + bit
+	ASR	R0			; res >>= 1
+	ADD	R2, R0			; res += bit
+	BR	5$
+3$:	ASR	R0			; res >>= 1
+5$:	ASR	R2
+	ASR	R2			; bit >>= 2
+	BR	2$
+4$:	RETURN
+
+; Build economy/government/tech level/population/gross productivity for the
+; working system, set the target coordinates, and snapshot the seed into
+; PlanetData0/1/2.  Orig GenerateInfoPlanet.
+; All ADC carry chains collapse to plain adds here: the operands are small
+; enough that the intermediate byte carries are always 0 (verified by range).
+GenerateInfoPlanet:
+	MOV	DataOfPlanet, PlanetData0
+	CLR	R0
+	BISB	DataOfPlanet+1, R0	; R0 = s0 high byte
+	MOVB	R0, Pilot_CrdYTarget	; target Y = s0.H
+	MOV	R0, R2
+	BIC	#177770, R2		; R2 = economy = s0.H & 7
+; PlanetData1 -> government, target X
+	MOV	DataOfPlanet1, PlanetData1
+	CLR	R3
+	BISB	DataOfPlanet1+1, R3	; R3 = s1.H
+	MOVB	R3, Pilot_CrdXTarget	; target X = s1.H
+	CLR	R0
+	BISB	DataOfPlanet1, R0	; R0 = s1.L
+	ASR	R0
+	ASR	R0
+	ASR	R0			; s1.L >> 3
+	BIC	#177770, R0		; R0 = government = (s1.L >> 3) & 7
+	MOV	R0, R1			; R1 = government (keep)
+; if government < 2, economy |= 2
+	CMP	R0, #2
+	BHIS	1$
+	BIS	#2, R2			; economy |= 2
+1$:	MOVB	R2, PlanetEconomy	; store economy
+	MOVB	R1, PlanetGovernment	; store government
+; techlevel = (gov>>1) + (gov&1) + (s1.H & 3) + (economy ^ 7)
+	MOV	#7, R0
+	SUB	R2, R0			; economy ^ 7 == 7 - economy (economy is 0..7)
+	MOV	R3, R5
+	BIC	#177774, R5		; s1.H & 3
+	ADD	R5, R0			; (economy^7) + (s1.H & 3)
+	MOV	R1, R5
+	ASR	R5			; gov >> 1
+	ADD	R5, R0
+	BIT	#1, R1			; gov & 1
+	BEQ	2$
+	INC	R0
+2$:	MOVB	R0, PlanetTechLevel	; store tech level
+; population = economy + 4*tech + government + 1
+	MOV	R0, R5
+	ASL	R5
+	ASL	R5			; 4 * tech
+	ADD	R2, R5			; + economy
+	ADD	R1, R5			; + government
+	INC	R5			; + 1
+	MOVB	R5, PlanetPopulation	; store population (low byte)
+; gross = 8 * ((economy^7 + 3) * (government + 4)) low-byte-chained * population
+	MOV	#7, R0
+	SUB	R2, R0			; 7 - economy == economy ^ 7
+	ADD	#3, R0			; d = (economy^7) + 3
+	MOV	R1, R5
+	ADD	#4, R5			; a = government + 4
+	MUL	R0, R5			; R5 = d * a
+	BIC	#177400, R5		; keep low byte (orig uses L of hl)
+	CLR	R0
+	BISB	PlanetPopulation, R0	; population
+	MUL	R0, R5			; R5 = low(prev) * population
+	ASL	R5
+	ASL	R5
+	ASL	R5			; * 8
+	MOV	R5, PlanetGrossProduct
+	MOV	DataOfPlanet2, PlanetData2
+	RETURN
+
+;------------------------------------------------------------------------------
+; Cash printer (port of PrnCASHxxxx / PrintCashPilot / PrintNumber_HLDE).
+; Cash is two 16-bit halves: PilotCash2 = whole thousands, PilotCash1 = tenths
+; (0..9999).  PrnCASHxxxx prints  "CASH:" <amount> " CR" + CRLF.
+;------------------------------------------------------------------------------
+
+PrnCASHxxxx:
+	MOVB	#1, TextHi		; label in highlight colour
+	MOV	#305, R0		; group-1 msg 045 (0xC5) = "CASH"
+	CALL	PrintMessage1_A_Colon	; "CASH:"
+	CLRB	TextHi			; value in normal colour
+	CALL	PrintCashPilot		; the amount
+	MOV	#342, R0		; group-1 msg 0102 (0xE2) = " CR"
+	JMP	PrnMsgACRLF		; " CR" + CR/LF (tail)
+
+PrintCashPilot:
+	MOV	PilotCash2, R3		; high (thousands)
+	MOV	PilotCash1, R0		; low (tenths)
+;	fall into PrintNumber_HLDE
+PrintNumber_HLDE:			; R3 = high half, R0 = low half
+	MOV	R0, -(SP)		; save low half
+	TST	R3			; high == 0 ?
+	BEQ	1$
+	MOVB	#3, DigitsInNumber	; high: 3-wide integer field
+	CALL	PrintNumber_HL
+	CLRB	FlgPrnNumber		; low: pad with zeros, not spaces
+	MOVB	#4, DigitsInNumber	; low: 4-wide field
+	BR	2$
+1$:	MOVB	#7, DigitsInNumber	; no thousands: whole amount in low, 7-wide
+2$:	MOV	(SP)+, R3		; low half
+	JMP	PrintPriceHL		; print as price (decimal point), tail
+
+;------------------------------------------------------------------------------
+; Fuel display (port of PrintXXLightYears): "FUEL:" <fuel> " LIGHT YEARS" + CRLF.
+; Fuel value is in 0.1 LY units (70. = 7.0 LY), printed as a price.
+; [GROW] orig prints the space via PrintSymbol_SP (inline byte); done directly.
+;------------------------------------------------------------------------------
+
+PrintXXLightYears:
+	MOVB	#1, TextHi		; label in highlight colour
+	MOV	#151, R0		; group-1 msg 0151 (0x69) = "FUEL"
+	CALL	PrintMessage1_A_Colon	; "FUEL:"
+	CLRB	TextHi			; value in normal colour
+	MOV	#40, R0			; ' '
+	CALL	PrintMessage1_A
+	CLR	R0
+	BISB	PilotFuel, R0		; fuel (0.1 LY units)
+	CALL	PrintPriceA		; -> "X.X"
+	MOV	#303, R0		; group-1 msg 0303 (0xC3) = " LIGHT YEARS"
+	JMP	PrnMsgACRLF		; + CR/LF (tail)
+
+;------------------------------------------------------------------------------
+; Galaxy number (port of PrintGalaxyNum): prints PilotNumGalaxy + 1, 2-wide.
+;------------------------------------------------------------------------------
+
+PrintGalaxyNum:
+	MOVB	#2, DigitsInNumber
+	CLR	R0
+	BISB	PilotNumGalaxy, R0
+	INC	R0			; 0-7 -> 1-8
+	JMP	PrintNumber_A		; tail

@@ -58,6 +58,43 @@ algorithm notes).
   now just calls `Cmd_1_Launch`. Missing: stars, HUD, scanner,
   indicators, compass, page flipping (flicker), docking, collisions with
   the player, hyperjump from flight, laser hits.
+- **2026-12-05: `ELCOD4.MAC`, the 3D overlay group.** The 3D pipeline
+  (from `ObjSlot_*` to `CorrOrthogonalizeV2`, out of ELCOD2; the `SHF_*`/
+  `MAX*` constants stay there), the title screen (out of ELCOD3) and the
+  ship blueprints (`ELSHIP.MAC`, now included by ELCOD4) are grouped in one
+  file, ~7.3 KB (100206-116616). No overlay logic yet: the program is still
+  one image. Core (ELCOD1 + ELCODT + ELCOD2) now ends at 063256, ELCOD3 is
+  063256-100206 (~6.5 KB). Scenario builds include ELCOD4 (stub
+  `BeginGame` = `JMP EXIT` instead of `IntroMain`) and end at 110102 with
+  the largest data. Intro frames 1-8 exact, scenario 13 passes.
+- **2026-12-05: docked key loop moved to `ELCOD3.MAC`.** `BeginGame`,
+  `GameMain` and `AdrFunctions` now follow the intro there; the scenario
+  stub `IntroMain` became `JMP EXIT` (`RunScenario` loops and never reaches
+  it). ELCOD3 = 072374-107644, ~6.7 KB; scenario builds end at 107562.
+  Old/new builds give identical screens for Commander info, local map,
+  hyperjump + market, launch, Esc docking and the galaxy map; scenario 13
+  passes.
+- **2026-12-05: more UI-only code moved to `ELCOD3.MAC`.** Market price
+  generation (`GenerateProductPrice`/`GenerateAnotherPrice`, `TableBasePrice`,
+  the `Mkt*` scratch), the system search (`SearchNearPlanet` ...
+  `ISqrt`, `SaveHL_1`), `GenerateInfoPlanet`, and the number printers
+  `PrnCASHxxxx`/`PrintCashPilot`/`PrintNumber_HLDE`/`PrintXXLightYears`/
+  `PrintGalaxyNum`. Shared state stays in ELCOD2. Scenario builds stub the
+  labels ELCOD2 still calls (BeginGame, `Cmd_H_HyperJump`, the group-1
+  control-code table). ELCOD3 is now ~6.4 KB (073026-107644); scenario
+  builds end at 110214 (~3.9 KB free with the largest data). Checked: pilot
+  info, market, planet info, both maps, the hyperjump prompt, jump and the
+  new market are pixel-identical to the build before the move; scenario 13
+  passes.
+- **2026-12-05: title screen moved to `ELCOD3.MAC`.** `IntroMain` (was the
+  body of `START2`), `IntroFrame`, `PrintElite`, `NextIntroShip`,
+  `IntroShips`, `SetShip4Intro`/`SKO4Intro` now sit with the UI screens
+  (overlay candidate); `START2` is `JMP IntroMain`, scenario builds stub it
+  as `JMP BeginGame`. The dead `TitleScreen` block ("E L I T E / TRADING /
+  BASED ON GAME...") was deleted. Normal build ends at 116654 (was 117032);
+  a scenario build with the biggest data (13, 5056 bytes) ends at 112100,
+  ~3 KB below 120000. Intro frames 1-8 still match `x-elite-zx/Intro/`,
+  scenario 13 passes.
 - **2026-12-05: launch and docking tunnel.** `DockTunnel` (Z80
   `PrnDockingTonnel` / `sub_79A3` with the `LaunchDocking` settings: 8 rings
   `byte_7AF0`, `byte_7ADF` = 40h) shares the ring pass `TunRingPass` with
