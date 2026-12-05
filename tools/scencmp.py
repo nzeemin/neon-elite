@@ -40,3 +40,56 @@ def compare_frame(neon_png, zx_png, mask_zx=None, rects=()):
         R = {p for p in R if not in_rect(p, r)}
         N = {p for p in N if not in_rect(p, r)}
     return sorted(N - R), sorted(R - N)
+
+
+# ---- HUD (cockpit, rows 128-191) -------------------------------------------
+# Colour classes: 0 background, 1 white/cyan, 2 red/magenta, 3 yellow (no Neon
+# colour yet). Compared per pixel, outside HUD_MASKS (the moving parts not
+# ported yet) and the scenario's own hud_mask_rect lines.
+HUD_Y0, HUD_Y1 = 128, 191
+# (x0, y0, x1, y1) in ZX pixels, inclusive; drop one when its part is ported
+HUD_MASKS = [
+    (24, 129, 63, 191),     # left bars FS AS FU CT LT AL + missiles (UpdateAllIndicators, PrintMissiles)
+    (192, 129, 231, 191),   # right bars SP RL DC + energy 1-4 (UpdateAllIndicators)
+    (64, 133, 82, 154),     # condition disk (PrintIndDanger)
+    (66, 140, 180, 191),    # scanner contents (PrintObjScaner)
+    (168, 133, 191, 157),   # compass (PrintCompass)
+    (174, 172, 191, 191),   # space station "S" (SetIndStation)
+]
+
+
+def _zx_class(c):
+    r, g, b = c[:3]
+    if r > 150 and g > 150 and b > 150:
+        return 1
+    if r > 150 and g > 150:
+        return 3
+    if r > 150:
+        return 2
+    return 0
+
+
+def _neon_class(c):
+    r, g, b = c[:3]
+    if g > 100:
+        return 1
+    if r > 100:
+        return 2
+    return 0
+
+
+def hud_compare(neon_png, zx_png, rects=()):
+    """Return the list of (x, y, zx_class, neon_class) that differ."""
+    zx = Image.open(zx_png).convert('RGB')
+    ne = Image.open(neon_png).convert('RGB')
+    masks = list(HUD_MASKS) + list(rects)
+    d = []
+    for y in range(HUD_Y0, HUD_Y1 + 1):
+        for x in range(256):
+            if any(in_rect((x, y), r) for r in masks):
+                continue
+            a = _zx_class(zx.getpixel((x, y)))
+            b = _neon_class(ne.getpixel((320 + 2 * x, 80 + 2 * y)))
+            if a != b:
+                d.append((x, y, a, b))
+    return d

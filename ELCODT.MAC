@@ -206,6 +206,8 @@ LTDone:
 SCENARIO = 0		; 0 = none; n = scenario n (SCENnn.MAC, scenarios/NN-Name/scenario.txt)
 .IF NE SCENARIO
 ScnStart:
+	CALL	CLS			; the cockpit picture once: the step
+	CALL	DrawHUD			; routines clear only the view (0-127)
 	MOV	#ScnInit, R5
 	CALL	ScnApply
 	MOV	#ScnData, ScnPtr

@@ -147,3 +147,30 @@ Planned ones (SNAs to prepare): `docs/Scenario-Wishlist.md`.
 **View title (2026-12-05):** `StepFlight` scenarios 13-18 set `init TitleOn 01`
 (`PrnMsgOnViewScr` after `PrnSunPlanet`) and compare the title area too; the
 older scenarios keep `mask_rect 80 8 176 15`.
+
+## HUD comparison (2026-12-05)
+
+`ScnStart` clears the screen and draws the cockpit picture once (`DrawHUD`);
+the step routines clear only the view (rows 0-127), so the HUD stays.
+`runscen.py` then compares rows 128-191 of every frame by colour class
+(`scencmp.hud_compare`): ZX black / white / red / yellow = 0 / 1 / 2 / 3,
+Neon background / cyan / magenta = 0 / 1 / 2 (no yellow yet). It prints
+`hud K/N exact`, and per frame the first differing pixels as
+`(x, y, zx_class, neon_class)`.
+
+Masked by default (`scencmp.HUD_MASKS`, ZX pixels, inclusive), because these
+parts move and are not ported yet; remove a rectangle when its routine is
+ported, and every scenario then checks that part:
+
+| Rectangle | Part | Routine |
+|---|---|---|
+| 24,129 - 63,191 | left bars FS AS FU CT LT AL, missiles | `UpdateAllIndicators`, `PrintMissiles` |
+| 192,129 - 231,191 | right bars SP RL DC, energy 1-4 | `UpdateAllIndicators` |
+| 64,133 - 82,154 | condition disk | `PrintIndDanger` |
+| 66,140 - 180,191 | scanner contents | `PrintObjScaner` |
+| 168,133 - 191,157 | compass | `PrintCompass` |
+| 174,172 - 191,191 | space station "S" | `SetIndStation` |
+
+Everything else (frame, labels, scanner ellipse) must match exactly.
+All 19 scenarios pass the HUD check with these masks. Scenario-file line
+`hud_mask_rect x0 y0 x1 y1` masks more for one scenario.

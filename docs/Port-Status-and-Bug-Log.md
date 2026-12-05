@@ -10,6 +10,11 @@ algorithm notes).
 
 ## Where things stand
 
+- **2026-12-05: scenarios check the HUD.** `ScnStart` draws the cockpit
+  (`CLS` + `DrawHUD`); `runscen.py` compares rows 128-191 by colour class
+  outside `scencmp.HUD_MASKS` (bars, missiles, condition disk, scanner
+  contents, compass, station "S": not ported). All 19 scenarios: HUD
+  exact. Remove a mask when its routine is ported (docs/Scenario-Tests.md).
 - **2026-12-05: sun/planet in all four views.** `CalcPrnCrdSun` was front
   only; now a table `CPCViews` gives per view the depth axis (Z front/rear,
   X left/right) and its required sign, and the horizontal axis (X / Z)

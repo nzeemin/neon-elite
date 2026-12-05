@@ -33,7 +33,7 @@ def find_scenario(arg, root):
 
 def parse(path):
     sc = dict(id=scen_id(path), step=None, frames=None, wait=60,
-              mask_xor_frame=None, mask_rect=[], init=[], data=[],
+              mask_xor_frame=None, mask_rect=[], hud_mask_rect=[], init=[], data=[],
               capture=None)
     cur = None
     for n, line in enumerate(open(path, encoding='utf-8'), 1):
@@ -63,6 +63,10 @@ def parse(path):
             sc['wait'] = int(a[0])
         elif k == 'mask_xor_frame':
             sc['mask_xor_frame'] = int(a[0])
+        elif k == 'hud_mask_rect':
+            if len(a) != 4:
+                err('hud_mask_rect needs 4 numbers')
+            sc['hud_mask_rect'].append(tuple(int(v) for v in a))
         elif k == 'mask_rect':
             if len(a) != 4:
                 err('mask_rect needs 4 numbers')
