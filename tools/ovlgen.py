@@ -5,7 +5,7 @@ ELSHIP.MAC) are both assembled at 100000-117777. Core code (ELCOD1, ELCODT,
 ELCOD2) calls into them directly by address; a build that leaves an overlay
 out gets that overlay's exported labels from a generated stub include:
 
-    ELCOD3.INC / ELCOD4.INC:   Label = address
+    ELCOD3.INC / ELCOD4.INC / ELCOD5.INC:   Label = address
 
 An exported label is marked by a comment line right before it:
 
@@ -35,7 +35,8 @@ import sys
 
 ROOT = os.path.normpath(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..'))
 CORE = ['ELCOD1.MAC', 'ELCODT.MAC', 'ELCOD2.MAC']
-OVERLAYS = {'ELCOD3': ['ELCOD3.MAC'], 'ELCOD4': ['ELCOD4.MAC']}
+OVERLAYS = {'ELCOD3': ['ELCOD3.MAC'], 'ELCOD4': ['ELCOD4.MAC'], 'ELCOD5': ['ELCOD5.MAC']}
+NOTCORE = {f'{o}.{e}' for o in OVERLAYS for e in ('MAC', 'INC')} | {'VERSIO.MAC'}
 PLACEHOLDER = 0o100000
 MARKER = re.compile(r'^\s*;\s*!!EXPORT!!')
 LABEL = re.compile(r'^([A-Za-z_.][A-Za-z0-9_$.]*)::?')
@@ -143,12 +144,8 @@ def main():
         del args[i:i + 2]
 
     errors, warnings = [], []
-    core = expand(CORE, skip={'ELCOD3.MAC', 'ELCOD4.MAC'} | {f for f in os.listdir(ROOT)
-                                                              if re.fullmatch(r'SCEN\d\d\.MAC', f, re.I)}
-                  | {'VERSIO.MAC', 'ELCOD3.INC', 'ELCOD4.INC'})
-    core = [f for f in core if f not in ('ELCOD3.MAC', 'ELCOD4.MAC', 'VERSIO.MAC',
-                                         'ELCOD3.INC', 'ELCOD4.INC')
-            and not re.fullmatch(r'SCEN\d\d\.MAC', f)]
+    scen = {f for f in os.listdir(ROOT) if re.fullmatch(r'SCEN\d\d\.MAC', f, re.I)}
+    core = [f for f in expand(CORE, skip=NOTCORE | scen) if f not in NOTCORE | scen]
     groups = {'core': core}
     for ovl, files in OVERLAYS.items():
         groups[ovl] = expand(files)

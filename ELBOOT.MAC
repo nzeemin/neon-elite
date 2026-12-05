@@ -15,7 +15,6 @@ ELLZST = 140000 - <<ELLZSZ+1>/2 * 2>	; Address to load the compressed code from
 	.ASCII	|ELITE PK-11/16 |
 .INCLUDE /VERSIO.MAC/
 	.EVEN
-.INCLUDE /ELOVL.MAC/		; ELOVL = 1: overlays ELCOD3/ELCOD4 (tools/ovlbuild.py)
 
 ;------------------------------------------------------------------------------
 
@@ -266,11 +265,11 @@ PALCOM:	.WORD	15.		; PLCRE command
 
 ;------------------------------------------------------------------------------
 ; Subroutine: block numbers of the second screen (blocks 2, 3), the HUD
-; (block 4) and the overlays (blocks 5, 6), then unpack the HUD picture
-; (ELHUD.MAC, at the end of this file) into the HUD block and the overlays
-; (ELC3LZ.MAC, ELC4LZ.MAC, when ELOVL = 1) into theirs, each mapped at
+; (block 4) and the overlays (blocks 5, 6), then unpack the HUD overlay
+; (ELC5LZ.MAC: the cockpit picture + the HUD code), the UI overlay
+; (ELC3LZ.MAC) and the 3D overlay (ELC4LZ.MAC) into them, each mapped at
 ; 100000 through UR4 (the caller then maps the screen blocks there). Lives here, above START, because it runs only before the
-; code is unpacked over this area (HUDLZS included).
+; code is unpacked over this area (the overlay data included).
 SETHUD:
 	MOV	@#SCRUR6, R0
 	ADD	#000040, R0
@@ -284,10 +283,9 @@ SETHUD:
 	ADD	#000040, R0
 	MOV	R0, @#C4UR4
 	MOV	@#HUDUR, @#161230	; HUD block at 100000
-	MOV	#HUDLZS, R1		; From
+	MOV	#C5LZS, R1		; From: ELCOD5 (the picture + the HUD code)
 	MOV	#100000, R2		; To
 	CALL	UNLZSA
-.IF NE ELOVL
 	MOV	@#C3UR4, @#161230	; UI overlay block at 100000
 	MOV	#C3LZS, R1
 	MOV	#100000, R2
@@ -296,7 +294,6 @@ SETHUD:
 	MOV	#C4LZS, R1
 	MOV	#100000, R2
 	CALL	UNLZSA
-.ENDC
 	RETURN
 
 ERRTXT:	.ASCIZ	/ERROR 0/		; used only before the code is unpacked
@@ -332,10 +329,8 @@ FAREA:	.BLKW	10
 
 ;------------------------------------------------------------------------------
 
-.INCLUDE /ELHUD.MAC/
-.IF NE ELOVL
-.INCLUDE /ELC3LZ.MAC/
-.INCLUDE /ELC4LZ.MAC/
-.ENDC
+.INCLUDE /ELC3LZ.MAC/		; UI overlay
+.INCLUDE /ELC4LZ.MAC/		; 3D overlay
+.INCLUDE /ELC5LZ.MAC/		; HUD overlay: the cockpit picture + the HUD code
 
 	.END	STBOOT

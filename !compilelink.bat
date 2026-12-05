@@ -23,23 +23,20 @@ echo 	.ASCII /REV.%REVISION% %DATESTAMP%/ > VERSIO.MAC
 @if exist ELBOOT.SAV del ELBOOT.SAV
 @if exist ELITE.SAV del ELITE.SAV
 @if exist ELHUD.raw del ELHUD.raw
-@if exist ELHUD.LZS del ELHUD.LZS
+@if exist ELHUD.MAC del ELHUD.MAC
 
-REM HUD picture: neon-cockpit.png -> ELHUD.raw (Neon 2bpp) -> ELHUD.LZS
+REM HUD picture: neon-cockpit.png -> ELHUD.raw (Neon 2bpp) -> ELHUD.MAC
 python tools\png2raw.py neon-cockpit.png ELHUD.raw
 if errorlevel 1 (
   echo ======= HUD CONVERSION FAILED =======
   goto :Failed
 )
-tools\lzsa3.exe ELHUD.raw ELHUD.LZS
-if errorlevel 1 goto :Failed
-dir /-c ELHUD.LZS|findstr /R /C:"ELHUD.LZS"
-REM ELHUD.LZS as .BYTE data, included at the end of ELBOOT.MAC
-python tools\bin2mac.py ELHUD.LZS ELHUD.MAC HUDLZS
+REM ELHUD.raw as .BYTE data (label HUDPIC), included at the start of ELCOD5.MAC
+python tools\bin2mac.py ELHUD.raw ELHUD.MAC HUDPIC
 if errorlevel 1 goto :Failed
 
-REM Core + overlays (ELCOD3 UI, ELCOD4 3D): three builds, ELCODE.LZS,
-REM ELC3LZ.MAC/ELC4LZ.MAC/ELOVL.MAC for ELBOOT; one image for scenarios
+REM Core + overlays (ELCOD3 UI, ELCOD4 3D, ELCOD5 HUD): ELCODE.LZS and
+REM ELC3LZ.MAC/ELC4LZ.MAC/ELC5LZ.MAC for ELBOOT
 python tools\ovlbuild.py
 if errorlevel 1 (
   echo ======= ELCOD1 BUILD FAILED =======

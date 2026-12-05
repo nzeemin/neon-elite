@@ -206,8 +206,11 @@ LTDone:
 SCENARIO = 0		; 0 = none; n = scenario n (SCENnn.MAC, scenarios/NN-Name/scenario.txt)
 .IF NE SCENARIO
 ScnStart:
+	BANK3D				; the steps move and draw objects (ELCOD4)
 	CALL	CLS			; the cockpit picture once: the step
-	CALL	DrawHUD			; routines clear only the view (0-127)
+	BANKHUD				; routines clear only the view (0-127)
+	CALL	DrawHUD
+	BANK3D
 	MOV	#ScnInit, R5
 	CALL	ScnApply
 	MOV	#ScnData, ScnPtr
@@ -354,7 +357,7 @@ StepAllMove:
 	CALL	TunnelClear
 	CALL	DrawAllSlots
 	CALL	CopyBuf2Screen
-	JMP	PrintObjScaner		; (FlgObjNear set by ObjMoveAll)
+	JMP	ScnScaner		; (FlgObjNear set by ObjMoveAll)
 
 ; Flight with everything ported: sun and planet move, every slot moves by
 ; itself; the view shows the objects, the sun and the planet.
@@ -373,14 +376,21 @@ StepFlight:
 	BEQ	1$			; Process_LaserECM) NOP'd leave it 0
 	CALL	ProcessLaserECM
 1$:	CALL	CopyBuf2Screen
+	BANKHUD				; HUD overlay (ELCOD5)
 	CALL	PrintObjScaner		; as GameMain: radar after the view,
-	JMP	PrintCompass		; then the compass (compared by runscen)
+	CALL	PrintCompass		; then the compass (compared by runscen)
+	BANK3D
+	RETURN
 
 ; Steps without ObjMoveAll: FlgObjNear from the slots, then the radar.
 StepScanSlots:
 	CALL	CopyBuf2Screen
 	CALL	CalcFlgObjNear
-	JMP	PrintObjScaner
+ScnScaner:				; the radar (HUD overlay), back to 3D
+	BANKHUD
+	CALL	PrintObjScaner
+	BANK3D
+	RETURN
 LaserECMOn: .BYTE 0
 TitleOn: .BYTE	0
 	.EVEN

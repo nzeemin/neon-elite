@@ -1,0 +1,795 @@
+;==============================================================================
+; ELCOD5.MAC -- the HUD overlay (BLDOVL = 5, the HUD 8K block): the cockpit
+; picture (ELHUD.MAC, generated from neon-cockpit.png: label HUDPIC, 57
+; rows x 64 bytes), the scanner, DrawHUD, the cockpit indicators and the
+; compass. Core maps the block with BANKHUD around its calls. Code here may
+; call core only, never ELCOD3/ELCOD4.
+;==============================================================================
+
+.INCLUDE /ELHUD.MAC/
+
+;==============================================================================
+; SCANNER (radar) -- port of Z80 PrintObjScaner (elite.asm:9324) and
+; CopyScaner2Scr. Drawn straight onto the screen after the view (GameMain:
+; after CopyBuf2Screen), in colour 1. Per slot in space whose X, Y, Z hi
+; bytes are < 40h and with X^2 + Z^2 (hi bytes) < 1600h:
+;   X = hi(q/8 + q/16), Y, Z = hi(q/16 + q/64), q = Div_BC_HLAdivDE(hi:lo:00
+;   / 4000h), axis sign in bit 7;
+;   dot column x = 123 + X (X >= 0) or 124 - |X|, row 165 - Z (up for Z > 0;
+;   |X| = 4: one row lower for X > 0, higher for X < 0 -- see below);
+;   a stick of |Y| pixels from there, up for Y > 0, then a 3-pixel marker
+;   x-2..x on the row where the stick ends.
+; Deviation: the Z80 walks screen bytes (558Fh, a bit mask shifted per
+; pixel, compUp/DownScrAdr); the closed forms above give the same pixels.
+; The Z80 walks 8 slots (one past its slot table); the Neon has NZSLOTS = 7.
+; The clean scanner comes from the HUD picture (HUDPIC) instead of the
+; Z80's saved copy at 5B00h. Not ported: SetIndStation (station "S").
+; Destroys R0-R5.
+;==============================================================================
+; !!EXPORT!!
+PrintObjScaner:
+	CALL	CopyScaner2Scr
+	TSTB	FlgObjNear
+	BNE	1$
+	RETURN
+1$:	MOV	#ZSlots, R5
+	MOV	#NZSLOTS, POSCount
+2$:	TSTB	34.(R5)			; +22: in space
+	BEQ	20$
+	CMPB	1(R5), #100		; X, Y, Z hi < 40h
+	BHIS	20$
+	CMPB	4(R5), #100
+	BHIS	20$
+	CMPB	7(R5), #100
+	BHIS	20$
+	CLR	R0
+	BISB	1(R5), R0
+	CALL	SqrDEA
+	MOV	R0, -(SP)
+	CLR	R0
+	BISB	7(R5), R0
+	CALL	SqrDEA
+	ADD	(SP)+, R0
+	CMP	R0, #13000		; X^2 + Z^2 < 1600h
+	BHIS	20$
+	MOVB	#1, FlgSaveScaner
+	MOV	R5, POSSlot
+	MOV	#3, R2			; X: q/8 + q/16
+	CALL	POSScale
+	MOV	R0, POSX
+	MOV	POSSlot, R5
+	ADD	#3, R5
+	MOV	#4, R2			; Y: q/16 + q/64
+	CALL	POSScale
+	MOV	R0, POSY
+	MOV	POSSlot, R5
+	ADD	#6, R5
+	MOV	#4, R2			; Z: q/16 + q/64
+	CALL	POSScale
+	MOV	#165., R1		; row: up Z / down |Z|
+	MOV	POSX, R4		; Z80 quirk: |X| = 4 gives the byte step
+	BIC	#177600, R4		; count b = 0, and `djnz` then runs 256
+	CMP	R4, #4			; times: hl -/+ 256 = one pixel row up
+	BNE	31$			; (X < 0) / down (X > 0)
+	INC	R1
+	BIT	#200, POSX
+	BEQ	31$
+	SUB	#2, R1
+31$:	MOV	R0, R4
+	BIC	#177600, R4
+	BIT	#200, R0
+	BNE	3$
+	SUB	R4, R1
+	BR	4$
+3$:	ADD	R4, R1
+4$:	MOV	POSX, R0		; column
+	MOV	R0, R4
+	BIC	#177600, R4
+	BIT	#200, R0
+	BNE	5$
+	MOV	#123., R2
+	ADD	R4, R2
+	BR	6$
+5$:	MOV	#124., R2
+	SUB	R4, R2
+6$:	MOV	POSY, R4		; stick: |Y| pixels
+	MOV	#-1, POSStep		; up for Y > 0
+	BIT	#200, R4
+	BEQ	7$
+	MOV	#1, POSStep
+7$:	BIC	#177600, R4
+	BEQ	9$
+8$:	CALL	POSPlot
+	ADD	POSStep, R1
+	SOB	R4, 8$
+9$:	CALL	POSPlot			; marker x-2..x
+	DEC	R2
+	CALL	POSPlot
+	DEC	R2
+	CALL	POSPlot
+	MOV	POSSlot, R5
+20$:	ADD	#ZSLOTLEN, R5
+	DEC	POSCount
+	BEQ	23$
+	JMP	2$
+23$:	MMODE5				; loc_8D8F: clear rows 128-134,
+	MOV	#<SCRTOP+<128.*SCRSTRD>+<9.*2>>, R1	; bytes 9-21
+	MOV	#7, R2
+21$:	MOV	R1, R0
+	MOV	#13., R3
+22$:	CLR	(R0)+
+	SOB	R3, 22$
+	ADD	#SCRSTRD, R1
+	SOB	R2, 21$
+	MMODE1
+	RETURN
+
+; POSScale: R5 -> axis (lo, hi, sign), R2 = first shift (3 or 4); the
+; second shift is 1 (X) or 2 (Y, Z), i.e. R2 - 2. Out: R0 = hi byte of
+; q/2^R2 + q/2^(R2+..), bit 7 = the axis sign. Destroys R1-R4.
+POSScale:
+	MOV	R2, -(SP)
+	CLR	R1
+	BISB	1(R5), R1
+	SWAB	R1
+	BISB	(R5), R1		; HL = hi:lo
+	CLR	R0			; A = 0
+	MOV	#40000, R2		; DE = 4000h
+	CALL	DivHLA			; R3 = q
+	MOV	(SP)+, R2
+	MOV	R2, R4
+1$:	CLC				; srl b / rr c
+	ROR	R3
+	SOB	R4, 1$
+	MOV	R3, R0			; hl = q >> R2
+	SUB	#2, R2
+2$:	CLC
+	ROR	R3
+	SOB	R2, 2$
+	ADD	R3, R0			; add hl,bc
+	CLRB	R0
+	SWAB	R0			; h
+	BITB	#200, 2(R5)
+	BEQ	3$
+	BIS	#200, R0
+3$:	RETURN
+
+; POSPlot: OR a colour-1 pixel at view (R2, R1). Keeps R1, R2, R4, R5.
+POSPlot:
+	MOV	R1, -(SP)
+	MOV	R2, R0
+	CALL	PIXEL
+	MMODE5
+	BIS	R0, (R3)
+	MMODE1
+	MOV	(SP)+, R1
+	RETURN
+
+; CopyScaner2Scr -- Z80 CopyScaner2Scr: if objects were drawn last frame,
+; clear rows 136-143 bytes 10-20 and restore rows 144-191 bytes 9-21 from
+; the HUD picture (HUDPIC; the rows lie in the UR6 window). Destroys
+; R0-R3.
+CopyScaner2Scr:
+	CMPB	FlgSaveScaner, #1
+	BEQ	1$
+	RETURN
+1$:	CLRB	FlgSaveScaner
+	MOV	@#SCRUR6, @#161234
+	MOV	#<SCRTOP+<136.*SCRSTRD>+<10.*2>>, R1
+	MOV	#8., R2
+2$:	MOV	R1, R0
+	MOV	#11., R3
+3$:	CLR	(R0)+
+	SOB	R3, 3$
+	ADD	#SCRSTRD, R1
+	SOB	R2, 2$
+	MOV	#<HUDPIC+<9.*SCRSTRD>+<9.*2>>, R0	; picture row 144-135
+	MOV	#<SCRTOP+<144.*SCRSTRD>+<9.*2>>, R1
+	MOV	#48., R2
+4$:	MOV	#13., R3
+5$:	MOV	(R0)+, (R1)+
+	SOB	R3, 5$
+	ADD	#<SCRSTRD-26.>, R0
+	ADD	#<SCRSTRD-26.>, R1
+	SOB	R2, 4$
+	MMODE1
+	RETURN
+.IIF LT SCRTOP+<128.*SCRSTRD>-140000, .error ; scanner rows must lie in UR6
+
+POSSlot: .WORD	0
+POSCount: .WORD	0
+POSX:	.WORD	0
+POSY:	.WORD	0
+POSStep: .WORD	0
+FlgSaveScaner: .BYTE 0			; Z80 FlgSaveScaner: objects drawn
+	.EVEN
+
+; DrawHUD -- the cockpit picture (Z80 PrnCocpit_Ifn, static part only):
+; ELHUD.raw (57 rows x 64 bytes, HUDPIC) to view rows 135-191, as on the
+; Spectrum screen; the target rows lie in the screen's second block, mapped
+; at UR6. The frame clear (TunnelClear) leaves rows 128+ alone, so this runs only after a
+; full CLS. Destroys R0-R2.
+HUDDST = SCRTOP+<135.*SCRSTRD>
+.IIF LT HUDDST-140000, .error ; DrawHUD: the HUD rows must lie in UR6
+; !!EXPORT!!
+DrawHUD:
+	MOV	@#SCRUR6, @#161234	; screen 140000-157777
+	MOV	#HUDPIC, R0
+	MOV	#HUDDST, R1
+	MOV	#<57.*32.>, R2
+1$:	MOV	(R0)+, (R1)+
+	SOB	R2, 1$
+	MMODE1
+	JMP	IndForce		; redraw every indicator next update
+
+;==============================================================================
+; COCKPIT INDICATORS -- port of Z80 UpdateAllIndicators (elite.asm:3686),
+; PrnInd_Type1/Type2, PrnInd_Begin/Null/Type1_2/Type1_3. 11 bars (Type1:
+; FS AS FU CT LT AL, SP, energy 1-4; value/4 = lit pixels, 0..40) and 2
+; pointers (Type2: RL DC; value = pointer position). Each is 5 rows x 5
+; bytes (40 px); every row gets the same 5 bytes.
+; Deviation: the Z80 patches its loops per type and writes byte by byte;
+; here IndBytes computes the same 5 bytes (all branches kept, see PrnInd),
+; then IndWrite puts them on the screen. A ZX byte is one Neon word (8 px):
+; set bits = INK white (colour 1), clear bits = PAPER red (colour 2), as
+; the cockpit attributes (AtrCocpit: 17h on every bar cell).
+; The screen must be the real one (after CopyBuf2Screen).
+;==============================================================================
+; Z80 AdrScrIndicators (5123h..) as Neon addresses: ZX row = 128 + 8*char
+; row + pixel line, column = low 5 bits.
+IndScrAdr:
+	.WORD	SCRTOP+<137.*SCRSTRD>+<3*2>	; FS  5123h
+	.WORD	SCRTOP+<145.*SCRSTRD>+<3*2>	; AS  5143h
+	.WORD	SCRTOP+<153.*SCRSTRD>+<3*2>	; FU  5163h
+	.WORD	SCRTOP+<161.*SCRSTRD>+<3*2>	; CT  5183h
+	.WORD	SCRTOP+<169.*SCRSTRD>+<3*2>	; LT  51A3h
+	.WORD	SCRTOP+<177.*SCRSTRD>+<3*2>	; AL  51C3h
+	.WORD	SCRTOP+<137.*SCRSTRD>+<24.*2>	; SP  5138h
+	.WORD	SCRTOP+<161.*SCRSTRD>+<24.*2>	; 1   5198h
+	.WORD	SCRTOP+<169.*SCRSTRD>+<24.*2>	; 2   51B8h
+	.WORD	SCRTOP+<177.*SCRSTRD>+<24.*2>	; 3   51D8h
+	.WORD	SCRTOP+<185.*SCRSTRD>+<24.*2>	; 4   51F8h
+	.WORD	SCRTOP+<145.*SCRSTRD>+<24.*2>	; RL  5158h
+	.WORD	SCRTOP+<153.*SCRSTRD>+<24.*2>	; DC  5178h
+.IIF LT SCRTOP+<137.*SCRSTRD>-140000, .error ; indicator rows must lie in UR6
+IndBytes: .BLKB	5			; one row of the indicator being drawn
+IndType: .BYTE	0			; Z80 TypeIndicator: 0 bar, 1 pointer
+	.EVEN
+
+; UpdateAllIndicators. Destroys R0-R5.
+; !!EXPORT!!
+UpdateAllIndicators:
+	MOV	#IndScrAdr, R4
+	MOV	#ShieldFront, R5
+	CLRB	IndType
+1$:	CMP	R4, #<IndScrAdr+<11.*2>>
+	BNE	2$
+	INCB	IndType			; the last two: pointers
+2$:	CMPB	(R5), -1(R5)
+	BEQ	3$
+	MOVB	(R5), -1(R5)		; now shown
+	CLR	R0
+	BISB	(R5), R0
+	TSTB	IndType
+	BNE	4$
+	ASR	R0			; bars: value / 4
+	ASR	R0
+4$:	MOV	R4, -(SP)
+	MOV	R5, -(SP)
+	CALL	IndCalc
+	MOV	(SP), R5
+	MOV	2(SP), R4
+	MOV	(R4), R3
+	CALL	IndWrite
+	MOV	(SP)+, R5
+	MOV	(SP)+, R4
+3$:	TST	(R4)+
+	ADD	#2, R5
+	CMP	R5, #<IndBlkEnd+1>
+	BLO	1$
+	CLRB	IndType
+	RETURN
+
+; IndForce: mark every indicator as not shown (after DrawHUD: the cockpit
+; picture holds the bars of its screenshot). Values never reach FFh.
+; Destroys R0.
+IndForce:
+	MOV	#IndBlock, R0
+1$:	MOVB	#377, (R0)+
+	INC	R0
+	CMP	R0, #IndBlkEnd
+	BLO	1$
+	RETURN
+
+; IndCalc -- the bytes PrnInd_Type1/Type2 write. In: R0 = value, IndType.
+; Out: IndBytes[0..4]. Destroys R0-R3.
+;   0                    -> PrnInd_Null: 00 00 00 00 01
+;   low 3 bits l = 0     -> c = FFh (bar) / 03h (pointer), a = value
+;   l <> 0               -> c = top l bits (bar) / PrnInd_Type1_2: 80h,
+;                           C0h, then C0h >> (l-2) (pointer); a = value+8
+;   n = a/8 (bytes up to the partial one), fill = FFh (bar) / 00 (pointer)
+;   n = 5 (loc_7935)     -> fill x4, c|1
+;   n = 1 (PrnInd_Begin) -> c 00 00 00 01
+;   else                 -> fill x(n-1), c, 00 x(4-n), 01
+;   PrnInd_Type1_3: a pointer whose c & FEh = 80h also sets the byte
+;   before c to 01 (the 2-pixel marker across a byte boundary).
+IndCalc:
+	MOV	#IndBytes, R1
+	CLRB	(R1)+
+	CLRB	(R1)+
+	CLRB	(R1)+
+	CLRB	(R1)+
+	MOVB	#1, (R1)
+	TST	R0
+	BEQ	9$			; PrnInd_Null
+	MOV	R0, R2
+	BIC	#177770, R2		; l
+	BNE	1$
+	MOV	#377, R3		; c (loc_78EC operand)
+	TSTB	IndType
+	BEQ	5$
+	MOV	#3, R3
+	BR	5$
+1$:	ADD	#10, R0			; a + 8
+	TSTB	IndType
+	BNE	3$
+	CLR	R3			; bar: xor a / scf, rra x l = top l bits
+2$:	ASR	R3
+	BIS	#200, R3
+	SOB	R2, 2$
+	BR	5$
+3$:	MOV	#200, R3		; PrnInd_Type1_2
+	DEC	R2
+	BEQ	5$
+	MOV	#300, R3
+	DEC	R2
+	BEQ	5$
+4$:	ASR	R3
+	SOB	R2, 4$
+5$:	BIC	#177400, R0		; n = a / 8
+	ASR	R0
+	ASR	R0
+	ASR	R0
+	MOV	#IndBytes, R1
+	MOV	#377, R2		; fill
+	TSTB	IndType
+	BEQ	6$
+	CLR	R2
+6$:	CMP	R0, #1
+	BNE	7$
+	MOVB	R3, (R1)		; PrnInd_Begin: c 00 00 00 01
+	BR	9$
+7$:	CMP	R0, #5
+	BNE	8$
+	BIS	#1, R3			; loc_7935: set 0,c (c is the last byte)
+8$:	DEC	R0			; fill x (n-1), n >= 2
+10$:	MOVB	R2, (R1)+
+	SOB	R0, 10$
+	MOVB	R3, (R1)		; PrnInd_Type1_3: ld (hl),c
+	TSTB	IndType
+	BEQ	9$
+	BIC	#1, R3
+	CMP	R3, #200
+	BNE	9$
+	MOVB	#1, -1(R1)		; marker's left pixel in the byte before
+9$:	RETURN
+
+; IndWrite: IndBytes to 5 rows at R3 (screen address in the UR6 window):
+; each byte -> one word, set pixels colour 1, clear pixels colour 2. ZX
+; bytes have bit 7 leftmost, PXCONV bit 0: the bits are reversed first.
+; Destroys R0-R5.
+IndWrite:
+	MOV	#IndBytes, R1
+	MOV	#IndWords, R2
+1$:	MOVB	(R1)+, R4
+	MOV	#8., R5
+	CLR	R0
+3$:	ASR	R4			; ZX bit 0 ...
+	ROL	R0			; ... ends as bit 7
+	SOB	R5, 3$
+	ASL	R0
+	MOV	PXCONV(R0), (R2)	; set pixels: colour 1 (plane 0)
+	COM	R0			; clear pixels: (~b) * 2
+	BIC	#177001, R0
+	MOV	PXCONV(R0), R0
+	ASL	R0			; colour 2 (plane 1)
+	BIS	R0, (R2)+
+	CMP	R1, #<IndBytes+5>
+	BLO	1$
+	MMODE5
+	MOV	#5, R2
+2$:	MOV	IndWords, (R3)+
+	MOV	IndWords+2, (R3)+
+	MOV	IndWords+4, (R3)+
+	MOV	IndWords+6, (R3)+
+	MOV	IndWords+10, (R3)+
+	ADD	#<SCRSTRD-10.>, R3
+	SOB	R2, 2$
+	MMODE1
+	RETURN
+IndWords: .BLKW	5
+
+;==============================================================================
+; COMPASS, ALTITUDE, CABIN TEMPERATURE -- port of Z80 PrintCompass
+; (elite.asm:8514), PrintCompass2, CompasCrdNnear/Nfar, CalcTempAltitude,
+; CalcLenVectorCrd/CrdH (24-bit coordinates, sign-magnitude), GameOver,
+; RenewCompass and PrnCompass. The compass points at the planet when it is
+; far (a high byte >= 2), else at the station; the pointer offsets are the
+; top 3 bits of coordinate / distance, hollow when the target is behind.
+; Near the sun: Temperature (and FuelScoopsOn), too near = GameOver; near
+; the planet: Altitude. CalcTempAltitude also sets IndDanger.
+;==============================================================================
+CompasPointerCrdX: .BYTE 0		; bit 7 = left, 0-6 = offset
+CompasPointerCrdY: .BYTE 0		; bit 7 = down, 0-6 = offset
+CompasPointerType: .BYTE 0		; 0 = filled (in front), 1 = hollow
+	.EVEN
+PCLen:	.WORD	0			; distance (de of CompasCrdN*)
+
+; PrintCompass. Destroys R0-R5.
+; !!EXPORT!!
+PrintCompass:
+	CLRB	JDriveReady2
+	MOV	#SunCrd, R5
+	BITB	#177, 2(R5)
+	BNE	PCPlan
+	BITB	#177, 5(R5)
+	BNE	PCPlan
+	BITB	#177, 8.(R5)
+	BNE	PCPlan
+	CALL	CLVCNear
+	TST	R0
+	BEQ	PCPlan
+	MOVB	#1, JDriveReady2
+	NEG	R0			; de = -len
+	CMP	R0, #40000
+	BLOS	1$
+	JMP	GameOver		; 4000h < de: into the sun
+1$:	CLR	R1
+	CMP	R0, #20000
+	BLOS	2$
+	INC	R1			; 2000h < de: fuel scoops
+2$:	MOVB	R1, FuelScoopsOn
+	CALL	CalcTempAltitude
+	MOVB	R0, Temperature
+PCPlan:	CLRB	JDriveReady3		; loc_892F
+	MOV	#PlanetCrd, R5
+	CLR	R1			; the three high bytes (+2, +5, +8)
+	MOV	#<PlanetCrd+2>, R3
+1$:	CLR	R0
+	BISB	(R3), R0
+	BIC	#177600, R0
+	CMP	R0, #2
+	BHIS	PrintCompass2		; planet far: point at it
+	BIS	R0, R1
+	ADD	#3, R3
+	CMP	R3, #<PlanetCrd+11.>
+	BLO	1$
+	MOVB	#1, JDriveReady3
+	TST	R1
+	BNE	PCStat			; a high byte is 1: no altitude
+	CALL	CLVCNear
+	TST	R0
+	BEQ	PCStat
+	NEG	R0
+	CMP	R0, #40000
+	BLOS	2$
+	JMP	GameOver		; into the planet
+2$:	CALL	CalcTempAltitude
+	MOV	#240, R1		; Altitude = A0h - h
+	SUB	R0, R1
+	MOVB	R1, Altitude
+PCStat:	MOVB	#1, CoriolisNear	; loc_897E: point at the station
+	MOV	#ZSlots, R5
+	CMPB	JDriveCoriolis, #377
+	BEQ	PCFar
+	CALL	CLVCNear
+	TST	R0
+	BNE	1$
+	DEC	R0
+1$:	MOV	R0, PCLen
+	CALL	CompNear
+	MOVB	R0, CompasPointerCrdX
+	ADD	#3, R5
+	CALL	CompNear
+	BR	PCPtr
+PrintCompass2:
+	CLRB	CoriolisNear
+PCFar:	CALL	CLVCFar			; loc_89B6
+	TST	R0
+	BNE	1$
+	DEC	R0
+1$:	MOV	R0, PCLen
+	CALL	CompFar
+	MOVB	R0, CompasPointerCrdX
+	ADD	#3, R5
+	CALL	CompFar
+PCPtr:	MOVB	R0, CompasPointerCrdY	; loc_89D4
+	CLR	R0
+	TSTB	5(R5)			; Z sign: behind = hollow pointer
+	BPL	1$
+	INC	R0
+1$:	MOVB	R0, CompasPointerType
+	JMP	RenewCompass
+
+GameOver:
+	MOVB	#1, PlayerGameOver
+	RETURN
+
+; CompNear/CompFar -- Z80 CompasCrdNnear/Nfar: R5 -> axis (lo, med, hi),
+; PCLen = distance. Near: hl.a = lo:med . 0; far: med:hi&7Fh . lo. Out:
+; R0 = top 3 bits of hl.a / de, bit 7 = the axis sign. Destroys R1-R4.
+CompNear:
+	CLR	R1
+	BISB	1(R5), R1
+	SWAB	R1
+	BISB	(R5), R1
+	CLR	R0
+	BR	CompDiv
+CompFar:
+	CLR	R1
+	BISB	2(R5), R1
+	SWAB	R1
+	BISB	1(R5), R1
+	BIC	#100000, R1
+	CLR	R0
+	BISB	(R5), R0
+CompDiv:
+	MOV	PCLen, R2
+	CALL	DivHLA			; R3 = bc (a ends as 0)
+	MOV	R3, R0			; rl b / rla x3: a = b >> 5
+	ASH	#-13., R0
+	BIC	#177770, R0
+	TSTB	2(R5)
+	BPL	1$
+	BIS	#200, R0
+1$:	RETURN
+
+; CalcTempAltitude -- Z80 CalcTempAltitude: In: R0 = hl. Out: R0 = h of
+; hl*2.5 (16-bit); IndDanger: h < 50h and 4 -> 6; h >= 78h -> 63h;
+; else (unless 63h) -> 2. Destroys R1.
+CalcTempAltitude:
+	MOV	R0, R1
+	ASL	R0			; add hl,hl
+	CLC
+	ROR	R1			; srl d / rr e
+	ADD	R1, R0
+	CLRB	R0
+	SWAB	R0			; h
+	CMP	R0, #120		; 50h
+	BHIS	1$
+	CMPB	IndDanger, #4
+	BNE	9$
+	MOVB	#6, IndDanger
+	BR	9$
+1$:	CMP	R0, #170		; 78h
+	BLO	2$
+	MOVB	#143, IndDanger		; 63h
+	BR	9$
+2$:	CMPB	IndDanger, #143
+	BEQ	9$
+	MOVB	#2, IndDanger
+9$:	RETURN
+
+; CLVCNear/CLVCFar -- Z80 CalcLenVectorCrd / CalcLenVectorCrdH: distance
+; of the record at R5 (X, Y, Z: lo, med, hi). Near takes the lo:med words,
+; far the med:hi words (sign bits cleared). The three are shifted left
+; together until one overflows (a = 2^shifts), the high bytes squared and
+; summed (17+ bits), the square root shifted back. Out: R0 = distance
+; (0 = more than FFFFh). Destroys R1-R4. All three zero would loop forever
+; in the Z80; here they give 0.
+CLVCNear:
+	CLR	R1
+	BISB	1(R5), R1
+	SWAB	R1
+	BISB	(R5), R1		; de = X
+	CLR	R2
+	BISB	4(R5), R2
+	SWAB	R2
+	BISB	3(R5), R2		; bc = Y
+	CLR	R3
+	BISB	7(R5), R3
+	SWAB	R3
+	BISB	6(R5), R3		; hl = Z
+	BR	CLVC
+CLVCFar:
+	CLR	R1
+	BISB	2(R5), R1
+	SWAB	R1
+	BISB	1(R5), R1
+	BIC	#100000, R1
+	CLR	R2
+	BISB	5(R5), R2
+	SWAB	R2
+	BISB	4(R5), R2
+	BIC	#100000, R2
+	CLR	R3
+	BISB	8.(R5), R3
+	SWAB	R3
+	BISB	7(R5), R3
+	BIC	#100000, R3
+CLVC:	MOV	R1, R0
+	BIS	R2, R0
+	BIS	R3, R0
+	BEQ	9$			; (see above)
+	MOV	#1, R4			; a = 1
+1$:	ASL	R1			; de
+	BCS	2$
+	ASL	R2			; bc
+	BCS	3$
+	ASL	R3			; hl
+	BCS	4$
+	ASL	R4			; add a,a (8-bit)
+	BIC	#177400, R4
+	BR	1$
+2$:	ROR	R1			; rr d
+	BR	5$
+3$:	ROR	R2			; rr b
+	CLC
+	ROR	R1			; srl d
+	BR	5$
+4$:	ROR	R3			; rr h
+	CLC
+	ROR	R2			; srl b
+	CLC
+	ROR	R1			; srl d
+5$:	MOV	R4, CLVCA		; loc_8A80: push af
+	CLR	CLVCOvf
+	MOV	R3, R0			; h^2
+	SWAB	R0
+	CALL	SqrDEA
+	MOV	R0, CLVCSum
+	MOV	R2, R0			; b^2
+	SWAB	R0
+	CALL	SqrDEA
+	ADD	R0, CLVCSum
+	ADC	CLVCOvf
+	MOV	R1, R0			; c^2 (c = d)
+	SWAB	R0
+	CALL	SqrDEA
+	ADD	CLVCSum, R0
+	ADC	CLVCOvf
+	TST	CLVCOvf
+	BEQ	7$
+	ROR	CLVCOvf			; b:hl >> 2 (b <= 2)
+	ROR	R0
+	ROR	CLVCOvf
+	ROR	R0
+	ASR	CLVCA			; srl a
+	BNE	7$
+	CALL	SqrtHHL			; loc_8ABD
+	ASL	R0			; add hl,hl
+	BCC	9$
+	CLR	R0
+	RETURN
+7$:	CALL	SqrtHHL
+8$:	ASR	CLVCA			; loc_8AB3
+	BEQ	9$
+	CLC
+	ROR	R0
+	BR	8$
+9$:	RETURN
+CLVCA:	.WORD	0
+CLVCSum:	.WORD	0
+CLVCOvf:	.WORD	0
+
+; ZXWord: R0 = ZX byte (bit 7 leftmost) -> R0 = Neon word, set pixels in
+; colour 1 (PXCONV has bit 0 leftmost). Destroys nothing else.
+ZXWord:	MOV	R1, -(SP)
+	MOV	R2, -(SP)
+	MOV	R0, R1
+	MOV	#8., R2
+	CLR	R0
+1$:	ASR	R1
+	ROL	R0
+	SOB	R2, 1$
+	ASL	R0
+	MOV	PXCONV(R0), R0
+	MOV	(SP)+, R2
+	MOV	(SP)+, R1
+	RETURN
+
+; RenewCompass -- Z80 RenewCompass + PrnCompass (only in a view): the
+; empty compass (DataCompass, 24 rows x 3 bytes at ZX 5035h = row 136,
+; column 21) over its picture, then the 4-row pointer (2 bytes) ORed at
+; ZX 5156h (row 145, column 22) moved by CompasPointerCrdY rows and
+; CompasPointerCrdX pixels. Colour 1 (ZX attribute 07). Destroys R0-R5.
+CMPBASE = SCRTOP+<145.*SCRSTRD>+<22.*2>
+.IIF LT SCRTOP+<136.*SCRSTRD>-140000, .error ; compass rows must lie in UR6
+RenewCompass:
+	CMPB	WhatOnScreen, #4
+	BLO	1$
+	RETURN
+1$:	MOV	#CMPBASE, R3
+	CLR	R0
+	BISB	CompasPointerCrdY, R0
+	MOV	R0, R1
+	BIC	#177600, R1
+	BEQ	3$
+	ASH	#6, R1			; rows * 64
+	TSTB	R0
+	BMI	2$
+	NEG	R1			; bit 7 = 0: up
+2$:	ADD	R1, R3
+3$:	MOV	R3, RCAdr
+	MOV	#DataCompass, R4	; PrnCompass
+	MOV	#<SCRTOP+<136.*SCRSTRD>+<21.*2>>, R5
+	MMODE5
+	MOV	#24., R2
+4$:	CLR	R0
+	BISB	(R4)+, R0
+	CALL	ZXWord
+	MOV	R0, (R5)+
+	CLR	R0
+	BISB	(R4)+, R0
+	CALL	ZXWord
+	MOV	R0, (R5)+
+	CLR	R0
+	BISB	(R4)+, R0
+	CALL	ZXWord
+	MOV	R0, (R5)+
+	ADD	#<SCRSTRD-6>, R5
+	SOB	R2, 4$
+	MOV	#CompassIndFill, R4	; the pointer
+	TSTB	CompasPointerType
+	BEQ	5$
+	MOV	#CompassIndEmpty, R4
+5$:	CLR	R1
+	BISB	CompasPointerCrdX, R1
+	MOV	R1, R2
+	BIC	#177600, R2		; shift
+	BNE	51$
+	CLR	R1			; 0: as right (loc_8B2C)
+51$:	MOV	RCAdr, R3
+	MOV	#4, R5
+6$:	CLR	R0
+	BISB	(R4), R0		; first byte (the second is 0)
+	ADD	#2, R4
+	TSTB	R1
+	BMI	8$
+	SWAB	R0			; right: b0:b1 >> n, b0 at R3, b1 at R3+2
+	MOV	R2, -(SP)
+	BEQ	71$
+70$:	CLC
+	ROR	R0
+	DEC	(SP)
+	BNE	70$
+71$:	TST	(SP)+
+	MOV	R0, -(SP)
+	CLRB	R0
+	SWAB	R0
+	CALL	ZXWord
+	BIS	R0, (R3)
+	MOV	(SP)+, R0
+	BIC	#177400, R0
+	CALL	ZXWord
+	BIS	R0, 2(R3)
+	BR	9$
+8$:	MOV	R2, -(SP)		; left: b1:b0 << n, b0 at R3, b1 at R3-2
+80$:	ASL	R0
+	DEC	(SP)
+	BNE	80$
+	TST	(SP)+
+	MOV	R0, -(SP)
+	BIC	#177400, R0
+	CALL	ZXWord
+	BIS	R0, (R3)
+	MOV	(SP)+, R0
+	CLRB	R0
+	SWAB	R0
+	CALL	ZXWord
+	BIS	R0, -2(R3)
+9$:	ADD	#SCRSTRD, R3
+	SOB	R5, 6$
+	MMODE1
+	RETURN
+RCAdr:	.WORD	0
+CompassIndEmpty: .BYTE	074, 0, 044, 0, 044, 0, 074, 0
+CompassIndFill:	.BYTE	030, 0, 074, 0, 074, 0, 030, 0
+DataCompass:
+	.BYTE	000, 000, 001,  000, 176, 001,  001, 201, 201,  002, 000, 101
+	.BYTE	004, 000, 041,  010, 000, 021,  020, 000, 011,  020, 000, 011
+	.BYTE	040, 000, 005,  040, 000, 005,  040, 000, 005,  040, 000, 005
+	.BYTE	040, 000, 005,  040, 000, 005,  020, 000, 011,  020, 000, 011
+	.BYTE	010, 000, 021,  004, 000, 041,  002, 000, 101,  101, 201, 201
+	.BYTE	020, 176, 001,  000, 000, 001,  004, 000, 001,  000, 000, 001
+	.EVEN

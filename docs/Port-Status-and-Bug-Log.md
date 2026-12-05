@@ -58,6 +58,23 @@ algorithm notes).
   now just calls `Cmd_1_Launch`. Missing: stars, HUD, scanner,
   indicators, compass, page flipping (flicker), docking, collisions with
   the player, hyperjump from flight, laser hits.
+- **2026-12-05: overlays everywhere, picture inside ELCOD5.** The cockpit
+  picture is now plain `.BYTE` data (`ELHUD.MAC`, label `HUDPIC`) at the
+  start of ELCOD5; `ELHUD.LZS`, `HUDLEN`, `HUDMAP`, `ELOVL` and the
+  one-image build mode are gone. Scenario builds use the overlays too
+  (no ELCOD3 stubs): `ScnStart` maps 3D, the HUD calls in `ELCODT.MAC` are
+  wrapped in `BANKHUD` ... `BANK3D` (`ScnScaner`). Same sizes; game runs
+  headless; scenarios 3, 13, 17, 18 pass.
+- **2026-12-05: HUD overlay `ELCOD5.MAC`.** Scanner, `DrawHUD`,
+  indicators and compass/altitude/temperature (~2 KB) moved out of ELCOD2
+  into the HUD 8K block, after the cockpit picture (assembled at 100000 +
+  `HUDLEN`; ELBOOT unpacks picture + code from one LZS, `ELC5LZ.MAC`).
+  `BANKHUD` ... `BANK3D` around the per-frame HUD calls and `DrawHUD`;
+  `HUDPIC`/`HUDMAP` let the same code read the picture at 100000 (overlay)
+  or 120000 (one image). `FlgObjNear`, `JDriveReady2/3`, `FuelScoopsOn`,
+  `CoriolisNear` stay in core. Core now ends 057672 (23482 bytes); free:
+  UI 1576, 3D 872, HUD 2508 bytes. Headless flight/dock run fine;
+  scenarios 13 and 17 pass (HUD pixel-exact, one image).
 - **2026-12-05: overlays live.** ELBOOT allocates 7 blocks (5 = ELCOD3,
   6 = ELCOD4) and unpacks the overlays in `SETHUD`; `BTVARS` 12 words at
   001750 (+`UR4BAK`, `C3UR4`, `C4UR4`); `EXIT` restores UR4. Core maps the

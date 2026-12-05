@@ -1,24 +1,20 @@
-"""ovlbuild.py -- build the core and the two 8K overlays (ELCOD3 UI, ELCOD4 3D).
+"""ovlbuild.py -- build the core and the 8K overlays: ELCOD3 (UI), ELCOD4 (3D),
+ELCOD5 (HUD: the cockpit picture ELHUD.MAC, then the HUD code).
 
-ELCOD1.MAC is assembled three times with the BLDOVL switch (macro11 -s):
-  1. BLDOVL=3: core + ELCOD3.MAC at 100000, ELCOD4 labels from ELCOD4.INC
-     (placeholders) -> ELCOD3.LST/.SAV, ELCOD3.RAW = 100000..high limit
-  2. BLDOVL=4: core + ELCOD4.MAC at 100000, ELCOD3 labels from ELCOD3.INC
-     (placeholders) -> ELCOD4.LST/.SAV, ELCOD4.RAW
-  3. ovlgen.py regenerates ELCOD3.INC/ELCOD4.INC with the real addresses
-     from the two listings; BLDOVL=0: core only -> ELCOD1.LST/.SAV,
-     ELCODE.COD = 002000 (START)..high limit
+ELCOD1.MAC is assembled with the BLDOVL switch (macro11 -s):
+  1. BLDOVL=3/4/5: core + that overlay at 100000, the other overlays'
+     labels from their .INC stubs (placeholders) -> ELCODn.LST/.SAV,
+     ELCODn.RAW = 100000..end
+  2. ovlgen.py regenerates the .INC files with the real addresses from the
+     listings; BLDOVL=0: core only -> ELCOD1.LST/.SAV, ELCODE.COD =
+     002000 (START)..end
+The map's "High limit" is the address of the last word: end = it + 2.
 Then every symbol common to the core build and an overlay build must have
-the same value (the other overlay's placeholders excepted), so the overlay
-code agrees with the core it is loaded beside. Finally ELCODE.COD,
-ELCOD3.RAW and ELCOD4.RAW are compressed to ELCODE.LZS, ELCOD3.LZS and
-ELCOD4.LZS (lzsa3).
-
-The compressed overlays become ELBOOT data: ELC3LZ.MAC (label C3LZS) and
-ELC4LZ.MAC (C4LZS); ELOVL.MAC tells ELBOOT whether they exist (ELOVL = 1).
-
-Scenario builds (SCENARIO != 0 in ELCODT.MAC): one image, BLDOVL not set
-(core + RETURN stubs + ELCOD4), ELCODE.COD/.LZS, ELOVL = 0.
+the same value (the other overlays' placeholders excepted), so the overlay
+code agrees with the core it is loaded beside. Finally everything is
+compressed (lzsa3): ELCODE.LZS, ELCODn.LZS; the overlays become ELBOOT
+data ELCnLZ.MAC (label CnLZS). Scenario builds are the same (the test
+code and the scenario data are part of core).
 
 Usage: python tools/ovlbuild.py      (exit code 1 on any error; run by
 !compilelink.bat)
@@ -31,6 +27,7 @@ import sys
 ROOT = os.path.normpath(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..'))
 TOOLS = os.path.join(ROOT, 'tools')
 OVL_BASE = 0o100000
+OVLS = (3, 4, 5)                 # ELCOD3 UI, ELCOD4 3D, ELCOD5 HUD
 ERRLINE = re.compile(r'^[ABDEILMNOPQRTUZ*] ', re.M)
 
 
@@ -108,17 +105,6 @@ def bin2mac(src, dst, label):
 
 
 def main():
-    src = open(os.path.join(ROOT, 'ELCODT.MAC'), encoding='latin-1').read()
-    m = re.search(r'(?m)^SCENARIO\s*=\s*(\d+)', src)
-    if m and int(m.group(1)):
-        # scenario: one image (BLDOVL not set), core + stubs + ELCOD4
-        lst, high, sav = build(None, 'ELCOD1')
-        write('ELCODE.COD', sav[0o2000:high])
-        compress('ELCODE.COD', 'ELCODE.LZS')
-        write('ELOVL.MAC', b'ELOVL = 0\t\t; one image, no overlays (tools/ovlbuild.py)\r\n')
-        print('OK (one image, SCENARIO set)')
-        return
-
     gen = [sys.executable, os.path.join(TOOLS, 'ovlgen.py')]
     rc, out = run(gen)
     print(out.rstrip())
@@ -127,7 +113,7 @@ def main():
 
     raws = {}
     tabs = {}
-    for n in (3, 4):
+    for n in OVLS:
         name = f'ELCOD{n}'
         lst, high, sav = build(n, name)
         if high <= OVL_BASE:
@@ -135,7 +121,7 @@ def main():
         raws[name] = sav[OVL_BASE:high]
         tabs[name] = symtab(lst)
 
-    rc, out = run(gen + ['--addr', 'ELCOD3=ELCOD3.LST', '--addr', 'ELCOD4=ELCOD4.LST'])
+    rc, out = run(gen + [a for n in OVLS for a in ('--addr', f'ELCOD{n}=ELCOD{n}.LST')])
     print(out.rstrip())
     if rc:
         fail('ovlgen.py --addr failed')
@@ -147,8 +133,12 @@ def main():
 
     # the overlay builds must see the same core as the final one
     bad = 0
-    for name, other in (('ELCOD3', 'ELCOD4'), ('ELCOD4', 'ELCOD3')):
-        skip = exports(other) | {"BLDOVL"}   # placeholders in that build, the switch
+    for n in OVLS:
+        name = f'ELCOD{n}'
+        skip = {'BLDOVL'}                # the switch, and the placeholders
+        for m in OVLS:                   # of the other overlays in that build
+            if m != n:
+                skip |= exports(f'ELCOD{m}')
         for sym, v in tabs[name].items():
             if sym in core and sym not in skip and core[sym] != v:
                 print(f'ERROR: {sym} = {core[sym]:06o} in core, {v:06o} in the {name} build')
@@ -160,12 +150,12 @@ def main():
     write('ELCODE.COD', sav[0o2000:high])
     for name, raw in raws.items():
         write(f'{name}.RAW', raw)
-        print(f'{name}.RAW 100000-{OVL_BASE + len(raw):06o} ({len(raw)} bytes)')
+        print(f'{name}.RAW 100000-{OVL_BASE + len(raw):06o} ({len(raw)} bytes, '
+              f'{0o20000 - len(raw)} free)')
     compress('ELCODE.COD', 'ELCODE.LZS')
     for name in raws:
         compress(f'{name}.RAW', f'{name}.LZS')
         bin2mac(f'{name}.LZS', f'{name[:3]}{name[-1]}LZ.MAC', f'C{name[-1]}LZS')
-    write('ELOVL.MAC', b'ELOVL = 1\t\t; overlays in ELC3LZ.MAC/ELC4LZ.MAC (tools/ovlbuild.py)\r\n')
     print('OK')
 
 
