@@ -58,6 +58,12 @@ algorithm notes).
   now just calls `Cmd_1_Launch`. Missing: stars, HUD, scanner,
   indicators, compass, page flipping (flicker), docking, collisions with
   the player, hyperjump from flight, laser hits.
+- **2026-12-05: title screen box and "---- E L I T E ----".** `IntroFrame`
+  now follows the Z80 loop: `TunnelClear` (= `ClearScrBuffer`, view box),
+  `PrintElite` (Z80 `Print_ELITE`, message 1Dh at X=5 Y=1), the ship, the
+  copy. Frames 1-32 match `x-elite-zx/Intro/` in rows 0-127 except the
+  unported second line at Y=0Eh ('Load New Commander (Y/N)?', Python loop:
+  PrintMessage2 7).
 - **2026-12-05: compass, altitude, cabin temperature (HUD phase 2).**
   `PrintCompass` (Z80 `PrintCompass`/`PrintCompass2`, `CompasCrdNnear/Nfar`,
   `CalcLenVectorCrd/CrdH` as `CLVCNear/Far`, `CalcTempAltitude`, `GameOver`,
@@ -356,6 +362,16 @@ Spectrum `AddNormalCrd` (X,Y,Z) for the same faces: 0:(0,16,251) 1:(-7,12,255)
 3:(-6,12,256) 5:(-8,8,253) 7:(-21,19,257) 8:(-4,17,233) 9:(-12,-13,248).
 
 ## Open items
+- **TODO: HUD phase 3 (postponed 2026-12-05).** Still masked in the scenario
+  HUD check: condition disk (`PrintIndDanger`, `IndDanger` colours green /
+  yellow / red / flashing red; also the shield/energy checks and the flash
+  timer that set it), station "S" (`SetIndStation`, colour when the station
+  is near), missiles (`PrintMissiles`, boxes at ZX `51E3h`, state from the
+  unported `Missile`/`Missile1`). Blocked on colour: the Neon has 4 colours
+  for the whole screen (no per-area palettes), already used as background,
+  cyan (ZX white), magenta (ZX red). Choices: colour 3 = yellow with green
+  shown as cyan, or patterns (filled/outline) instead of colours. Missiles
+  also need missile handling and a capture with their values.
 - **TODO: real key state for flight controls.** The Neon keyboard only
   delivers characters (first auto-repeat after a pause, then repeats), not
   key up/down, while the Z80 `KeyCtrl_Move` needs "held this 50 Hz tick".

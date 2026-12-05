@@ -87,10 +87,21 @@ IntroFrame:
 	CALL	CorrAxisVector
 	MOV	#ObjSlot_Orient+3, R3
 	CALL	CorrAxisVector
-	CALL	BufOn				; draw into the back buffer
-	CALL	CLSCur
+	CALL	TunnelClear			; Z80 ClearScrBuffer: buffer + view box
+	CALL	PrintElite			; Z80 PrnTitTxtY/Space: the title
 	CALL	DrawObject
 	JMP	CopyBuf2Screen
+
+; PrintElite -- Z80 Print_ELITE: message 1Dh ("---- E L I T E ----") at
+; text X=5, Y=1, into the buffer (PrintSymbol8x8 XORs, as the Z80 there).
+; Not ported: the second line, 'Load New Commander (Y/N)?' / 'Press
+; Space...' at Y=0Eh (PrintMessage2 6 / 7). Destroys R0-R5.
+PrintElite:
+	CLRB	FlgPrnSym1
+	MOVB	#5, CrdXPrnSymbol
+	MOVB	#1, CrdYPrnSymbol
+	MOV	#35, R0				; 1Dh
+	JMP	PrintMessage1_A
 
 ; NextIntroShip -- Z80 BeginGame loc_71CE: nShipOnPreview += 1, then
 ; type = (n & 7) + 1, + 0Ah if below 6; CallFunctionObj(type*16 + 9) puts
