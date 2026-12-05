@@ -4,6 +4,7 @@
 # previous trace line, runs one frame and expects that frame's line.
 step StepSunPlanet
 capture SunFront2
+hud_mask_rect 66 140 180 191
 frames 8
 mask_rect 80 8 176 15
 init WhatOnScreen 00

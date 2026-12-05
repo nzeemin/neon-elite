@@ -4,6 +4,8 @@
 # PlayerPirate (Z80 DA14) is 1 in the SNA and stays 1; the trace does not hold it.
 step StepAllMove
 capture Shipwreck
+# the game-over loop (7356) does not call PrintObjScaner: the ZX radar stays frozen
+hud_mask_rect 66 140 180 191
 frames 9
 mask_rect 96 56 168 63
 frame 1

@@ -167,10 +167,14 @@ ported, and every scenario then checks that part:
 | 24,129 - 63,191 | left bars FS AS FU CT LT AL, missiles | `UpdateAllIndicators`, `PrintMissiles` |
 | 192,129 - 231,191 | right bars SP RL DC, energy 1-4 | `UpdateAllIndicators` |
 | 64,133 - 82,154 | condition disk | `PrintIndDanger` |
-| 66,140 - 180,191 | scanner contents | `PrintObjScaner` |
 | 168,133 - 191,157 | compass | `PrintCompass` |
 | 174,172 - 191,191 | space station "S" | `SetIndStation` |
 
 Everything else (frame, labels, scanner ellipse) must match exactly.
+The scanner (radar, `PrintObjScaner`) is compared since 2026-12-05: every
+step routine draws it (`StepScanSlots` for the steps without `ObjMoveAll`),
+except the sun/planet-only steps (`StepPlanetProj`, `StepSunPlanet`,
+`StepPlanet`: scenarios 1, 2, 9, 10), which keep no slots and mask it with
+`hud_mask_rect 66 140 180 191`.
 All 19 scenarios pass the HUD check with these masks. Scenario-file line
 `hud_mask_rect x0 y0 x1 y1` masks more for one scenario.

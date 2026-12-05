@@ -4441,6 +4441,7 @@ FMHold:	CLR	R1			; ControlKeyMove bits held this frame
 	CALL	ObjMoveAll
 	CALL	DrawAllSlots
 	CALL	ProcessLaserECM
+	CALL	PrintObjScaner
 	JMP	FMKey
 6$:	CALL	ObjMoveAll		; menu screen: move only
 	CALL	ProcessLaserECM		; (returns at once: screen >= 4)
@@ -4470,6 +4471,217 @@ PrnMsgOnViewScr:
 	MOV	#257, R0		; AFh
 	CALL	PrnMsgACRLF
 9$:	RETURN
+
+; CalcFlgObjNear -- Z80 MoveAllObjects (loc_DA5F / loc_DA9A): FlgObjNear
+; <> 0 when any slot is in space (+22 <> 0), taken before the objects move.
+; Destroys R0, R1.
+CalcFlgObjNear:
+	CLRB	FlgObjNear
+	MOV	#ZSlots, R0
+	MOV	#NZSLOTS, R1
+1$:	TSTB	34.(R0)
+	BEQ	2$
+	MOVB	34.(R0), FlgObjNear
+2$:	ADD	#ZSLOTLEN, R0
+	SOB	R1, 1$
+	RETURN
+
+;==============================================================================
+; SCANNER (radar) -- port of Z80 PrintObjScaner (elite.asm:9324) and
+; CopyScaner2Scr. Drawn straight onto the screen after the view (GameMain:
+; after CopyBuf2Screen), in colour 1. Per slot in space whose X, Y, Z hi
+; bytes are < 40h and with X^2 + Z^2 (hi bytes) < 1600h:
+;   X = hi(q/8 + q/16), Y, Z = hi(q/16 + q/64), q = Div_BC_HLAdivDE(hi:lo:00
+;   / 4000h), axis sign in bit 7;
+;   dot column x = 123 + X (X >= 0) or 124 - |X|, row 165 - Z (up for Z > 0;
+;   |X| = 4: one row lower for X > 0, higher for X < 0 -- see below);
+;   a stick of |Y| pixels from there, up for Y > 0, then a 3-pixel marker
+;   x-2..x on the row where the stick ends.
+; Deviation: the Z80 walks screen bytes (558Fh, a bit mask shifted per
+; pixel, compUp/DownScrAdr); the closed forms above give the same pixels.
+; The Z80 walks 8 slots (one past its slot table); the Neon has NZSLOTS = 7.
+; The clean scanner comes from the HUD picture (HUDUR block) instead of the
+; Z80's saved copy at 5B00h. Not ported: SetIndStation (station "S").
+; Destroys R0-R5.
+;==============================================================================
+PrintObjScaner:
+	CALL	CopyScaner2Scr
+	TSTB	FlgObjNear
+	BNE	1$
+	RETURN
+1$:	MOV	#ZSlots, R5
+	MOV	#NZSLOTS, POSCount
+2$:	TSTB	34.(R5)			; +22: in space
+	BEQ	20$
+	CMPB	1(R5), #100		; X, Y, Z hi < 40h
+	BHIS	20$
+	CMPB	4(R5), #100
+	BHIS	20$
+	CMPB	7(R5), #100
+	BHIS	20$
+	CLR	R0
+	BISB	1(R5), R0
+	CALL	SqrDEA
+	MOV	R0, -(SP)
+	CLR	R0
+	BISB	7(R5), R0
+	CALL	SqrDEA
+	ADD	(SP)+, R0
+	CMP	R0, #13000		; X^2 + Z^2 < 1600h
+	BHIS	20$
+	MOVB	#1, FlgSaveScaner
+	MOV	R5, POSSlot
+	MOV	#3, R2			; X: q/8 + q/16
+	CALL	POSScale
+	MOV	R0, POSX
+	MOV	POSSlot, R5
+	ADD	#3, R5
+	MOV	#4, R2			; Y: q/16 + q/64
+	CALL	POSScale
+	MOV	R0, POSY
+	MOV	POSSlot, R5
+	ADD	#6, R5
+	MOV	#4, R2			; Z: q/16 + q/64
+	CALL	POSScale
+	MOV	#165., R1		; row: up Z / down |Z|
+	MOV	POSX, R4		; Z80 quirk: |X| = 4 gives the byte step
+	BIC	#177600, R4		; count b = 0, and `djnz` then runs 256
+	CMP	R4, #4			; times: hl -/+ 256 = one pixel row up
+	BNE	31$			; (X < 0) / down (X > 0)
+	INC	R1
+	BIT	#200, POSX
+	BEQ	31$
+	SUB	#2, R1
+31$:	MOV	R0, R4
+	BIC	#177600, R4
+	BIT	#200, R0
+	BNE	3$
+	SUB	R4, R1
+	BR	4$
+3$:	ADD	R4, R1
+4$:	MOV	POSX, R0		; column
+	MOV	R0, R4
+	BIC	#177600, R4
+	BIT	#200, R0
+	BNE	5$
+	MOV	#123., R2
+	ADD	R4, R2
+	BR	6$
+5$:	MOV	#124., R2
+	SUB	R4, R2
+6$:	MOV	POSY, R4		; stick: |Y| pixels
+	MOV	#-1, POSStep		; up for Y > 0
+	BIT	#200, R4
+	BEQ	7$
+	MOV	#1, POSStep
+7$:	BIC	#177600, R4
+	BEQ	9$
+8$:	CALL	POSPlot
+	ADD	POSStep, R1
+	SOB	R4, 8$
+9$:	CALL	POSPlot			; marker x-2..x
+	DEC	R2
+	CALL	POSPlot
+	DEC	R2
+	CALL	POSPlot
+	MOV	POSSlot, R5
+20$:	ADD	#ZSLOTLEN, R5
+	DEC	POSCount
+	BEQ	23$
+	JMP	2$
+23$:	MMODE5				; loc_8D8F: clear rows 128-134,
+	MOV	#<SCRTOP+<128.*SCRSTRD>+<9.*2>>, R1	; bytes 9-21
+	MOV	#7, R2
+21$:	MOV	R1, R0
+	MOV	#13., R3
+22$:	CLR	(R0)+
+	SOB	R3, 22$
+	ADD	#SCRSTRD, R1
+	SOB	R2, 21$
+	MMODE1
+	RETURN
+
+; POSScale: R5 -> axis (lo, hi, sign), R2 = first shift (3 or 4); the
+; second shift is 1 (X) or 2 (Y, Z), i.e. R2 - 2. Out: R0 = hi byte of
+; q/2^R2 + q/2^(R2+..), bit 7 = the axis sign. Destroys R1-R4.
+POSScale:
+	MOV	R2, -(SP)
+	CLR	R1
+	BISB	1(R5), R1
+	SWAB	R1
+	BISB	(R5), R1		; HL = hi:lo
+	CLR	R0			; A = 0
+	MOV	#40000, R2		; DE = 4000h
+	CALL	DivHLA			; R3 = q
+	MOV	(SP)+, R2
+	MOV	R2, R4
+1$:	CLC				; srl b / rr c
+	ROR	R3
+	SOB	R4, 1$
+	MOV	R3, R0			; hl = q >> R2
+	SUB	#2, R2
+2$:	CLC
+	ROR	R3
+	SOB	R2, 2$
+	ADD	R3, R0			; add hl,bc
+	CLRB	R0
+	SWAB	R0			; h
+	BITB	#200, 2(R5)
+	BEQ	3$
+	BIS	#200, R0
+3$:	RETURN
+
+; POSPlot: OR a colour-1 pixel at view (R2, R1). Keeps R1, R2, R4, R5.
+POSPlot:
+	MOV	R1, -(SP)
+	MOV	R2, R0
+	CALL	PIXEL
+	MMODE5
+	BIS	R0, (R3)
+	MMODE1
+	MOV	(SP)+, R1
+	RETURN
+
+; CopyScaner2Scr -- Z80 CopyScaner2Scr: if objects were drawn last frame,
+; clear rows 136-143 bytes 10-20 and restore rows 144-191 bytes 9-21 from
+; the HUD picture (mapped at UR5; the rows lie in the UR6 window). Destroys
+; R0-R3.
+CopyScaner2Scr:
+	CMPB	FlgSaveScaner, #1
+	BEQ	1$
+	RETURN
+1$:	CLRB	FlgSaveScaner
+	MOV	@#HUDUR, @#161232
+	MOV	@#SCRUR6, @#161234
+	MOV	#<SCRTOP+<136.*SCRSTRD>+<10.*2>>, R1
+	MOV	#8., R2
+2$:	MOV	R1, R0
+	MOV	#11., R3
+3$:	CLR	(R0)+
+	SOB	R3, 3$
+	ADD	#SCRSTRD, R1
+	SOB	R2, 2$
+	MOV	#<120000+<9.*SCRSTRD>+<9.*2>>, R0	; picture row 144-135
+	MOV	#<SCRTOP+<144.*SCRSTRD>+<9.*2>>, R1
+	MOV	#48., R2
+4$:	MOV	#13., R3
+5$:	MOV	(R0)+, (R1)+
+	SOB	R3, 5$
+	ADD	#<SCRSTRD-26.>, R0
+	ADD	#<SCRSTRD-26.>, R1
+	SOB	R2, 4$
+	MMODE1
+	RETURN
+.IIF LT SCRTOP+<128.*SCRSTRD>-140000, .error ; scanner rows must lie in UR6
+
+POSSlot: .WORD	0
+POSCount: .WORD	0
+POSX:	.WORD	0
+POSY:	.WORD	0
+POSStep: .WORD	0
+FlgObjNear: .BYTE 0			; Z80 FlgObjNear: any slot in space
+FlgSaveScaner: .BYTE 0			; Z80 FlgSaveScaner: objects drawn
+	.EVEN
 
 ; FMView -- Z80 sub_8F21 for keys 1-4 in flight: R0 = view 0-3. Coming
 ; from an info screen the whole screen is cleared (the view clear only
@@ -4654,6 +4866,7 @@ ObjMoveAll:
 	CLRB	JDriveReady4
 	CLRB	DamageEnergyUnit
 	CLRB	ObjInTarget
+	CALL	CalcFlgObjNear
 	CLR	R0
 	MOV	#ZSlots+ZSLOTLEN, R5
 	MOV	#NZSLOTS-1, R1

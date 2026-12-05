@@ -335,7 +335,8 @@ StepDrawPlanet:
 ; Rear-view objects only: the slots come from the scenario each frame.
 StepRearDraw:
 	CALL	TunnelClear
-	JMP	DrawAllSlots
+	CALL	DrawAllSlots
+	JMP	StepScanSlots
 
 ; Station moving (any view): slot 0 moves by itself (ObjMove), the other
 ; slots come from the scenario each frame.
@@ -343,13 +344,15 @@ StepRearStation:
 	MOV	#ZSlots, R5
 	CALL	ObjMove
 	CALL	TunnelClear
-	JMP	DrawAllSlots
+	CALL	DrawAllSlots
+	JMP	StepScanSlots
 
 ; All objects move (MoveAllObjects: AI schedule + ObjMove for every slot).
 StepAllMove:
 	CALL	ObjMoveAll
 	CALL	TunnelClear
-	JMP	DrawAllSlots
+	CALL	DrawAllSlots
+	JMP	PrintObjScaner		; (FlgObjNear set by ObjMoveAll)
 
 ; Flight with everything ported: sun and planet move, every slot moves by
 ; itself; the view shows the objects, the sun and the planet.
@@ -367,7 +370,12 @@ StepFlight:
 	TSTB	LaserECMOn		; scenarios captured with 7313 (call
 	BEQ	1$			; Process_LaserECM) NOP'd leave it 0
 	CALL	ProcessLaserECM
-1$:	RETURN
+1$:	JMP	PrintObjScaner		; as GameMain: radar after the view
+
+; Steps without ObjMoveAll: FlgObjNear from the slots, then the radar.
+StepScanSlots:
+	CALL	CalcFlgObjNear
+	JMP	PrintObjScaner
 LaserECMOn: .BYTE 0
 TitleOn: .BYTE	0
 	.EVEN

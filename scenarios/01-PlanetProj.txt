@@ -3,6 +3,7 @@
 # Projection only: PlanetCrd injected each frame, circle result expected.
 step StepPlanetProj
 capture PlanetFlight            # frames + trace.txt in scenarios/PlanetFlight
+hud_mask_rect 66 140 180 191
 frames 33
 mask_xor_frame 18
 init WhatOnScreen 00

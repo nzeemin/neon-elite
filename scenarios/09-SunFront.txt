@@ -2,6 +2,7 @@
 # the ship rolls (N/M, LR = 0F from frame 3); frame 0 still has stars, so start at 1.
 step StepSunPlanet
 capture SunFront
+hud_mask_rect 66 140 180 191
 frames 40
 mask_rect 80 8 176 15
 init WhatOnScreen 00

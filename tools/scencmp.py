@@ -52,7 +52,6 @@ HUD_MASKS = [
     (24, 129, 63, 191),     # left bars FS AS FU CT LT AL + missiles (UpdateAllIndicators, PrintMissiles)
     (192, 129, 231, 191),   # right bars SP RL DC + energy 1-4 (UpdateAllIndicators)
     (64, 133, 82, 154),     # condition disk (PrintIndDanger)
-    (66, 140, 180, 191),    # scanner contents (PrintObjScaner)
     (168, 133, 191, 157),   # compass (PrintCompass)
     (174, 172, 191, 191),   # space station "S" (SetIndStation)
 ]

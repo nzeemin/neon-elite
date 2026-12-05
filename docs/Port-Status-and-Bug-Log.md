@@ -10,6 +10,19 @@ algorithm notes).
 
 ## Where things stand
 
+- **2026-12-05: radar (scanner) works.** `PrintObjScaner` +
+  `CopyScaner2Scr` (Z80 same names), called after the view in `FlightMain`
+  and the scenario steps; `FlgObjNear` from `ObjMoveAll`
+  (`CalcFlgObjNear`). Closed forms replace the Z80 screen-byte walk: column
+  123+X / 124-|X|, row 165-Z, stick of |Y|, marker x-2..x. The clean
+  scanner is restored from the HUD picture (a stray intro-frame dot at
+  79,176 was removed from `neon-cockpit.png`). Z80 quirk kept: for |X| = 4
+  the byte-step count is 0 and `djnz` runs 256 times, moving the dot one
+  pixel row (down for X > 0, up for X < 0) -- found by scenarios 8 and 16.
+  Scenario 12 (Shipwreck) masks the radar: the Z80 game-over loop does not
+  call `PrintObjScaner`, so its radar stays frozen. The scanner mask is gone
+  from `HUD_MASKS`; still masked: bars, missiles, condition, compass,
+  station "S".
 - **2026-12-05: scenarios check the HUD.** `ScnStart` draws the cockpit
   (`CLS` + `DrawHUD`); `runscen.py` compares rows 128-191 by colour class
   outside `scencmp.HUD_MASKS` (bars, missiles, condition disk, scanner
