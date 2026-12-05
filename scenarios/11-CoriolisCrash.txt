@@ -1,10 +1,12 @@
 # 11-CoriolisCrash: flying into the Coriolis at speed 22h (front view): station
 # lines clipped at the view edges as it fills the view. Some frames only: each
 # sets the 5 slots, seed and FrameCounter from the previous trace line.
+# Frame 20 (no ZX picture: Game Over follows): the station is within its
+# collision distance (Z 9E < A0h) and hostile: CollisionWithObj kills the player.
 # PlayerPirate (Z80 DA14) is 1 in the SNA and stays 1; the trace does not hold it.
 step StepAllMove
 capture CoriolisCrash
-frames 8
+frames 9
 mask_rect 80 8 176 15
 frame 1
 set WhatOnScreen 00
@@ -102,3 +104,18 @@ set PlayerPirate 01
 expect ZSlots 0B 00 80 04 00 00 CC 00 00 00 7C 00 A1 00 84 00 12 00 34 00 73 00 1C 00 6F 00 B7 00 00 C0 00 00 40 04 F0 9D 6A 7F 0C 97 15 00 82 04 00 27 15 80 00 FA 00 01 00 28 00 26 00 A7 00 74 00 8F 00 FA 00 A6 14 00 40 40 00 C0 24 FA E6 68 7E 00 D5 7D 00 97 02 80 7B 36 80 00 F6 00 31 00 0B 00 01 00 21 00 FC 00 0E 00 7D 00 18 14 01 00 00 00 C0 24 FA E6 68 7E 00 0C 7B 00 91 11 80 07 2F 80 00 FA 00 25 00 88 00 80 00 1B 00 7D 00 8A 00 FD 00 1C 14 01 00 40 00 C0 24 FA E6 68 7E 00 5D 19 00 2D 05 80 8E 28 80 00 F0 00 15 00 BC 00 3A 00 84 00 F1 00 0A 00 7F 00 08 20 02 03 00 00 C2 46 8C 1B 6E 7E 00
 expect IntRndSeed 2C 95
 expect FrameCounter 86
+expect PlayerGameOver 00
+
+frame 20
+set WhatOnScreen 00
+set HighAngleLR 00
+set HighAngleDU 00
+set HighDeltaSpeed 16
+set ZSlots 0B 00 80 04 00 00 CC 00 00 00 7C 00 A1 00 84 00 12 00 34 00 73 00 1C 00 6F 00 B7 00 00 C0 00 00 40 04 F0 9D 6A 7F 0C 97 15 00 82 04 00 27 15 80 00 FA 00 01 00 28 00 26 00 A7 00 74 00 8F 00 FA 00 A6 14 00 40 40 00 C0 24 FA E6 68 7E 00 D5 7D 00 97 02 80 7B 36 80 00 F6 00 31 00 0B 00 01 00 21 00 FC 00 0E 00 7D 00 18 14 01 00 00 00 C0 24 FA E6 68 7E 00 0C 7B 00 91 11 80 07 2F 80 00 FA 00 25 00 88 00 80 00 1B 00 7D 00 8A 00 FD 00 1C 14 01 00 40 00 C0 24 FA E6 68 7E 00 5D 19 00 2D 05 80 8E 28 80 00 F0 00 15 00 BC 00 3A 00 84 00 F1 00 0A 00 7F 00 08 20 02 03 00 00 C2 46 8C 1B 6E 7E 00
+set IntRndSeed 2C 95
+set FrameCounter 86
+set PlayerPirate 01
+expect ZSlots 0B 00 80 04 00 00 9E 00 00 00 7C 00 A1 00 84 00 0F 00 29 00 78 00 1E 00 74 00 AC 00 00 C0 00 00 40 04 F0 9D 6A 7F 0C 70 15 00 83 04 00 48 15 80 00 FA 00 01 00 28 00 26 00 A7 00 74 00 8F 00 FA 00 A6 14 00 40 40 00 C0 24 FA E6 68 7E 00 B0 7D 00 87 02 80 A5 36 80 00 F6 00 31 00 0B 00 01 00 21 00 FC 00 0E 00 7D 00 18 14 01 00 00 00 C0 24 FA E6 68 7E 00 E5 7A 00 85 11 80 38 2F 80 00 FA 00 25 00 88 00 80 00 1B 00 7D 00 8A 00 FD 00 1C 14 01 00 40 00 C0 24 FA E6 68 7E 00 25 19 00 22 05 80 DA 28 80 00 F0 00 15 00 BC 00 3C 00 08 00 F0 00 04 00 7F 00 13 20 02 02 00 00 C2 46 8C 1B 6E 7E 00
+expect IntRndSeed 2C 95
+expect FrameCounter 85
+expect PlayerGameOver 0F

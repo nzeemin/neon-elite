@@ -359,6 +359,15 @@ StepAllMove:
 	CALL	CopyBuf2Screen
 	JMP	ScnScaner		; (FlgObjNear set by ObjMoveAll)
 
+; The player was destroyed: SetShipwreck (all slots cleared, cargo and two
+; alloys at the player; numbers only, the ZX has no picture of this state).
+; No drawing: the ZX state is taken before the first draw, and drawing
+; writes the third axis back into the slot (CalcMatrixRotate).
+StepShipwreck:
+	CALL	SetShipwreck
+	CALL	TunnelClear
+	JMP	StepScanSlots
+
 ; Flight with everything ported: sun and planet move, every slot moves by
 ; itself; the view shows the objects, the sun and the planet.
 StepFlight:

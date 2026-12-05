@@ -10,6 +10,42 @@ algorithm notes).
 
 ## Where things stand
 
+- **2026-12-05: Game Over.** `FlightMain` ends each frame at `FMNext`:
+  `PlayerGameOver` <> 0 (a crash, the sun) runs `FMGameOver` (Z80 GameMain
+  `loc_732B`): speed 0, `CopyScaner2Scr`, `SetShipwreck` (all slots empty,
+  `ObjSpawn` 16h cargo + 15h two alloys at the player: new
+  `SetPlayerCargo`/`SetPlayerAlloys`, `SetPlayerObj`, `RndDirectionObj`),
+  the cockpit after a menu, 30 frames of the wreck with "Game Over"
+  (group 2 message 9), a clear view, `ClearAroundObj`, then the title
+  screen (`START2`, fresh stack). Deviations: no sound, 25 cleared frames
+  for the Z80's 50 halts, no `BlockControl`, the commander is not reset
+  [GROW]. New scenario 20 (`ShipwreckSet`, numbers only): CoriolisCrash
+  line 20 -> `SetShipwreck` -> Shipwreck line 0, slots and seed (2C95 ->
+  29F5) exact. Pitfall found: a step that draws changes the slot -- the
+  draw writes the third axis back (`CalcMatrixRotate`, `OPObj`), so a
+  state captured before the first draw must be checked without drawing.
+  Headless: game over forced in flight (poke `PlayerGameOver`), wreck and
+  text shown, then the intro.
+
+- **2026-12-05: `CollisionWithObj`.** Literal port (Z80 EA53) called by
+  `ObjMoveAll` after `ObjMove` (`loc_DBA3`): within the collision distance
+  (blueprint +1; B4h for small objects; +100h for a missile aimed at the
+  player) on X, Y, Z -- Z80 quirk kept: X/Y compare only the low words, the
+  high bytes +2/+5 are not checked -- a small object is scooped or rammed,
+  the station docks (`ManualDocking`), damages the front shield or kills
+  (`PlayerGameOver` = 0Fh), anything else is rammed (50h damage, slot
+  freed). Also `OffTargetMissiles` (the player's missile lock part not
+  ported) and `AddFoundCargo` (no message). Scenario 11 gained frame 20
+  (no ZX picture: the old note "collision in frame 21" was wrong; the
+  `731C` stop after frame 20 still comes before the Game Over check):
+  Z = 9E < A0h, hostile station, `PlayerGameOver` 0F; 9/9. Scenario 12
+  sets `PlayerGameOver` 0F (the game-over loop; else the debris at the
+  player would be rammed). `runscen.py` skips pictures for frames with no
+  ZX screenshot; `tools/scen_pass.png` regenerated for the new palette.
+  Not hooked up yet: `ManualDocking` -> `GoDocking`, shield damage
+  (`Damage2Pilot`); `PilotFreeCargo` is 0 (the
+  market does not keep it), so scooping rams.
+
 - **2026-12-05: radar (scanner) works.** `PrintObjScaner` +
   `CopyScaner2Scr` (Z80 same names), called after the view in `FlightMain`
   and the scenario steps; `FlgObjNear` from `ObjMoveAll`
@@ -340,8 +376,7 @@ per-object path of `MoveAllObjects` for an object in flight: `ReCalcCrdObj`
 own turn counters `+1D/+1E`, acceleration, `CalcNewCrdObjSpeed` x3 as
 `OMSpeedAxis`), then `CorrAxirY_SKO` + `CorrAxisVector` x3. Scenario 4
 (`RearStation`): the Coriolis slot matches the ZX byte for byte for 70
-frames, pictures 70/70. Not ported yet: `MoveMissile`,
-`CollisionWithObj`, `OffTargetMissiles`.
+frames, pictures 70/70. Not ported yet: `MoveMissile`.
 
 Side views (2026-12-02): `ObjPrnIfVisible`, `DrawObject` and `ZOneVertex`
 handle all four flight views as the Z80 does: depth = Z (front/rear) or X
@@ -353,8 +388,8 @@ Crash and wreck (2026-12-02): scenarios 11 (`CoriolisCrash`, flying into
 the station, 8/8) and 12 (`Shipwreck`, the Game Over loop's cargo and alloys
 pieces, 9/9) pass with the existing motion code. `NZSLOTS` = 5, `ZShipMap`
 has Cargo (`63E5`), Alloys (`68A7`), Viper (`6E1B`), and `DrawAllSlots` skips
-slots with energy 0 (as `MoveAllObjects`). Not ported: `CollisionWithObj`
-(the crash itself), `SetShipwreck`, the Game Over loop.
+slots with energy 0 (as `MoveAllObjects`). `CollisionWithObj`,
+`SetShipwreck` and the Game Over loop: see 2026-12-05.
 
 Object AI (2026-12-02, section OBJECT AI in `ELCOD2.MAC`): `ObjMoveAll`
 (`MoveAllObjects` loop: `FrameCounter`, `nMissileObj`, `ReactionObject`

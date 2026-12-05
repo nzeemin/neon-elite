@@ -126,6 +126,11 @@ def main():
         if not os.path.exists(png):
             print(f'frame {num}: FAIL (no screenshot)')
             continue
+        zx = os.path.join(fdir, f'frame{num:02d}.png')
+        if not os.path.exists(zx):           # e.g. the frame before Game Over
+            print(f'frame {num}: no ZX picture, numbers only')
+            good += 1
+            continue
         ex, mi = scencmp.compare_frame(png, os.path.join(fdir, f'frame{num:02d}.png'), mask,
                                        sc['mask_rect'])
         if not ex and not mi:
@@ -140,6 +145,9 @@ def main():
         png = os.path.join(work, f's{i}.png')
         num = sc['data'][i - 1]['num']
         if not os.path.exists(png):
+            continue
+        if not os.path.exists(os.path.join(fdir, f'frame{num:02d}.png')):
+            hgood += 1                       # no ZX picture (see above)
             continue
         d = scencmp.hud_compare(png, os.path.join(fdir, f'frame{num:02d}.png'),
                                 sc['hud_mask_rect'], unmask)

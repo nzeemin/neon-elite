@@ -3493,7 +3493,7 @@ OPPy:	.WORD	0
 ; bytes (+0A..+1A even), which are copied to ObjSlot_Orient so the intro's
 ; RotateOrient / CorrOrthogonalizeV2 / CorrAxisVector ports do the work.
 ; ReactionObject is called by ObjMoveAll (OBJECT AI). NOT ported yet:
-; MoveMissile, CollisionWithObj, OffTargetMissiles (no missiles).
+; MoveMissile (CollisionWithObj is called by ObjMoveAll).
 ; In: R5 = slot. Destroys R0-R5.
 ;==============================================================================
 ObjMove:
@@ -3773,7 +3773,7 @@ RASPtr:	.WORD	0
 ; CallFunctionObj (ObjSpawn): functions 3 and 4 (ShipSetShip) only.
 ; Not ported yet: the other spawn functions, the
 ; FrameCounter = 0 spawn, MoveMissile, the destroyed/explosion path,
-; CollisionWithObj, EnergyBomb.
+; EnergyBomb (CollisionWithObj: see ObjMoveAll).
 ;==============================================================================
 
 ; Z80 game variables used here (same names; initial values = the SNA's)
@@ -3787,6 +3787,13 @@ ShipLaunchMisile: .BYTE	0
 nBeepFX:	.BYTE	0
 DamageRearShield: .BYTE	0
 DamageFrontShield: .BYTE 0
+ManualDocking:	.BYTE	0		; Z80 ManualDocking: 1 = CollisionWithObj docked
+					; (GoDocking not hooked up yet)
+PilotFreeCargo:	.BYTE	0		; Z80 PilotFreeCargo: free hold space;
+					; [GROW] not kept by the market yet: 0 = full, so
+					; a scooped container is rammed
+CargoFound:	.BYTE	13, 0		; Z80 CargoFound: bit 7 = cargo scooped, then
+					; the message number (message not ported)
 PlayerPirate:	.BYTE	0
 JDriveCoriolis:	.BYTE	0		; Z80 J_Drive_Coriolis (7078): 0 = J drive blocked
 IndDanger:	.BYTE	0		; Z80 IndDanger (7062): 0 = docked, 4 = in flight
@@ -3871,8 +3878,8 @@ Cmd_1_Launch:
 ; only after a pause, so each flight key counts as held for FLHOLD frames
 ; after its last character (TODO: real key state, Port-Status open items).
 ; KeyCtrl_Move runs FLTICK times per frame (the Z80 runs it at 50 Hz).
-; Not ported here: GoDocking, Use_J_Drive, stars, cockpit, scanner,
-; indicators, compass, messages, explosions, collisions with the player.
+; Not ported here: GoDocking, Use_J_Drive, messages, explosions
+; (collisions with the player: ObjMoveAll; Game Over: FMGameOver).
 FLTICK = 2
 FLHOLD = 6
 FlightMain:
@@ -3981,13 +3988,71 @@ FMHold:	CLR	R1			; ControlKeyMove bits held this frame
 	CALL	UpdateAllIndicators
 	CALL	PrintCompass		; loc_732B
 	BANK3D
-	JMP	FMKey
+	BR	FMNext
 6$:	CALL	ObjMoveAll		; menu screen: move only
 	CALL	ProcessLaserECM		; (returns at once: screen >= 4)
 	BANKHUD
 	CALL	PrintCompass		; (draws nothing: screen >= 4)
 	BANK3D
+FMNext:	TSTB	PlayerGameOver		; loc_732B: the player was destroyed
+	BNE	FMGameOver
 	JMP	FMKey
+
+; FMGameOver -- Z80 GameMain loc_732B with PlayerGameOver <> 0: speed 0,
+; TypeOfPrint 0, the scanner restored (CopyScaner2Scr), SetShipwreck, the
+; cockpit when an info screen was shown (PrnCocpit_Ifn), then 30 frames of
+; the wreck drifting (loc_7356: ClearScrBuffer, PrintStars, MoveAllObjects,
+; Process_LaserECM, "GAME OVER" = group 2 message 9 at column 0Ah, row 7,
+; CopyBuf2Screen), a clear view, ClearAroundObj, and a new game
+; (loc_718F: the title screen). Deviations: no sound; the Z80 waits 50
+; frames (halt) on the clear view -- here 25 cleared frames; BlockControl
+; is not ported (no keys are read here); the commander is not reset to
+; Jameson (no RestorePilotFromMemory yet) [GROW].
+FMGameOver:
+	CLRB	HighDeltaSpeed
+	CLRB	TypeOfPrint
+	MOVB	WhatOnScreen, FMGOScr
+	BANKHUD
+	CALL	CopyScaner2Scr
+	BANK3D
+	CALL	SetShipwreck		; (WhatOnScreen = 0)
+	CMPB	FMGOScr, #4		; PrnCocpit_Ifn: cockpit after a menu
+	BLO	1$
+	CALL	CLS
+	BANKHUD
+	CALL	DrawHUD
+	BANK3D
+1$:	MOV	#30., FMGOCnt
+2$:	CALL	TunnelClear		; ClearScrBuffer
+	CALL	PrintStars
+	CALL	ObjMoveAll
+	CALL	DrawAllSlots
+	CALL	ProcessLaserECM
+	MOVB	#12, CrdXPrnSymbol	; hl = 070Ah
+	MOVB	#7, CrdYPrnSymbol
+	MOV	#9., R0			; "GAME OVER"
+	CALL	PrintMessage2
+	CALL	CopyBuf2Screen
+	DEC	FMGOCnt
+	BNE	2$
+	MOV	#25., FMGOCnt		; the clear view (Z80: 50 x halt)
+3$:	CALL	TunnelClear
+	CALL	CopyBuf2Screen
+	DEC	FMGOCnt
+	BNE	3$
+	CALL	ClearAroundObj
+	CLRB	PlayerGameOver
+	CLRB	ControlKeyMove
+	CLRB	ControlKey3
+	MOV	#FMHolds, R0		; no key held into the next game
+	MOV	#7, R1
+4$:	CLRB	(R0)+
+	SOB	R1, 4$
+	MOV	#1000, SP		; NewGame: a fresh stack, the title screen
+	JMP	START2
+FMGOCnt: .WORD	0
+FMGOScr: .BYTE	0
+	.EVEN
 FMEsc:	CMPB	WhatOnScreen, #4	; GoDocking loc_70FB: front view,
 	BLO	1$			; PrnCocpit_Ifn (cockpit after a menu)
 	CLRB	WhatOnScreen
@@ -5105,6 +5170,11 @@ ObjMoveAll:
 	CALL	ObjReact
 6$:	MOV	OMASlot, R5
 	CALL	ObjMove
+	MOV	OMASlot, R5		; loc_DBA3: CollisionWithObj
+	CALL	OPBlueprint		; R4 = blueprint
+	BEQ	9$
+	MOV	OMASlot, R5
+	CALL	CollisionWithObj
 9$:	ADD	#ZSLOTLEN, OMASlot
 	DEC	OMAInv
 	CMP	OMAInv, #8.-NZSLOTS
@@ -5115,6 +5185,212 @@ ObjMoveAll:
 10$:	RETURN
 OMASlot: .WORD	0
 OMAInv:	.WORD	0
+
+;==============================================================================
+; CollisionWithObj -- Z80 CollisionWithObj (EA53), called by MoveAllObjects
+; (loc_DBA3) after the object moved: an object within the collision distance
+; on all three axes hits the player. A small object (+26 bit 1) below the
+; centre line is scooped (fuel scoops, free cargo space), else the player
+; rams it; the station (+26 bit 2) is docked with (ManualDocking) when the
+; gate faces the player square enough and the station is not hostile, gives
+; shield damage when too skew, and kills the player otherwise; anything else
+; is rammed: the object is destroyed, its damage goes to the front or rear
+; shield. Literal port, including the quirks: X and Y compare only the low
+; words (+0/+1, +3/+4; the high bytes +2, +5 are not checked), Z also needs
+; +8 & 7Fh = 0; the station's angles are the low byte of (+0A)*2, (+0C)*2.
+; In: R5 = slot, R4 = blueprint, OMAInv = InverseNumSlotIX. Destroys R0-R4.
+;==============================================================================
+CollisionWithObj:
+	TSTB	PlayerGameOver
+	BEQ	1$
+	RETURN
+1$:	CLR	R2
+	BISB	1(R4), R2		; de = blueprint collision distance
+	BITB	#1, 38.(R5)		; a missile aimed at the player (+25 = 0):
+	BEQ	2$			; d = 1
+	TSTB	37.(R5)
+	BNE	2$
+	BIS	#400, R2
+2$:	BITB	#2, 38.(R5)		; small object: e = B4h
+	BEQ	3$
+	BIC	#377, R2		; (MOVB would sign-extend into d)
+	BIS	#264, R2
+3$:	MOV	R5, R0			; |X|, |Y|, |Z| < de?
+	CALL	CWWord
+	BHIS	CWRet
+	MOV	R5, R0
+	ADD	#3, R0
+	CALL	CWWord
+	BHIS	CWRet
+	MOV	R5, R0
+	ADD	#6, R0
+	CALL	CWWord
+	BHIS	CWRet
+	BITB	#177, 8.(R5)
+	BNE	CWRet
+	BITB	#2, 38.(R5)
+	BEQ	CWStat
+; small object: above the centre line (+5 bit 7 = 0) or no fuel scoops: ram it
+	TSTB	5.(R5)
+	BPL	CWColl
+	TSTB	PilotFuelScoops
+	BEQ	CWColl
+	CLRB	34.(R5)			; scooped: slot free
+	CALL	OffTargetMissiles
+	TSTB	PilotFreeCargo
+	BEQ	CWColl			; hold full: ram it (energy already 0)
+	CLR	R0
+	BISB	(R4), R0		; blueprint +0: cargo type in the high nibble
+	BIC	#177417, R0
+	BEQ	4$
+	ASR	R0
+	ASR	R0
+	ASR	R0
+	ASR	R0
+	INC	R0
+	BR	6$
+4$:	CMPB	PilotMission2, #3	; the mission 2 container: cloaking device
+	BNE	5$
+	CLRB	PilotMission2
+	MOV	#377, R0
+	BR	6$
+5$:	CLR	R0			; Cin = borrow of `sub 3` (PilotMission2 < 3)
+	CMPB	PilotMission2, #3
+	BHIS	51$
+	INC	R0
+51$:	CALL	IntRndA2
+	BIC	#177770, R0
+6$:	JMP	AddFoundCargo
+; the station (+26 bit 2): dock, shield damage or death; else ram it
+CWStat:	BITB	#4, 38.(R5)
+	BEQ	CWColl
+	TSTB	14.(R5)			; +0E bit 7 = 0: the gate faces away
+	BPL	CWKill
+	TSTB	8.(R5)			; behind the player
+	BMI	CWKill
+	BITB	#4, 33.(R5)		; hostile
+	BNE	CWKill
+	CLR	R1
+	BISB	10.(R5), R1		; +0A * 2, low byte
+	ASL	R1
+	BIC	#177400, R1
+	CMP	R1, #334
+	BHIS	CWKill
+	CLR	R0
+	BISB	12.(R5), R0		; +0C * 2, low byte
+	ASL	R0
+	BIC	#177400, R0
+	CMP	R0, #334
+	BHIS	CWKill
+	CMP	R0, #74
+	BHIS	7$
+	CMP	R1, #74
+	BHIS	7$
+	MOVB	#1, ManualDocking	; square enough: docked
+	RETURN
+7$:	BISB	#100, nBeepFX		; too skew: shield damage by the speed
+	MOVB	DamageFrontShield, R0
+	ADD	#14, R0
+	MOVB	HighDeltaSpeed, R1
+	ADD	R1, R0
+	ADD	R1, R0
+	MOVB	R0, DamageFrontShield
+	RETURN
+CWKill:	MOVB	#17, PlayerGameOver	; killPlayer
+CWRet:	RETURN
+; objCollision: the object is destroyed, 50h (+ a missile's energy) damage
+CWColl:	CLR	R1
+	BISB	34.(R5), R1		; b = energy
+	CLRB	34.(R5)
+	CLR	R0
+	BITB	#1, 38.(R5)
+	BEQ	8$
+	MOV	R1, R0			; a missile: its energy
+8$:	ADD	#120, R0
+	MOV	R0, R1			; b
+	BITB	#100, 38.(R5)		; the mission 2 ship
+	BEQ	9$
+	CLRB	PilotMission2
+9$:	BISB	#4, nBeepFX
+	TSTB	8.(R5)
+	BPL	10$
+	MOVB	DamageRearShield, R0
+	ADD	R1, R0
+	MOVB	R0, DamageRearShield
+	JMP	OffTargetMissiles
+10$:	MOVB	DamageFrontShield, R0
+	ADD	R1, R0
+	MOVB	R0, DamageFrontShield
+	JMP	OffTargetMissiles	; the Z80 falls through into it
+
+; Carry clear if the 16-bit magnitude at R0 (low byte first) < R2 (Z80
+; sbc hl,de; ret nc). Destroys R0, R3.
+CWWord:	MOV	R0, R3
+	CLR	R0
+	BISB	1(R3), R0
+	SWAB	R0
+	BISB	(R3), R0
+	CMP	R0, R2
+	RETURN
+
+; OffTargetMissiles -- Z80 OffTargetMissiles (EB6D): the object in R5 left
+; space; missiles (+20 bit 4: destroy) aimed at it (+25 = its inverse slot
+; number) go too. The Z80 tests the destroyed object's +26 bit 0 (ix, likely
+; meant iy) -- kept. It walks 7 slots after the station, the last one past
+; its table; the Neon has 6 (NZSLOTS = 7 with the station), the 8th is
+; skipped. Not ported (no missiles yet): the player's missile lock
+; (Missile1, nObjMissile, UntargetMissile). In: R5 = slot, OMAInv.
+; Destroys R0, R3.
+OffTargetMissiles:
+	MOV	#ZSlots, R3
+	MOV	#NZSLOTS-1, R0
+1$:	ADD	#ZSLOTLEN, R3
+	TSTB	34.(R3)
+	BEQ	2$
+	CMPB	37.(R3), OMAInv
+	BNE	2$
+	BITB	#1, 38.(R5)
+	BEQ	2$
+	BISB	#20, 32.(R3)
+2$:	SOB	R0, 1$
+	RETURN
+
+; AddFoundCargo -- Z80 AddFoundCargo (A8B7): a scooped container. R0 = cargo
+; type 0..16, or 377 = the cloaking device. Sets CargoFound (bit 7 + the
+; message number; the in-flight message is not ported) and raises the legal
+; status for slaves (3), narcotics (6) by 4 and firearms (0Ah) by 2.
+; Destroys R0-R3.
+AddFoundCargo:
+	CMP	R0, #377
+	BNE	1$
+	BISB	#100, PilotExtWeapon	; sub_A8AA: cloaking device
+	INCB	PilotRating2
+	MOV	#175, R1		; message 7Dh
+	BR	2$
+1$:	DECB	PilotFreeCargo
+	INCB	PilotCargo(R0)
+	MOV	R0, R1
+	ADD	#320, R1		; message D0h + type
+2$:	BISB	#200, CargoFound
+	MOVB	R1, CargoFound+1
+	MOV	#1, R1			; SetLegalStatCargo
+	CMP	R0, #12
+	BEQ	4$
+	CMP	R0, #3
+	BEQ	3$
+	CMP	R0, #6
+	BEQ	3$
+	RETURN
+3$:	ASL	R1
+4$:	ASL	R1
+	CLR	R0
+	BISB	PilotLegalStatus, R0
+	ADD	R1, R0
+	CMP	R0, #377
+	BLOS	5$
+	MOV	#377, R0
+5$:	MOVB	R0, PilotLegalStatus
+	RETURN
 
 ; ProcessLaserECM -- Z80 Process_LaserECM (ED3F), called by GameMain after
 ; MoveAllObjects: the crosshair and player laser in a flight view (0-3),
@@ -5307,10 +5583,11 @@ IntRndA2:
 
 ; ObjSpawn -- Z80 CallFunction_Obj + CallFunctionObj (elite.asm:29779):
 ; A bits 3-0 = function, bits 7-4 = its argument (c). The Z80 wrapper keeps
-; ix/iy; callers here reload their slot. Ported: 3 (no-op, Z) and
-; 4 (ShipSetShip). Not ported yet, fail (NZ): 0 SetRndShip, 1 Set3_4Targons,
-; 2 SetObjMissile, 5 Set2Alloys, 6 SetCargo, 7 SetCobra_EscPod,
-; 8 Set2Minerals, 9 SetShip4Intro. 0Ah..0Fh: ret (NZ).
+; ix/iy; callers here reload their slot. Ported: 3 (no-op, Z),
+; 4 (ShipSetShip), 5 Set2Alloys and 6 SetCargo with c bit 0 = 1 (at the
+; player: SetShipwreck). Not ported yet, fail (NZ): 0 SetRndShip,
+; 1 Set3_4Targons, 2 SetObjMissile, 5/6 with c bit 0 = 0 (at a ship),
+; 7 SetCobra_EscPod, 8 Set2Minerals, 9 SetShip4Intro. 0Ah..0Fh: ret (NZ).
 ; In: R0 = A, R5 = parent slot (ix). Out: R0 = 0 success (Z), else <> 0.
 ; Destroys R1-R5.
 ObjSpawn:
@@ -5320,12 +5597,140 @@ ObjSpawn:
 	ASH	#-4, R1			; c = A >> 4
 	BIC	#177760, R0		; function
 	CMP	R0, #4
-	BEQ	ShipSetShip
+	BNE	10$
+	JMP	ShipSetShip
+10$:	CMP	R0, #5
+	BEQ	2$
+	CMP	R0, #6
+	BEQ	3$
 	CMP	R0, #3
 	BNE	1$
 	CLR	R0			; 3: ret z
 	RETURN
 1$:	MOV	#1, R0			; not ported / no function: NZ
+	RETURN
+2$:	BIT	#1, R1			; 5 Set2Alloys, c bit 0 = 1: two at the
+	BEQ	1$			; player (ShipSet2Alloys not ported)
+	CALL	SetPlayerAlloys
+	TST	R0
+	BNE	4$
+	JMP	SetPlayerAlloys
+3$:	BIT	#1, R1			; 6 SetCargo, c bit 0 = 1: at the player
+	BEQ	1$			; (SetShipEPodCargo not ported)
+	MOV	#4, R0			; cargo
+	JMP	SetPlayerCargo
+4$:	RETURN
+
+; SetPlayerAlloys / SetPlayerCargo -- Z80 same names: object R0
+; (3 alloys, 4 cargo) in a free slot at the player: a random direction
+; (RndDirectionObj), +20 bit 6 off, X/Y = 10h..3Fh with signs opposite to
+; +0A/+0C, Z = 19h, random spin +1D, speed +1B = 8..1Fh. The IntRnd_A2
+; carry-ins follow the Z80 (0 after and/xor; the last one takes the
+; previous carry out). Out: R0 = 0 (Z) and R5 = slot, or R0 <> 0 (no
+; free slot). Destroys R0-R4.
+SetPlayerAlloys:
+	MOV	#3, R0
+SetPlayerCargo:
+	CALL	SetPlayerObj
+	TST	R0
+	BNE	9$
+	CALL	RndDirectionObj
+	BICB	#100, 32.(R5)		; res 6, +20
+	CLR	R0
+	CALL	IntRndA2
+	BIC	#177700, R0
+	BIS	#20, R0
+	MOVB	R0, (R5)		; +0
+	CLR	R0			; +2 = (+0A & 80h) xor 80h
+	BITB	#200, 10.(R5)
+	BNE	1$
+	MOV	#200, R0
+1$:	MOVB	R0, 2(R5)
+	CLR	R0
+	CALL	IntRndA2
+	BIC	#177700, R0
+	BIS	#20, R0
+	MOVB	R0, 3(R5)		; +3
+	CLR	R0			; +5 = (+0C & 80h) xor 80h
+	BITB	#200, 12.(R5)
+	BNE	2$
+	MOV	#200, R0
+2$:	MOVB	R0, 5(R5)
+	MOVB	#31, 6(R5)		; +6 = 19h
+	CLR	R0
+	CALL	IntRndA2
+	MOVB	R0, 29.(R5)		; +1D
+	MOV	R1, R0			; Cin = carry out
+	CALL	IntRndA2
+	BIC	#177740, R0
+	BIS	#10, R0
+	MOVB	R0, 27.(R5)		; +1B
+	CLR	R0
+9$:	RETURN
+
+; SetPlayerObj -- Z80 SetPlayerObj + SetPlayerObjSlot: object R0 in
+; a free slot; +0E, +16 bit 7 off; +0, +1, +4, +6, +7 = 0 (SetObjInSlot
+; ends with xor a). Out: R0 = 0 and R5 = slot, or R0 <> 0. Destroys R0-R4.
+SetPlayerObj:
+	MOV	R0, SPOObj
+	CALL	FindSlot4Obj
+	TST	R0
+	BNE	9$
+	MOV	SPOObj, R0
+	CALL	SetObjInSlot
+	BICB	#200, 14.(R5)
+	BICB	#200, 22.(R5)
+	CLRB	(R5)
+	CLRB	1(R5)
+	CLRB	4(R5)
+	CLRB	6(R5)
+	CLRB	7(R5)
+	CLR	R0
+9$:	RETURN
+SPOObj:	.WORD	0
+
+; RndDirectionObj -- Z80 RndDirectionObj: +0A, +0C = IntRnd_A2 & 87h
+; (carry-in 0: SetObjInSlot's xor a, then and 87h). In: R5 = slot.
+; Destroys R0-R3.
+RndDirectionObj:
+	CLR	R0
+	CALL	IntRndA2
+	BIC	#177570, R0
+	MOVB	R0, 10.(R5)
+	CLR	R0
+	CALL	IntRndA2
+	BIC	#177570, R0
+	MOVB	R0, 12.(R5)
+	RETURN
+
+; SetShipwreck -- Z80 SetShipwreck: the player was destroyed: every
+; slot empty (the Z80 clears 8, the last one past its table; the Neon has
+; NZSLOTS), then a cargo canister (CallFunctionObj 16h) and two alloys
+; pieces (15h) at the player. Destroys R0-R5.
+SetShipwreck:
+	BISB	#4, nBeepFX
+	CLRB	WhatOnScreen
+	MOV	#ZSlots, R0
+	MOV	#NZSLOTS, R1
+1$:	CLRB	34.(R0)
+	ADD	#ZSLOTLEN, R0
+	SOB	R1, 1$
+	MOV	#26, R0			; 16h: cargo
+	CALL	ObjSpawn
+	MOV	#25, R0			; 15h: two alloys
+	JMP	ObjSpawn
+
+; ClearAroundObj -- Z80 ClearAroundObj: the station is no longer
+; hostile, PlayerPirate = 0, slots 1.. empty (the Z80's 7, the last one
+; past its table; the Neon has NZSLOTS-1). Destroys R0, R1.
+ClearAroundObj:
+	BICB	#4, ZSlots+33.
+	CLRB	PlayerPirate
+	MOV	#ZSlots, R0
+	MOV	#NZSLOTS-1, R1
+1$:	ADD	#ZSLOTLEN, R0
+	CLRB	34.(R0)
+	SOB	R1, 1$
 	RETURN
 
 ; ShipSetShip -- Z80 ShipSetShip (elite.asm:30132): launch ship class c

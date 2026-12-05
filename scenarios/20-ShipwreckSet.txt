@@ -1,0 +1,18 @@
+# 20-ShipwreckSet: SetShipwreck after the Coriolis crash (the same Emu80 run as
+# CoriolisCrash and Shipwreck): from CoriolisCrash line 20 (the frame of the crash)
+# to Shipwreck line 0 (breakpoint 7356, after SetShipwreck). Numbers only: the ZX
+# has no picture of this state (capture CoriolisCrash, frame 20: no frame20.png). Checks all slots cleared, a cargo canister and two
+# alloys pieces at the player (ObjSpawn 16h/15h: SetPlayerCargo/SetPlayerAlloys)
+# and the IntRnd_A2 carry chain (seed 2C95 -> 29F5).
+step StepShipwreck
+capture CoriolisCrash
+frames 1
+frame 20
+set WhatOnScreen 00
+set HighDeltaSpeed 00
+set ZSlots 0B 00 80 04 00 00 9E 00 00 00 7C 00 A1 00 84 00 0F 00 29 00 78 00 1E 00 74 00 AC 00 00 C0 00 00 40 04 F0 9D 6A 7F 0C 70 15 00 83 04 00 48 15 80 00 FA 00 01 00 28 00 26 00 A7 00 74 00 8F 00 FA 00 A6 14 00 40 40 00 C0 24 FA E6 68 7E 00 B0 7D 00 87 02 80 A5 36 80 00 F6 00 31 00 0B 00 01 00 21 00 FC 00 0E 00 7D 00 18 14 01 00 00 00 C0 24 FA E6 68 7E 00 E5 7A 00 85 11 80 38 2F 80 00 FA 00 25 00 88 00 80 00 1B 00 7D 00 8A 00 FD 00 1C 14 01 00 40 00 C0 24 FA E6 68 7E 00 25 19 00 22 05 80 DA 28 80 00 F0 00 15 00 BC 00 3C 00 08 00 F0 00 04 00 7F 00 13 20 02 02 00 00 C2 46 8C 1B 6E 7E 00
+set IntRndSeed 2C 95
+set FrameCounter 85
+expect ZSlots 0B 00 80 04 00 00 9E 00 00 00 7C 00 A1 00 84 00 0F 00 29 00 78 00 1E 00 74 00 AC 00 00 C0 00 00 40 04 00 9D 6A 7F 0C 30 00 80 38 00 80 19 00 00 00 04 00 04 FF 7F 00 00 FF 7F 00 00 FF 7F 00 00 00 00 19 00 90 00 00 00 00 11 E5 63 7E 00 13 00 00 34 00 00 19 00 00 00 82 00 87 FF 7F 00 00 FF 7F 00 00 FF 7F 00 00 00 00 0D 00 0E 00 00 00 00 10 A7 68 7E 00 34 00 00 36 00 80 19 00 00 00 83 00 07 FF 7F 00 00 FF 7F 00 00 FF 7F 00 00 00 00 1D 00 14 00 00 00 00 10 A7 68 7E 00 25 19 00 22 05 80 DA 28 80 00 F0 00 15 00 BC 00 3C 00 08 00 F0 00 04 00 7F 00 13 20 02 02 00 00 C2 46 00 1B 6E 7E 00
+expect IntRndSeed 29 F5
+expect WhatOnScreen 00

@@ -165,6 +165,7 @@ POSPlot:
 	MOV	(SP)+, R1
 	RETURN
 
+; !!EXPORT!!
 ; CopyScaner2Scr -- Z80 CopyScaner2Scr: if objects were drawn last frame,
 ; clear rows 136-143 bytes 10-20 and restore rows 144-191 bytes 9-21 from
 ; the HUD picture (HUDPIC; the rows lie in the UR6 window). Destroys
