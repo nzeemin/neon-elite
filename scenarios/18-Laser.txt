@@ -1,0 +1,474 @@
+# 18-Laser: CoriolisBehind SNA (front view, speed 0Fh, the station behind),
+# the player holds A: the pulse laser fires every other frame (beams +
+# crosshair, Process_LaserECM / FireLaser). Sun/planet/seed/FrameCounter
+# every frame, slots every 3rd.
+step StepFlight
+capture Laser
+frames 40
+mask_rect 80 8 176 15
+init WhatOnScreen 00
+init SunCrd 27 08 01 E4 C5 8E CC 3D 06
+init PlanetCrd 00 00 00 10 FE 00 0E 0B 01
+init ZSlots 00 00 00 CD 03 80 38 10 80 00 00 00 57 00 5E 00 A8 00 59 00 D3 00 7B 00 1C 00 92 00 00 C0 00 00 40 00 F0 9D 6A 7F 0C F1 02 00 A3 09 80 69 13 80 00 14 00 D8 00 DC 00 86 00 DD 00 57 00 7E 00 0B 00 12 0A 00 40 00 00 C0 20 FA E6 68 7E 20 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00
+init IntRndSeed 35 09
+init FrameCounter 78
+init ByteF2C9 00
+init PlayerPirate 00
+init JDriveCoriolis 00
+init TempLaser 00
+init ByteEA50 00
+init TimeWorkECM 00
+init LaserECMOn 01
+frame 1
+set HighAngleLR 00
+set HighAngleDU 00
+set HighDeltaSpeed 0F
+set ControlKey3 01
+expect SunCrd 27 08 01 E4 C5 8E AC 3D 06
+expect PlanetCrd 00 00 00 10 FE 00 EE 0A 01
+expect IntRndSeed 12 47
+expect FrameCounter 77
+expect TempLaser 08
+expect ByteEA50 01
+frame 2
+set HighAngleLR 00
+set HighAngleDU 00
+set HighDeltaSpeed 0F
+set ControlKey3 01
+expect SunCrd 27 08 01 E4 C5 8E 8C 3D 06
+expect PlanetCrd 00 00 00 10 FE 00 CE 0A 01
+expect IntRndSeed 8E A0
+expect FrameCounter 76
+expect TempLaser 0E
+expect ByteEA50 01
+frame 3
+set HighAngleLR 00
+set HighAngleDU 00
+set HighDeltaSpeed 0F
+set ControlKey3 01
+expect SunCrd 27 08 01 E4 C5 8E 6C 3D 06
+expect PlanetCrd 00 00 00 10 FE 00 AE 0A 01
+expect IntRndSeed 8E A0
+expect FrameCounter 75
+expect TempLaser 0C
+expect ByteEA50 01
+expect ZSlots 00 00 00 CD 03 80 98 10 80 00 00 00 57 00 5E 00 C9 00 4E 00 C8 00 6E 00 35 00 A7 00 00 C0 00 00 40 00 F0 9D 6A 7F 0C FD 02 00 CD 09 80 F6 13 80 00 14 00 D8 00 DC 00 86 00 DD 00 57 00 7E 00 0B 00 12 0A 00 40 00 00 C0 20 FA E6 68 7E 20 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00
+frame 4
+set HighAngleLR 00
+set HighAngleDU 00
+set HighDeltaSpeed 0F
+set ControlKey3 01
+expect SunCrd 27 08 01 E4 C5 8E 4C 3D 06
+expect PlanetCrd 00 00 00 10 FE 00 8E 0A 01
+expect IntRndSeed A0 E2
+expect FrameCounter 74
+expect TempLaser 12
+expect ByteEA50 01
+frame 5
+set HighAngleLR 00
+set HighAngleDU 00
+set HighDeltaSpeed 0F
+set ControlKey3 01
+expect SunCrd 27 08 01 E4 C5 8E 2C 3D 06
+expect PlanetCrd 00 00 00 10 FE 00 6E 0A 01
+expect IntRndSeed A0 E2
+expect FrameCounter 73
+expect TempLaser 10
+expect ByteEA50 01
+frame 6
+set HighAngleLR 00
+set HighAngleDU 00
+set HighDeltaSpeed 0F
+set ControlKey3 01
+expect SunCrd 27 08 01 E4 C5 8E 0C 3D 06
+expect PlanetCrd 00 00 00 10 FE 00 4E 0A 01
+expect IntRndSeed C4 65
+expect FrameCounter 72
+expect TempLaser 16
+expect ByteEA50 01
+expect ZSlots 00 00 00 CD 03 80 F8 10 80 00 00 00 57 00 5E 00 E3 00 3B 00 B7 00 58 00 49 00 B9 00 00 C0 00 00 40 00 F0 9D 6A 7F 0C 09 03 00 F7 09 80 83 14 80 00 14 00 D8 00 DC 00 86 00 DD 00 57 00 7E 00 0B 00 12 0A 00 40 00 00 C0 20 FA E6 68 7E 20 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00
+frame 7
+set HighAngleLR 00
+set HighAngleDU 00
+set HighDeltaSpeed 0F
+set ControlKey3 01
+expect SunCrd 27 08 01 E4 C5 8E EC 3C 06
+expect PlanetCrd 00 00 00 10 FE 00 2E 0A 01
+expect IntRndSeed C4 65
+expect FrameCounter 71
+expect TempLaser 14
+expect ByteEA50 01
+frame 8
+set HighAngleLR 00
+set HighAngleDU 00
+set HighDeltaSpeed 0F
+set ControlKey3 01
+expect SunCrd 27 08 01 E4 C5 8E CC 3C 06
+expect PlanetCrd 00 00 00 10 FE 00 0E 0A 01
+expect IntRndSeed 1E EA
+expect FrameCounter 70
+expect TempLaser 1A
+expect ByteEA50 01
+frame 9
+set HighAngleLR 00
+set HighAngleDU 00
+set HighDeltaSpeed 0F
+set ControlKey3 01
+expect SunCrd 27 08 01 E4 C5 8E AC 3C 06
+expect PlanetCrd 00 00 00 10 FE 00 EE 09 01
+expect IntRndSeed 1E EA
+expect FrameCounter 6F
+expect TempLaser 18
+expect ByteEA50 01
+expect ZSlots 00 00 00 CD 03 80 58 11 80 00 00 00 57 00 5E 00 F6 00 24 00 A2 00 39 00 5A 00 C8 00 00 C0 00 00 40 00 F0 9D 6A 7F 0C 15 03 00 21 0A 80 10 15 80 00 14 00 D8 00 DC 00 86 00 DD 00 57 00 7E 00 0B 00 12 0A 00 40 00 00 C0 20 FA E6 68 7E 20 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00
+frame 10
+set HighAngleLR 00
+set HighAngleDU 00
+set HighDeltaSpeed 0F
+set ControlKey3 01
+expect SunCrd 27 08 01 E4 C5 8E 8C 3C 06
+expect PlanetCrd 00 00 00 10 FE 00 CE 09 01
+expect IntRndSeed D4 F3
+expect FrameCounter 6E
+expect TempLaser 1E
+expect ByteEA50 01
+frame 11
+set HighAngleLR 00
+set HighAngleDU 00
+set HighDeltaSpeed 0F
+set ControlKey3 01
+expect SunCrd 27 08 01 E4 C5 8E 6C 3C 06
+expect PlanetCrd 00 00 00 10 FE 00 AE 09 01
+expect IntRndSeed D4 F3
+expect FrameCounter 6D
+expect TempLaser 1C
+expect ByteEA50 01
+frame 12
+set HighAngleLR 00
+set HighAngleDU 00
+set HighDeltaSpeed 0F
+set ControlKey3 01
+expect SunCrd 27 08 01 E4 C5 8E 4C 3C 06
+expect PlanetCrd 00 00 00 10 FE 00 8E 09 01
+expect IntRndSeed 78 60
+expect FrameCounter 6C
+expect TempLaser 22
+expect ByteEA50 01
+expect ZSlots 00 00 00 CD 03 80 B8 11 80 00 00 00 57 00 5E 00 FF 00 0C 00 8A 00 16 00 62 00 D0 00 00 C0 00 00 40 00 F0 9D 6A 7F 0C 21 03 00 4B 0A 80 9D 15 80 00 14 00 D8 00 DC 00 86 00 DD 00 57 00 7E 00 0B 00 12 0A 00 40 00 00 C0 20 FA E6 68 7E 20 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00
+frame 13
+set HighAngleLR 00
+set HighAngleDU 00
+set HighDeltaSpeed 0F
+set ControlKey3 01
+expect SunCrd 27 08 01 E4 C5 8E 2C 3C 06
+expect PlanetCrd 00 00 00 10 FE 00 6E 09 01
+expect IntRndSeed 78 60
+expect FrameCounter 6B
+expect TempLaser 20
+expect ByteEA50 01
+frame 14
+set HighAngleLR 00
+set HighAngleDU 00
+set HighDeltaSpeed 0F
+set ControlKey3 01
+expect SunCrd 27 08 01 E4 C5 8E 0C 3C 06
+expect PlanetCrd 00 00 00 10 FE 00 4E 09 01
+expect IntRndSeed C0 38
+expect FrameCounter 6A
+expect TempLaser 26
+expect ByteEA50 01
+frame 15
+set HighAngleLR 00
+set HighAngleDU 00
+set HighDeltaSpeed 0F
+set ControlKey3 01
+expect SunCrd 27 08 01 E4 C5 8E EC 3B 06
+expect PlanetCrd 00 00 00 10 FE 00 2E 09 01
+expect IntRndSeed C0 38
+expect FrameCounter 69
+expect TempLaser 24
+expect ByteEA50 01
+expect ZSlots 00 00 00 CD 03 80 18 12 80 00 00 00 57 00 5E 00 FE 00 91 00 0F 00 8E 00 63 00 D1 00 00 C0 00 00 40 00 F0 9D 6A 7F 0C 2D 03 00 75 0A 80 2A 16 80 00 14 00 D8 00 DC 00 86 00 DD 00 57 00 7E 00 0B 00 12 0A 00 40 00 00 C0 20 FA E6 68 7E 20 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00
+frame 16
+set HighAngleLR 00
+set HighAngleDU 00
+set HighDeltaSpeed 0F
+set ControlKey3 01
+expect SunCrd 27 08 01 E4 C5 8E CC 3B 06
+expect PlanetCrd 00 00 00 10 FE 00 0E 09 01
+expect IntRndSeed 62 D3
+expect FrameCounter 68
+expect TempLaser 2A
+expect ByteEA50 01
+frame 17
+set HighAngleLR 00
+set HighAngleDU 00
+set HighDeltaSpeed 0F
+set ControlKey3 01
+expect SunCrd 27 08 01 E4 C5 8E AC 3B 06
+expect PlanetCrd 00 00 00 10 FE 00 EE 08 01
+expect IntRndSeed 62 D3
+expect FrameCounter 67
+expect TempLaser 28
+expect ByteEA50 01
+frame 18
+set HighAngleLR 00
+set HighAngleDU 00
+set HighDeltaSpeed 0F
+set ControlKey3 01
+expect SunCrd 27 08 01 E4 C5 8E 8C 3B 06
+expect PlanetCrd 00 00 00 10 FE 00 CE 08 01
+expect IntRndSeed A6 09
+expect FrameCounter 66
+expect TempLaser 2E
+expect ByteEA50 01
+expect ZSlots 00 00 00 CD 03 80 78 12 80 00 00 00 57 00 5E 00 F3 00 A9 00 27 00 B2 00 5C 00 CB 00 00 C0 00 00 40 00 F0 9D 6A 7F 0C 39 03 00 9F 0A 80 B7 16 80 00 14 00 D8 00 DC 00 86 00 DD 00 57 00 7E 00 0B 00 12 0A 00 40 00 00 C0 20 FA E6 68 7E 20 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00
+frame 19
+set HighAngleLR 00
+set HighAngleDU 00
+set HighDeltaSpeed 0F
+set ControlKey3 01
+expect SunCrd 27 08 01 E4 C5 8E 6C 3B 06
+expect PlanetCrd 00 00 00 10 FE 00 AE 08 01
+expect IntRndSeed A6 09
+expect FrameCounter 65
+expect TempLaser 2C
+expect ByteEA50 01
+frame 20
+set HighAngleLR 00
+set HighAngleDU 00
+set HighDeltaSpeed 0F
+set ControlKey3 01
+expect SunCrd 27 08 01 E4 C5 8E 4C 3B 06
+expect PlanetCrd 00 00 00 10 FE 00 8E 08 01
+expect IntRndSeed 72 86
+expect FrameCounter 64
+expect TempLaser 32
+expect ByteEA50 01
+frame 21
+set HighAngleLR 00
+set HighAngleDU 00
+set HighDeltaSpeed 0F
+set ControlKey3 01
+expect SunCrd 27 08 01 E4 C5 8E 2C 3B 06
+expect PlanetCrd 00 00 00 10 FE 00 6E 08 01
+expect IntRndSeed 72 86
+expect FrameCounter 63
+expect TempLaser 30
+expect ByteEA50 01
+expect ZSlots 00 00 00 CD 03 80 D8 12 80 00 00 00 57 00 5E 00 DF 00 BF 00 3A 00 D1 00 4D 00 BD 00 00 C0 00 00 40 00 F0 9D 6A 7F 0C 45 03 00 C9 0A 80 44 17 80 00 14 00 D8 00 DC 00 86 00 DD 00 57 00 7E 00 0B 00 12 0A 00 40 00 00 C0 20 FA E6 68 7E 20 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00
+frame 22
+set HighAngleLR 00
+set HighAngleDU 00
+set HighDeltaSpeed 0F
+set ControlKey3 01
+expect SunCrd 27 08 01 E4 C5 8E 0C 3B 06
+expect PlanetCrd 00 00 00 10 FE 00 4E 08 01
+expect IntRndSeed 0C 7F
+expect FrameCounter 62
+expect TempLaser 36
+expect ByteEA50 01
+frame 23
+set HighAngleLR 00
+set HighAngleDU 00
+set HighDeltaSpeed 0F
+set ControlKey3 01
+expect SunCrd 27 08 01 E4 C5 8E EC 3A 06
+expect PlanetCrd 00 00 00 10 FE 00 2E 08 01
+expect IntRndSeed 0C 7F
+expect FrameCounter 61
+expect TempLaser 34
+expect ByteEA50 01
+frame 24
+set HighAngleLR 00
+set HighAngleDU 00
+set HighDeltaSpeed 0F
+set ControlKey3 01
+expect SunCrd 27 08 01 E4 C5 8E CC 3A 06
+expect PlanetCrd 00 00 00 10 FE 00 0E 08 01
+expect IntRndSeed 16 15
+expect FrameCounter 60
+expect TempLaser 3A
+expect ByteEA50 01
+expect ZSlots 00 00 00 CD 03 80 38 13 80 00 00 00 57 00 5E 00 C3 00 D1 00 4A 00 EA 00 3B 00 AB 00 00 C0 00 00 40 00 F0 9D 6A 7F 0C 51 03 00 F3 0A 80 D1 17 80 00 14 00 D8 00 DC 00 86 00 DD 00 57 00 7E 00 0B 00 12 0A 00 40 00 00 C0 20 FA E6 68 7E 20 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00
+frame 25
+set HighAngleLR 00
+set HighAngleDU 00
+set HighDeltaSpeed 0F
+set ControlKey3 01
+expect SunCrd 27 08 01 E4 C5 8E AC 3A 06
+expect PlanetCrd 00 00 00 10 FE 00 EE 07 01
+expect IntRndSeed 16 15
+expect FrameCounter 5F
+expect TempLaser 38
+expect ByteEA50 01
+frame 26
+set HighAngleLR 00
+set HighAngleDU 00
+set HighDeltaSpeed 0F
+set ControlKey3 01
+expect SunCrd 27 08 01 E4 C5 8E 8C 3A 06
+expect PlanetCrd 00 00 00 10 FE 00 CE 07 01
+expect IntRndSeed 2A 40
+expect FrameCounter 5E
+expect TempLaser 3E
+expect ByteEA50 01
+frame 27
+set HighAngleLR 00
+set HighAngleDU 00
+set HighDeltaSpeed 0F
+set ControlKey3 01
+expect SunCrd 27 08 01 E4 C5 8E 6C 3A 06
+expect PlanetCrd 00 00 00 10 FE 00 AE 07 01
+expect IntRndSeed 2A 40
+expect FrameCounter 5D
+expect TempLaser 3C
+expect ByteEA50 01
+expect ZSlots 00 00 00 CD 03 80 98 13 80 00 00 00 57 00 5E 00 A1 00 DB 00 53 00 F9 00 22 00 94 00 00 C0 00 00 40 00 F0 9D 6A 7F 0C 5D 03 00 1D 0B 80 5E 18 80 00 14 00 D8 00 DC 00 86 00 DD 00 57 00 7E 00 0B 00 12 0A 00 40 00 00 C0 20 FA E6 68 7E 20 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00
+frame 28
+set HighAngleLR 00
+set HighAngleDU 00
+set HighDeltaSpeed 0F
+set ControlKey3 01
+expect SunCrd 27 08 01 E4 C5 8E 4C 3A 06
+expect PlanetCrd 00 00 00 10 FE 00 8E 07 01
+expect IntRndSeed 56 D8
+expect FrameCounter 5C
+expect TempLaser 42
+expect ByteEA50 01
+frame 29
+set HighAngleLR 00
+set HighAngleDU 00
+set HighDeltaSpeed 0F
+set ControlKey3 01
+expect SunCrd 27 08 01 E4 C5 8E 2C 3A 06
+expect PlanetCrd 00 00 00 10 FE 00 6E 07 01
+expect IntRndSeed 56 D8
+expect FrameCounter 5B
+expect TempLaser 40
+expect ByteEA50 01
+frame 30
+set HighAngleLR 00
+set HighAngleDU 00
+set HighDeltaSpeed 0F
+set ControlKey3 01
+expect SunCrd 27 08 01 E4 C5 8E 0C 3A 06
+expect PlanetCrd 00 00 00 10 FE 00 4E 07 01
+expect IntRndSeed B0 07
+expect FrameCounter 5A
+expect TempLaser 46
+expect ByteEA50 01
+expect ZSlots 00 00 00 CD 03 80 F8 13 80 00 00 00 57 00 5E 00 03 00 DE 00 56 00 FF 00 08 00 03 00 00 C0 00 00 40 00 F0 9D 6A 7F 0C 69 03 00 47 0B 80 EB 18 80 00 14 00 D8 00 DC 00 86 00 DD 00 57 00 7E 00 0B 00 12 0A 00 40 00 00 C0 20 FA E6 68 7E 20 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00
+frame 31
+set HighAngleLR 00
+set HighAngleDU 00
+set HighDeltaSpeed 0F
+set ControlKey3 01
+expect SunCrd 27 08 01 E4 C5 8E EC 39 06
+expect PlanetCrd 00 00 00 10 FE 00 2E 07 01
+expect IntRndSeed B0 07
+expect FrameCounter 59
+expect TempLaser 44
+expect ByteEA50 01
+frame 32
+set HighAngleLR 00
+set HighAngleDU 00
+set HighDeltaSpeed 0F
+set ControlKey3 01
+expect SunCrd 27 08 01 E4 C5 8E CC 39 06
+expect PlanetCrd 00 00 00 10 FE 00 0E 07 01
+expect IntRndSeed 7E 8E
+expect FrameCounter 58
+expect TempLaser 4A
+expect ByteEA50 01
+frame 33
+set HighAngleLR 00
+set HighAngleDU 00
+set HighDeltaSpeed 0F
+set ControlKey3 01
+expect SunCrd 27 08 01 E4 C5 8E AC 39 06
+expect PlanetCrd 00 00 00 10 FE 00 EE 06 01
+expect IntRndSeed 7E 8E
+expect FrameCounter 57
+expect TempLaser 48
+expect ByteEA50 01
+expect ZSlots 00 00 00 CD 03 80 58 14 80 00 00 00 57 00 5E 00 27 00 DA 00 53 00 FB 00 92 00 1B 00 00 C0 00 00 40 00 F0 9D 6A 7F 0C 75 03 00 71 0B 80 78 19 80 00 14 00 D8 00 DC 00 86 00 DD 00 57 00 7E 00 0B 00 12 0A 00 40 00 00 C0 20 FA E6 68 7E 20 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00
+frame 34
+set HighAngleLR 00
+set HighAngleDU 00
+set HighDeltaSpeed 0F
+set ControlKey3 01
+expect SunCrd 27 08 01 E4 C5 8E 8C 39 06
+expect PlanetCrd 00 00 00 10 FE 00 CE 06 01
+expect IntRndSeed 1C 9B
+expect FrameCounter 56
+expect TempLaser 4E
+expect ByteEA50 01
+frame 35
+set HighAngleLR 00
+set HighAngleDU 00
+set HighDeltaSpeed 0F
+set ControlKey3 01
+expect SunCrd 27 08 01 E4 C5 8E 6C 39 06
+expect PlanetCrd 00 00 00 10 FE 00 AE 06 01
+expect IntRndSeed 1C 9B
+expect FrameCounter 55
+expect TempLaser 4C
+expect ByteEA50 01
+frame 36
+set HighAngleLR 00
+set HighAngleDU 00
+set HighDeltaSpeed 0F
+set ControlKey3 01
+expect SunCrd 27 08 01 E4 C5 8E 4C 39 06
+expect PlanetCrd 00 00 00 10 FE 00 8E 06 01
+expect IntRndSeed A8 DF
+expect FrameCounter 54
+expect TempLaser 52
+expect ByteEA50 01
+expect ZSlots 00 00 00 CD 03 80 B8 14 80 00 00 00 57 00 5E 00 48 00 CF 00 48 00 EE 00 AA 00 30 00 00 C0 00 00 40 00 F0 9D 6A 7F 0C 81 03 00 9B 0B 80 05 1A 80 00 14 00 D8 00 DC 00 86 00 DD 00 57 00 7E 00 0B 00 12 0A 00 40 00 00 C0 20 FA E6 68 7E 20 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00
+frame 37
+set HighAngleLR 00
+set HighAngleDU 00
+set HighDeltaSpeed 0F
+set ControlKey3 01
+expect SunCrd 27 08 01 E4 C5 8E 2C 39 06
+expect PlanetCrd 00 00 00 10 FE 00 6E 06 01
+expect IntRndSeed A8 DF
+expect FrameCounter 53
+expect TempLaser 50
+expect ByteEA50 01
+frame 38
+set HighAngleLR 00
+set HighAngleDU 00
+set HighDeltaSpeed 0F
+set ControlKey3 01
+expect SunCrd 27 08 01 E4 C5 8E 0C 39 06
+expect PlanetCrd 00 00 00 10 FE 00 4E 06 01
+expect IntRndSeed BE 67
+expect FrameCounter 52
+expect TempLaser 56
+expect ByteEA50 01
+frame 39
+set HighAngleLR 00
+set HighAngleDU 00
+set HighDeltaSpeed 0F
+set ControlKey3 01
+expect SunCrd 27 08 01 E4 C5 8E EC 38 06
+expect PlanetCrd 00 00 00 10 FE 00 2E 06 01
+expect IntRndSeed BE 67
+expect FrameCounter 51
+expect TempLaser 54
+expect ByteEA50 01
+expect ZSlots 00 00 00 CD 03 80 18 15 80 00 00 00 57 00 5E 00 62 00 BC 00 37 00 D9 00 BF 00 43 00 00 C0 00 00 40 00 F0 9D 6A 7F 0C 8D 03 00 C5 0B 80 92 1A 80 00 14 00 D8 00 DC 00 86 00 DD 00 57 00 7E 00 0B 00 12 0A 00 40 00 00 C0 20 FA E6 68 7E 20 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00
+frame 40
+set HighAngleLR 00
+set HighAngleDU 00
+set HighDeltaSpeed 0F
+set ControlKey3 01
+expect SunCrd 27 08 01 E4 C5 8E CC 38 06
+expect PlanetCrd 00 00 00 10 FE 00 0E 06 01
+expect IntRndSeed 1A EA
+expect FrameCounter 50
+expect TempLaser 5A
+expect ByteEA50 01

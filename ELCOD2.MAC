@@ -3615,6 +3615,8 @@ DrawAllSlots:
 	TSTB	36.(R5)
 	BEQ	3$
 2$:	CALL	ObjPrnIfVisible
+	MOV	DASPtr, R5
+	BICB	#10, 32.(R5)		; MoveAllObjects (DBA9): res 3, (ix+20h)
 3$:	ADD	#ZSLOTLEN, DASPtr
 	DEC	DASCount
 	BNE	1$
@@ -3628,7 +3630,7 @@ DASCount: .WORD	0
 ; not off the view sides; far objects (distance high byte >= field_B) are a
 ; 2x2 XOR dot (objPrnPixel), the rest go through objPrnObj (DrawObject).
 ; Not ported yet: target lock (ObjInTarget), the
-; ECM-flag clear, explosions (bit 4 of +20h), enemy laser beams, cloaking.
+; ECM-flag clear, explosions (bit 4 of +20h), cloaking.
 ; In: R5 = slot. Destroys R0-R5.
 OPRet0:	RETURN
 ObjPrnIfVisible:
@@ -3681,18 +3683,44 @@ ObjPrnIfVisible:
 	CALL	OPWord
 	CALL	OPDivDist
 	MOV	R0, OPCrdY
+; CrdXYsign (loc_E086: a = +5, sla b, rla, rla; b = the X sign byte, side
+; views Z): bit 1 = X sign, bit 0 = Y sign, bits 2-7 = Y sign byte << 2.
+; OPSign holds it with the rear/right view's `xor 2` already applied, as
+; both users (objPrintLaser, the dot) apply it.
+	MOV	OPSlot, R5
+	CLR	R2
+	BISB	5(R5), R2		; a = Y sign byte
+	MOV	R2, R1
+	ASL	R2
+	ASL	R2
+	MOV	R5, R0
+	ADD	OPXOff, R0
+	TSTB	2(R0)
+	BPL	13$
+	BIS	#2, R2			; b bit 7 -> bit 1
+13$:	BIT	#200, R1
+	BEQ	14$
+	BIS	#1, R2			; a bit 7 -> bit 0
+14$:	BIC	#177400, R2
+	BITB	#1, WhatOnScreen
+	BEQ	15$
+	MOV	#2, R0
+	XOR	R0, R2			; rear/right view: X mirrored
+15$:	MOV	R2, OPSign
 	MOV	(SP)+, R0		; RadiusBlast = collision / dist
 	CALL	OPDivDist
 	MOV	OPCrdY, R1		; off the top/bottom?
 	SUB	R0, R1
 	BLO	1$
 	SUB	#100, R1
-	BHIS	OPRet0			; (enemy laser not ported)
+	BLO	1$
+	JMP	OPLaserP		; jp nc, objPrintLaser
 1$:	MOV	OPCrdX, R1		; off the sides?
 	SUB	R0, R1
 	BLO	2$
 	SUB	#200, R1
-	BHIS	OPRet
+	BLO	2$
+	JMP	OPLaserP
 ; loc_E0B5..loc_E0FA: an aggressive steered object close to the view
 ; centre (CrdX + CrdY < 20h, no 8-bit carry) whose nose points away from
 ; the view (+0E, side views +0A: |a| >= 40h) stops fleeing: +26 bit 5 off.
@@ -3729,23 +3757,12 @@ ObjPrnIfVisible:
 	CMP	R0, R1
 	BLO	OPObj
 	CMP	OPCrdX, #177
-	BHIS	OPRet
+	BHIS	16$
 	CMP	OPCrdY, #77
-	BHIS	OPRet
-	CLR	R2			; CrdXYsign: bit 1 = X (side: Z) sign, bit 0 = Y sign
-	MOV	R5, R0
-	ADD	OPXOff, R0
-	TSTB	2(R0)
-	BPL	3$
-	BIS	#2, R2
-3$:	TSTB	5(R5)
-	BPL	4$
-	BIS	#1, R2
-4$:	BITB	#1, WhatOnScreen
-	BEQ	5$
-	MOV	#2, R0
-	XOR	R0, R2			; rear/right view: X mirrored
-5$:	MOV	#177, R0		; c = 7F -/+ CrdX
+	BLO	17$
+16$:	JMP	OPLaserP
+17$:	MOV	OPSign, R2		; bit 1 = X (side: Z) sign, bit 0 = Y sign
+	MOV	#177, R0		; c = 7F -/+ CrdX
 	BIT	#2, R2
 	BNE	6$
 	ADD	OPCrdX, R0
@@ -3767,7 +3784,8 @@ ObjPrnIfVisible:
 	INC	OPPx
 	CALL	OPPixel			; (c+1, b+1)
 	DEC	OPPy
-	BR	OPPixel			; (c+1, b)
+	CALL	OPPixel			; (c+1, b)
+	JMP	OPLaserP
 OPRet:	RETURN
 
 ; objPrnObj: load the slot into ObjSlot_*, draw, store V3 back (the Z80
@@ -3800,7 +3818,64 @@ OPObj:	MOV	OPSlot, R5
 	MOVB	ObjSlot_Orient+6, 22.(R5)
 	MOVB	ObjSlot_Orient+7, 24.(R5)
 	MOVB	ObjSlot_Orient+8., 26.(R5)
-	RETURN
+				; fall into OPLaserG
+
+; objPrintLaser / objPrnObj tail + objPrnLaser (elite.asm:25428, 25320,
+; 25348): when the slot fired (+20 bit 3) draw the enemy laser beam from
+; the object -- OPLaserG: from the gun vertex (blueprint field_14), its
+; printed coordinate and sign byte (GetPrnCrdVertex; its "not printable"
+; flag is ignored, as in objPrnObj); OPLaserP: from the projection
+; (CrdX, CrdY, CrdXYsign) -- to a random point off the opposite screen
+; edges: r = IntRnd_A2, end = (FFh-r, r), its signs the inverted start
+; signs. The Z80 carry into IntRnd_A2 is 0 on every path. The Z80 also
+; sets bit 7 of loc_F115+1 (buffer, not screen) for the line; the Neon
+; draws straight to the screen. Bit 3 is cleared.
+; Destroys R0-R5.
+OPLaserG:
+	MOV	OPSlot, R5
+	BITB	#10, 32.(R5)		; +20 bit 3: fired
+	BEQ	OPLRet
+	MOV	OPShip, R4
+	CLR	R0
+	BISB	20.(R4), R0		; field_14: gun vertex
+	MOV	R0, R1
+	ASL	R1
+	MOV	TablCrdPrnVertex(R1), OPLDE
+	CLR	R1
+	BISB	TablSgnPrnVertex(R0), R1
+	BR	OPLDraw
+OPLaserP:
+	MOV	OPSlot, R5
+	BITB	#10, 32.(R5)
+	BEQ	OPLRet
+	MOV	OPCrdX, R0		; DE = CrdX:CrdY
+	SWAB	R0
+	BISB	OPCrdY, R0
+	MOV	R0, OPLDE
+	MOV	OPSign, R1
+OPLDraw:
+	MOV	R1, R4			; c = start signs
+	COM	R4
+	BIC	#177774, R4		; cpl, and 3: end signs
+	ASL	R1
+	ASL	R1
+	BIS	R1, R4			; sla c, sla c, or c
+	BIC	#177400, R4
+	MOV	R4, -(SP)
+	CLR	R0			; carry in = 0
+	CALL	IntRndA2		; R0 = r
+	MOV	#377, R3
+	SUB	R0, R3			; h = FFh - r
+	SWAB	R3
+	BISB	R0, R3			; HL = (FFh-r):r
+	MOV	OPLDE, R2
+	MOV	(SP)+, R4
+	CALL	PrnLineInBuf_clip
+	MOV	OPSlot, R5
+	BICB	#10, 32.(R5)		; res 3, (ix+20h)
+OPLRet:	RETURN
+OPLDE:	.WORD	0
+OPSign:	.WORD	0
 
 ; R4 = Neon blueprint of the slot at R5 (Z=0 when not in ZShipMap).
 OPBlueprint:
@@ -4175,6 +4250,13 @@ PlayerPirate:	.BYTE	0
 JDriveCoriolis:	.BYTE	0		; Z80 J_Drive_Coriolis (7078): 0 = J drive blocked
 TypeOfPrint:	.BYTE	0		; Z80 TypeOfPrint: <>0 lines plot with XOR (big sun)
 JDriveReady4:	.BYTE	0		; Z80 J_Drive_Ready4
+TempLaser:	.BYTE	0		; Z80 TempLaser (704E): laser temperature, >=90h no fire
+ByteEA50:	.BYTE	0		; Z80 byte_EA50: 1 = laser fired last frame
+Temp4PrnLaser:	.BYTE	0		; Z80 Temp4PrnLaser
+ControlKey3:	.BYTE	0		; Z80 ControlKey3 (FC11): bit 0 A fire, bit 4 E ECM
+DamageEnergyUnit: .BYTE	0		; Z80 DamageEnergyUnit
+ObjInTarget:	.BYTE	0		; Z80 ObjInTarget: <>0 object in the sights
+PlayerGameOver:	.BYTE	0		; Z80 PlayerGameOver (707A)
 	.EVEN
 IntRndSeed:	.WORD	0		; Z80 word_ED35
 LenVector:	.WORD	0
@@ -4252,6 +4334,8 @@ ObjMoveAll:
 	CLRB	DamageRearShield
 	CLRB	DamageFrontShield
 	CLRB	JDriveReady4
+	CLRB	DamageEnergyUnit
+	CLRB	ObjInTarget
 	CLR	R0
 	MOV	#ZSlots+ZSLOTLEN, R5
 	MOV	#NZSLOTS-1, R1
@@ -4309,6 +4393,166 @@ ObjMoveAll:
 10$:	RETURN
 OMASlot: .WORD	0
 OMAInv:	.WORD	0
+
+; ProcessLaserECM -- Z80 Process_LaserECM (ED3F), called by GameMain after
+; MoveAllObjects: the crosshair and player laser in a flight view (0-3),
+; then the ECM timer. Destroys R0-R5.
+ProcessLaserECM:
+	TSTB	PlayerGameOver
+	BEQ	1$
+	CLRB	HighAngleDU		; Process_LaserECM2
+	CLRB	HighDeltaSpeed
+	RETURN
+1$:	CLR	R0
+	BISB	WhatOnScreen, R0
+	CMP	R0, #4
+	BLO	2$
+	RETURN
+2$:	TSTB	PilotFrontLaser(R0)
+	BEQ	3$
+	MOV	#4000, R3		; hl = 0800
+	MOV	#10000, R2		; de = 1000
+	MOV	#12, R4			; c = 0A
+	CALL	PrnLineInBuf_clip
+	MOV	#4000, R3
+	MOV	#10000, R2
+	CLR	R4			; c = e = 00
+	CALL	PrnLineInBuf_clip
+	MOV	#20, R3			; hl = 0010
+	MOV	#10, R2			; de = 0008
+	CLR	R4			; c = d = 00
+	CALL	PrnLineInBuf_clip
+	MOV	#20, R3
+	MOV	#10, R2
+	MOV	#5, R4
+	CALL	PrnLineInBuf_clip
+	CALL	FireLaser
+3$:	TSTB	PilotExtWeapon
+	BPL	4$
+	CMPB	PilotMission3, #4
+	BNE	4$
+	RETURN
+4$:	CLR	R1
+	BISB	ControlKey3, R1		; b
+	BICB	#20, ControlKey3
+	CLR	R2
+	BISB	PilotECMSystem, R2	; c
+	TSTB	TimeWorkECM
+	BEQ	6$
+	DECB	TimeWorkECM
+	BNE	5$
+	BIC	#200, R2
+5$:	BISB	#40, nBeepFX
+	TST	R2
+	BEQ	9$
+	MOVB	R2, PilotECMSystem
+	INCB	DamageEnergyUnit
+	RETURN
+6$:	TST	R2			; ECM_On
+	BEQ	9$
+	BIT	#20, R1
+	BEQ	9$
+	BIS	#200, R2
+	MOVB	R2, PilotECMSystem
+	MOVB	#12, TimeWorkECM
+9$:	RETURN
+
+; FireLaser -- Z80 FireLaser (EBCD): cool the laser by 2, fire on A when
+; not overheated (pulse laser every other frame), heat it up and draw the
+; beams. Not ported yet: ObjInTarget is never set, so the hit path
+; (FireLaser+7Dh, an object in the sights) is missing; Z80 c = laser
+; damage is computed but unused until then.
+FireLaser:
+	CLR	R5
+	BISB	ByteEA50, R5		; e = previous byte_EA50
+	CLRB	ByteEA50
+	CLR	R0
+	BISB	TempLaser, R0
+	CMP	R0, #2
+	BHIS	1$
+	MOV	#2, R0
+1$:	SUB	#2, R0
+	MOVB	R0, TempLaser
+	BITB	#1, ControlKey3
+	BNE	2$
+	RETURN
+2$:	BICB	#1, ControlKey3
+	CMP	R0, #220		; cp 90h
+	BLO	3$
+	RETURN
+3$:	MOV	R0, R1			; b = temperature
+	CLR	R0
+	BISB	WhatOnScreen, R0
+	CLR	R2
+	BISB	PilotFrontLaser(R0), R2	; laser type
+	BNE	4$
+	RETURN
+4$:	CLR	R3			; d = heat step selector
+	CMP	R2, #1
+	BNE	5$
+	MOV	#1, R3
+5$:	CMP	R2, #4
+	BNE	6$
+	MOV	#7, R3
+6$:	MOVB	#1, ByteEA50
+	TST	R5
+	BEQ	7$
+	BITB	R3, FrameCounter	; and d
+	BEQ	7$
+	RETURN
+7$:	INCB	DamageEnergyUnit
+	BISB	#20, nBeepFX
+	MOV	R3, R0			; TempLaser = b + 8 + 2*((d-1)&1)
+	DEC	R0
+	BIC	#177776, R0
+	ASL	R0
+	ADD	#10, R0
+	ADD	R1, R0
+	CMP	R0, #240
+	BLO	8$
+	MOV	#240, R0
+8$:	MOVB	R0, TempLaser
+;	falls into PrnLaser (ObjInTarget = 0; the hit path is not ported)
+
+; PrnLaser -- Z80 PrnLaser: four beams from the bottom corners (54,3F)
+; and (40,3F) to a random point near the centre. Destroys R0-R5.
+PrnLaser:
+	CLR	R0			; carry in = 0 (`and a` before jp z)
+	CALL	IntRndA2		; R0 = b
+	MOV	R0, R1
+	BIC	#177763, R1		; and 0Ch
+	MOVB	R1, Temp4PrnLaser
+	MOV	R0, R2
+	BIC	#177775, R2		; d = b & 2
+	SWAB	R2
+	BIT	#200, R0		; e = (rlc b twice) & 2 = bit 7 of b
+	BEQ	1$
+	BIS	#2, R2
+1$:	MOV	R2, PLDE
+	MOV	#52077, R3		; hl = 543F
+	CLR	R4
+	BISB	Temp4PrnLaser, R4
+	BIS	#3, R4
+	CALL	PrnLineInBuf_clip
+	MOV	#52077, R3
+	MOV	PLDE, R2
+	CLR	R4
+	BISB	Temp4PrnLaser, R4
+	BIS	#1, R4
+	CALL	PrnLineInBuf_clip
+	MOV	#40077, R3		; hl = 403F
+	MOV	PLDE, R2
+	CLR	R4
+	BISB	Temp4PrnLaser, R4
+	BIS	#3, R4
+	CALL	PrnLineInBuf_clip
+	MOV	#40077, R3
+	MOV	PLDE, R2
+	CLR	R4
+	BISB	Temp4PrnLaser, R4
+	BIS	#1, R4
+	JMP	PrnLineInBuf_clip
+PLDE:	.WORD	0
 
 ; IntRndA2 -- Z80 IntRnd_A2: hl = seed; a = 2h + Cin; b = a;
 ; a = b + l + carry; seed = a:b. The Z80 carry in depends on the call

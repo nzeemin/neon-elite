@@ -355,7 +355,13 @@ StepFlight:
 	CALL	TunnelClear
 	CALL	PrnSunPlanet		; as GameMain: sun/planet before the objects
 	CALL	ObjMoveAll		; (XOR lines over a big sun need this order)
-	JMP	DrawAllSlots
+	CALL	DrawAllSlots
+	TSTB	LaserECMOn		; scenarios captured with 7313 (call
+	BEQ	1$			; Process_LaserECM) NOP'd leave it 0
+	CALL	ProcessLaserECM
+1$:	RETURN
+LaserECMOn: .BYTE 0
+	.EVEN
 .ENDC
 ; === END TEST ===
 

@@ -627,3 +627,13 @@ random lines each with both ends off screen, `13..24` = 5 corner-cutting
 lines each (many end in `loc_F040`, nothing drawn). The same lines are the
 Neon `LTData` table (`LINE_TEST = 1`).
 
+## Player laser capture (Emu80, 2026-12-05)
+
+`scenarios/Laser/` from `x-elite-zx/ELITE128-CoriolisBehind.SNA` (`autorun=false`,
+front view, speed 0Fh, station behind): NOP `728D` and `730A` only -- `7313`
+(`call ED3F` = `Process_LaserECM`: crosshair + `FireLaser`) stays. Before each
+frame `7042/7043` = 00 00 and `FC11` (`ControlKey3`) |= 1 (bit 0 = A; `FireLaser`
+clears it). Breakpoint `731C`, frame k = screenshot at stop k+1. Pulse laser:
+`TempLaser` (`704E`) +8 on a shot, -2 per frame, `byte_EA50` = 1 after a shot;
+it fires every other frame. Trace adds `704C` (3), `EA50`, `FC11`, `7078`.
+
