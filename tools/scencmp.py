@@ -77,11 +77,15 @@ def _neon_class(c):
     return 0
 
 
-def hud_compare(neon_png, zx_png, rects=()):
-    """Return the list of (x, y, zx_class, neon_class) that differ."""
+COMPASS_MASK = (168, 133, 191, 157)
+
+
+def hud_compare(neon_png, zx_png, rects=(), unmask=()):
+    """Return the list of (x, y, zx_class, neon_class) that differ.
+    unmask: HUD_MASKS entries to compare after all (parts the step draws)."""
     zx = Image.open(zx_png).convert('RGB')
     ne = Image.open(neon_png).convert('RGB')
-    masks = list(HUD_MASKS) + list(rects)
+    masks = [m for m in HUD_MASKS if m not in unmask] + list(rects)
     d = []
     for y in range(HUD_Y0, HUD_Y1 + 1):
         for x in range(256):

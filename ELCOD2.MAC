@@ -4580,9 +4580,11 @@ FMHold:	CLR	R1			; ControlKeyMove bits held this frame
 	CALL	CopyBuf2Screen		; view done: show it, then the HUD
 	CALL	PrintObjScaner
 	CALL	UpdateAllIndicators
+	CALL	PrintCompass		; loc_732B
 	JMP	FMKey
 6$:	CALL	ObjMoveAll		; menu screen: move only
 	CALL	ProcessLaserECM		; (returns at once: screen >= 4)
+	CALL	PrintCompass		; (draws nothing: screen >= 4)
 	JMP	FMKey
 FMEsc:	CLRB	IndDanger
 	CLRB	ControlKeyMove
@@ -5039,6 +5041,394 @@ IndWrite:
 	MMODE1
 	RETURN
 IndWords: .BLKW	5
+
+;==============================================================================
+; COMPASS, ALTITUDE, CABIN TEMPERATURE -- port of Z80 PrintCompass
+; (elite.asm:8514), PrintCompass2, CompasCrdNnear/Nfar, CalcTempAltitude,
+; CalcLenVectorCrd/CrdH (24-bit coordinates, sign-magnitude), GameOver,
+; RenewCompass and PrnCompass. The compass points at the planet when it is
+; far (a high byte >= 2), else at the station; the pointer offsets are the
+; top 3 bits of coordinate / distance, hollow when the target is behind.
+; Near the sun: Temperature (and FuelScoopsOn), too near = GameOver; near
+; the planet: Altitude. CalcTempAltitude also sets IndDanger.
+;==============================================================================
+JDriveReady2:	.BYTE	0		; Z80 J_Drive_Ready2: 1 = sun near
+JDriveReady3:	.BYTE	0		; Z80 J_Drive_Ready3: 1 = planet near
+FuelScoopsOn:	.BYTE	0		; Z80 FuelScoopsOn: <> 0 fuel scoops work
+CoriolisNear:	.BYTE	0		; Z80 CoriolisNear: <> 0 station near
+CompasPointerCrdX: .BYTE 0		; bit 7 = left, 0-6 = offset
+CompasPointerCrdY: .BYTE 0		; bit 7 = down, 0-6 = offset
+CompasPointerType: .BYTE 0		; 0 = filled (in front), 1 = hollow
+	.EVEN
+PCLen:	.WORD	0			; distance (de of CompasCrdN*)
+
+; PrintCompass. Destroys R0-R5.
+PrintCompass:
+	CLRB	JDriveReady2
+	MOV	#SunCrd, R5
+	BITB	#177, 2(R5)
+	BNE	PCPlan
+	BITB	#177, 5(R5)
+	BNE	PCPlan
+	BITB	#177, 8.(R5)
+	BNE	PCPlan
+	CALL	CLVCNear
+	TST	R0
+	BEQ	PCPlan
+	MOVB	#1, JDriveReady2
+	NEG	R0			; de = -len
+	CMP	R0, #40000
+	BLOS	1$
+	JMP	GameOver		; 4000h < de: into the sun
+1$:	CLR	R1
+	CMP	R0, #20000
+	BLOS	2$
+	INC	R1			; 2000h < de: fuel scoops
+2$:	MOVB	R1, FuelScoopsOn
+	CALL	CalcTempAltitude
+	MOVB	R0, Temperature
+PCPlan:	CLRB	JDriveReady3		; loc_892F
+	MOV	#PlanetCrd, R5
+	CLR	R1			; the three high bytes (+2, +5, +8)
+	MOV	#<PlanetCrd+2>, R3
+1$:	CLR	R0
+	BISB	(R3), R0
+	BIC	#177600, R0
+	CMP	R0, #2
+	BHIS	PrintCompass2		; planet far: point at it
+	BIS	R0, R1
+	ADD	#3, R3
+	CMP	R3, #<PlanetCrd+11.>
+	BLO	1$
+	MOVB	#1, JDriveReady3
+	TST	R1
+	BNE	PCStat			; a high byte is 1: no altitude
+	CALL	CLVCNear
+	TST	R0
+	BEQ	PCStat
+	NEG	R0
+	CMP	R0, #40000
+	BLOS	2$
+	JMP	GameOver		; into the planet
+2$:	CALL	CalcTempAltitude
+	MOV	#240, R1		; Altitude = A0h - h
+	SUB	R0, R1
+	MOVB	R1, Altitude
+PCStat:	MOVB	#1, CoriolisNear	; loc_897E: point at the station
+	MOV	#ZSlots, R5
+	CMPB	JDriveCoriolis, #377
+	BEQ	PCFar
+	CALL	CLVCNear
+	TST	R0
+	BNE	1$
+	DEC	R0
+1$:	MOV	R0, PCLen
+	CALL	CompNear
+	MOVB	R0, CompasPointerCrdX
+	ADD	#3, R5
+	CALL	CompNear
+	BR	PCPtr
+PrintCompass2:
+	CLRB	CoriolisNear
+PCFar:	CALL	CLVCFar			; loc_89B6
+	TST	R0
+	BNE	1$
+	DEC	R0
+1$:	MOV	R0, PCLen
+	CALL	CompFar
+	MOVB	R0, CompasPointerCrdX
+	ADD	#3, R5
+	CALL	CompFar
+PCPtr:	MOVB	R0, CompasPointerCrdY	; loc_89D4
+	CLR	R0
+	TSTB	5(R5)			; Z sign: behind = hollow pointer
+	BPL	1$
+	INC	R0
+1$:	MOVB	R0, CompasPointerType
+	JMP	RenewCompass
+
+GameOver:
+	MOVB	#1, PlayerGameOver
+	RETURN
+
+; CompNear/CompFar -- Z80 CompasCrdNnear/Nfar: R5 -> axis (lo, med, hi),
+; PCLen = distance. Near: hl.a = lo:med . 0; far: med:hi&7Fh . lo. Out:
+; R0 = top 3 bits of hl.a / de, bit 7 = the axis sign. Destroys R1-R4.
+CompNear:
+	CLR	R1
+	BISB	1(R5), R1
+	SWAB	R1
+	BISB	(R5), R1
+	CLR	R0
+	BR	CompDiv
+CompFar:
+	CLR	R1
+	BISB	2(R5), R1
+	SWAB	R1
+	BISB	1(R5), R1
+	BIC	#100000, R1
+	CLR	R0
+	BISB	(R5), R0
+CompDiv:
+	MOV	PCLen, R2
+	CALL	DivHLA			; R3 = bc (a ends as 0)
+	MOV	R3, R0			; rl b / rla x3: a = b >> 5
+	ASH	#-13., R0
+	BIC	#177770, R0
+	TSTB	2(R5)
+	BPL	1$
+	BIS	#200, R0
+1$:	RETURN
+
+; CalcTempAltitude -- Z80 CalcTempAltitude: In: R0 = hl. Out: R0 = h of
+; hl*2.5 (16-bit); IndDanger: h < 50h and 4 -> 6; h >= 78h -> 63h;
+; else (unless 63h) -> 2. Destroys R1.
+CalcTempAltitude:
+	MOV	R0, R1
+	ASL	R0			; add hl,hl
+	CLC
+	ROR	R1			; srl d / rr e
+	ADD	R1, R0
+	CLRB	R0
+	SWAB	R0			; h
+	CMP	R0, #120		; 50h
+	BHIS	1$
+	CMPB	IndDanger, #4
+	BNE	9$
+	MOVB	#6, IndDanger
+	BR	9$
+1$:	CMP	R0, #170		; 78h
+	BLO	2$
+	MOVB	#143, IndDanger		; 63h
+	BR	9$
+2$:	CMPB	IndDanger, #143
+	BEQ	9$
+	MOVB	#2, IndDanger
+9$:	RETURN
+
+; CLVCNear/CLVCFar -- Z80 CalcLenVectorCrd / CalcLenVectorCrdH: distance
+; of the record at R5 (X, Y, Z: lo, med, hi). Near takes the lo:med words,
+; far the med:hi words (sign bits cleared). The three are shifted left
+; together until one overflows (a = 2^shifts), the high bytes squared and
+; summed (17+ bits), the square root shifted back. Out: R0 = distance
+; (0 = more than FFFFh). Destroys R1-R4. All three zero would loop forever
+; in the Z80; here they give 0.
+CLVCNear:
+	CLR	R1
+	BISB	1(R5), R1
+	SWAB	R1
+	BISB	(R5), R1		; de = X
+	CLR	R2
+	BISB	4(R5), R2
+	SWAB	R2
+	BISB	3(R5), R2		; bc = Y
+	CLR	R3
+	BISB	7(R5), R3
+	SWAB	R3
+	BISB	6(R5), R3		; hl = Z
+	BR	CLVC
+CLVCFar:
+	CLR	R1
+	BISB	2(R5), R1
+	SWAB	R1
+	BISB	1(R5), R1
+	BIC	#100000, R1
+	CLR	R2
+	BISB	5(R5), R2
+	SWAB	R2
+	BISB	4(R5), R2
+	BIC	#100000, R2
+	CLR	R3
+	BISB	8.(R5), R3
+	SWAB	R3
+	BISB	7(R5), R3
+	BIC	#100000, R3
+CLVC:	MOV	R1, R0
+	BIS	R2, R0
+	BIS	R3, R0
+	BEQ	9$			; (see above)
+	MOV	#1, R4			; a = 1
+1$:	ASL	R1			; de
+	BCS	2$
+	ASL	R2			; bc
+	BCS	3$
+	ASL	R3			; hl
+	BCS	4$
+	ASL	R4			; add a,a (8-bit)
+	BIC	#177400, R4
+	BR	1$
+2$:	ROR	R1			; rr d
+	BR	5$
+3$:	ROR	R2			; rr b
+	CLC
+	ROR	R1			; srl d
+	BR	5$
+4$:	ROR	R3			; rr h
+	CLC
+	ROR	R2			; srl b
+	CLC
+	ROR	R1			; srl d
+5$:	MOV	R4, CLVCA		; loc_8A80: push af
+	CLR	CLVCOvf
+	MOV	R3, R0			; h^2
+	SWAB	R0
+	CALL	SqrDEA
+	MOV	R0, CLVCSum
+	MOV	R2, R0			; b^2
+	SWAB	R0
+	CALL	SqrDEA
+	ADD	R0, CLVCSum
+	ADC	CLVCOvf
+	MOV	R1, R0			; c^2 (c = d)
+	SWAB	R0
+	CALL	SqrDEA
+	ADD	CLVCSum, R0
+	ADC	CLVCOvf
+	TST	CLVCOvf
+	BEQ	7$
+	ROR	CLVCOvf			; b:hl >> 2 (b <= 2)
+	ROR	R0
+	ROR	CLVCOvf
+	ROR	R0
+	ASR	CLVCA			; srl a
+	BNE	7$
+	CALL	SqrtHHL			; loc_8ABD
+	ASL	R0			; add hl,hl
+	BCC	9$
+	CLR	R0
+	RETURN
+7$:	CALL	SqrtHHL
+8$:	ASR	CLVCA			; loc_8AB3
+	BEQ	9$
+	CLC
+	ROR	R0
+	BR	8$
+9$:	RETURN
+CLVCA:	.WORD	0
+CLVCSum:	.WORD	0
+CLVCOvf:	.WORD	0
+
+; ZXWord: R0 = ZX byte (bit 7 leftmost) -> R0 = Neon word, set pixels in
+; colour 1 (PXCONV has bit 0 leftmost). Destroys nothing else.
+ZXWord:	MOV	R1, -(SP)
+	MOV	R2, -(SP)
+	MOV	R0, R1
+	MOV	#8., R2
+	CLR	R0
+1$:	ASR	R1
+	ROL	R0
+	SOB	R2, 1$
+	ASL	R0
+	MOV	PXCONV(R0), R0
+	MOV	(SP)+, R2
+	MOV	(SP)+, R1
+	RETURN
+
+; RenewCompass -- Z80 RenewCompass + PrnCompass (only in a view): the
+; empty compass (DataCompass, 24 rows x 3 bytes at ZX 5035h = row 136,
+; column 21) over its picture, then the 4-row pointer (2 bytes) ORed at
+; ZX 5156h (row 145, column 22) moved by CompasPointerCrdY rows and
+; CompasPointerCrdX pixels. Colour 1 (ZX attribute 07). Destroys R0-R5.
+CMPBASE = SCRTOP+<145.*SCRSTRD>+<22.*2>
+.IIF LT SCRTOP+<136.*SCRSTRD>-140000, .error ; compass rows must lie in UR6
+RenewCompass:
+	CMPB	WhatOnScreen, #4
+	BLO	1$
+	RETURN
+1$:	MOV	#CMPBASE, R3
+	CLR	R0
+	BISB	CompasPointerCrdY, R0
+	MOV	R0, R1
+	BIC	#177600, R1
+	BEQ	3$
+	ASH	#6, R1			; rows * 64
+	TSTB	R0
+	BMI	2$
+	NEG	R1			; bit 7 = 0: up
+2$:	ADD	R1, R3
+3$:	MOV	R3, RCAdr
+	MOV	#DataCompass, R4	; PrnCompass
+	MOV	#<SCRTOP+<136.*SCRSTRD>+<21.*2>>, R5
+	MMODE5
+	MOV	#24., R2
+4$:	CLR	R0
+	BISB	(R4)+, R0
+	CALL	ZXWord
+	MOV	R0, (R5)+
+	CLR	R0
+	BISB	(R4)+, R0
+	CALL	ZXWord
+	MOV	R0, (R5)+
+	CLR	R0
+	BISB	(R4)+, R0
+	CALL	ZXWord
+	MOV	R0, (R5)+
+	ADD	#<SCRSTRD-6>, R5
+	SOB	R2, 4$
+	MOV	#CompassIndFill, R4	; the pointer
+	TSTB	CompasPointerType
+	BEQ	5$
+	MOV	#CompassIndEmpty, R4
+5$:	CLR	R1
+	BISB	CompasPointerCrdX, R1
+	MOV	R1, R2
+	BIC	#177600, R2		; shift
+	BNE	51$
+	CLR	R1			; 0: as right (loc_8B2C)
+51$:	MOV	RCAdr, R3
+	MOV	#4, R5
+6$:	CLR	R0
+	BISB	(R4), R0		; first byte (the second is 0)
+	ADD	#2, R4
+	TSTB	R1
+	BMI	8$
+	SWAB	R0			; right: b0:b1 >> n, b0 at R3, b1 at R3+2
+	MOV	R2, -(SP)
+	BEQ	71$
+70$:	CLC
+	ROR	R0
+	DEC	(SP)
+	BNE	70$
+71$:	TST	(SP)+
+	MOV	R0, -(SP)
+	CLRB	R0
+	SWAB	R0
+	CALL	ZXWord
+	BIS	R0, (R3)
+	MOV	(SP)+, R0
+	BIC	#177400, R0
+	CALL	ZXWord
+	BIS	R0, 2(R3)
+	BR	9$
+8$:	MOV	R2, -(SP)		; left: b1:b0 << n, b0 at R3, b1 at R3-2
+80$:	ASL	R0
+	DEC	(SP)
+	BNE	80$
+	TST	(SP)+
+	MOV	R0, -(SP)
+	BIC	#177400, R0
+	CALL	ZXWord
+	BIS	R0, (R3)
+	MOV	(SP)+, R0
+	CLRB	R0
+	SWAB	R0
+	CALL	ZXWord
+	BIS	R0, -2(R3)
+9$:	ADD	#SCRSTRD, R3
+	SOB	R5, 6$
+	MMODE1
+	RETURN
+RCAdr:	.WORD	0
+CompassIndEmpty: .BYTE	074, 0, 044, 0, 044, 0, 074, 0
+CompassIndFill:	.BYTE	030, 0, 074, 0, 074, 0, 030, 0
+DataCompass:
+	.BYTE	000, 000, 001,  000, 176, 001,  001, 201, 201,  002, 000, 101
+	.BYTE	004, 000, 041,  010, 000, 021,  020, 000, 011,  020, 000, 011
+	.BYTE	040, 000, 005,  040, 000, 005,  040, 000, 005,  040, 000, 005
+	.BYTE	040, 000, 005,  040, 000, 005,  020, 000, 011,  020, 000, 011
+	.BYTE	010, 000, 021,  004, 000, 041,  002, 000, 101,  101, 201, 201
+	.BYTE	020, 176, 001,  000, 000, 001,  004, 000, 001,  000, 000, 001
+	.EVEN
 
 FMTick:	.WORD	0
 FMMenus: .WORD	'I, 0, Cmd_I_GlobalMap

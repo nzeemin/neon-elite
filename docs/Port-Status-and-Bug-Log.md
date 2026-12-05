@@ -58,6 +58,18 @@ algorithm notes).
   now just calls `Cmd_1_Launch`. Missing: stars, HUD, scanner,
   indicators, compass, page flipping (flicker), docking, collisions with
   the player, hyperjump from flight, laser hits.
+- **2026-12-05: compass, altitude, cabin temperature (HUD phase 2).**
+  `PrintCompass` (Z80 `PrintCompass`/`PrintCompass2`, `CompasCrdNnear/Nfar`,
+  `CalcLenVectorCrd/CrdH` as `CLVCNear/Far`, `CalcTempAltitude`, `GameOver`,
+  `RenewCompass` + `PrnCompass`) runs in `FlightMain` after the indicators
+  (and on info screens, drawing nothing). It points at the planet when far,
+  else at the station; sets `Temperature`/`FuelScoopsOn` near the sun,
+  `Altitude` near the planet, `IndDanger`, `PlayerGameOver` when too close.
+  Verified: launch state compass pixel-exact against `RearLaunch` frame 1;
+  `StepFlight` scenarios now draw and compare the compass (13, 17, 19 exact,
+  PlanetClose alone has 13 pointer positions). Altitude/temperature bars are
+  not checked against the ZX yet (no capture holds them). `CLVC` returns 0
+  for an all-zero vector, where the Z80 loops forever.
 - **2026-12-05: cockpit bars and pointers (HUD phase 1).** `UpdateAllIndicators`
   (Z80 `UpdateAllIndicators` + `PrnInd_Type1/Type2`; same 5 bytes per row,
   computed by `IndCalc`, written by `IndWrite` as colour 1 on colour 2, ZX bits

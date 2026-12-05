@@ -373,7 +373,8 @@ StepFlight:
 	BEQ	1$			; Process_LaserECM) NOP'd leave it 0
 	CALL	ProcessLaserECM
 1$:	CALL	CopyBuf2Screen
-	JMP	PrintObjScaner		; as GameMain: radar after the view
+	CALL	PrintObjScaner		; as GameMain: radar after the view,
+	JMP	PrintCompass		; then the compass (compared by runscen)
 
 ; Steps without ObjMoveAll: FlgObjNear from the slots, then the radar.
 StepScanSlots:

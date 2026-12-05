@@ -134,13 +134,15 @@ def main():
             print(f'frame {num}: FAIL extra {len(ex)} {ex[:5]} missing {len(mi)} {mi[:5]}')
     print(f'pictures {good}/{N} exact')
     hgood = 0
+    # StepFlight runs PrintCompass (as GameMain): compare the compass too
+    unmask = [scencmp.COMPASS_MASK] if sc['step'] == 'StepFlight' else []
     for i in range(1, N + 1):
         png = os.path.join(work, f's{i}.png')
         num = sc['data'][i - 1]['num']
         if not os.path.exists(png):
             continue
         d = scencmp.hud_compare(png, os.path.join(fdir, f'frame{num:02d}.png'),
-                                sc['hud_mask_rect'])
+                                sc['hud_mask_rect'], unmask)
         if not d:
             hgood += 1
         else:
