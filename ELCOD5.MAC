@@ -69,7 +69,7 @@ PrintObjScaner:
 	ADD	#6, R5
 	MOV	#4, R2			; Z: q/16 + q/64
 	CALL	POSScale
-	MOV	#165., R1		; row: up Z / down |Z|
+	MOV	#<HUDROW-VIEWY+30.>, R1	; game row 165: up Z / down |Z|
 	MOV	POSX, R4		; Z80 quirk: |X| = 4 gives the byte step
 	BIC	#177600, R4		; count b = 0, and `djnz` then runs 256
 	CMP	R4, #4			; times: hl -/+ 256 = one pixel row up
@@ -116,7 +116,7 @@ PrintObjScaner:
 	BEQ	23$
 	JMP	2$
 23$:	MMODE5				; loc_8D8F: clear rows 128-134,
-	MOV	#<SCRTOP+<128.*SCRSTRD>+<9.*2>>, R1	; bytes 9-21
+	MOV	#<HUDTOP-<7.*SCRSTRD>+<9.*2>>, R1	; bytes 9-21
 	MOV	#7, R2
 21$:	MOV	R1, R0
 	MOV	#13., R3
@@ -179,7 +179,7 @@ CopyScaner2Scr:
 	RETURN
 1$:	CLRB	FlgSaveScaner
 	MOV	@#SCRUR6, @#161234
-	MOV	#<SCRTOP+<136.*SCRSTRD>+<10.*2>>, R1
+	MOV	#<HUDTOP+<1.*SCRSTRD>+<10.*2>>, R1
 	MOV	#8., R2
 2$:	MOV	R1, R0
 	MOV	#11., R3
@@ -188,7 +188,7 @@ CopyScaner2Scr:
 	ADD	#SCRSTRD, R1
 	SOB	R2, 2$
 	MOV	#<HUDPIC+<9.*HUDPW>+<9.*2>>, R0	; picture row 144-135
-	MOV	#<SCRTOP+<144.*SCRSTRD>+<9.*2>>, R1
+	MOV	#<HUDTOP+<9.*SCRSTRD>+<9.*2>>, R1
 	MOV	#48., R2
 4$:	MOV	#13., R3
 5$:	MOV	(R0)+, (R1)+
@@ -198,7 +198,7 @@ CopyScaner2Scr:
 	SOB	R2, 4$
 	MMODE1
 	RETURN
-.IIF LT SCRTOP+<128.*SCRSTRD>-140000, .error ; scanner rows must lie in UR6
+.IIF LT HUDTOP-<7.*SCRSTRD>-140000, .error ; scanner rows must lie in UR6
 
 POSSlot: .WORD	0
 POSCount: .WORD	0
@@ -213,13 +213,12 @@ FlgSaveScaner: .BYTE 0			; Z80 FlgSaveScaner: objects drawn
 ; Spectrum screen; the target rows lie in the screen's second block, mapped
 ; at UR6. The frame clear (TunnelClear) leaves rows 128+ alone, so this runs only after a
 ; full CLS. Destroys R0-R2.
-HUDDST = SCRTOP+<135.*SCRSTRD>
-.IIF LT HUDDST-140000, .error ; DrawHUD: the HUD rows must lie in UR6
+.IIF LT HUDTOP-140000, .error ; DrawHUD: the HUD rows must lie in UR6
 ; !!EXPORT!!
 DrawHUD:
 	MOV	@#SCRUR6, @#161234	; screen 140000-157777
 	MOV	#HUDPIC, R0
-	MOV	#HUDDST, R1
+	MOV	#HUDTOP, R1
 	MOV	#57., R2
 1$:	.REPT	32.			; HUDPW = 64 bytes
 	MOV	(R0)+, (R1)+
@@ -245,20 +244,20 @@ DrawHUD:
 ; Z80 AdrScrIndicators (5123h..) as Neon addresses: ZX row = 128 + 8*char
 ; row + pixel line, column = low 5 bits.
 IndScrAdr:
-	.WORD	SCRTOP+<137.*SCRSTRD>+<3*2>	; FS  5123h
-	.WORD	SCRTOP+<145.*SCRSTRD>+<3*2>	; AS  5143h
-	.WORD	SCRTOP+<153.*SCRSTRD>+<3*2>	; FU  5163h
-	.WORD	SCRTOP+<161.*SCRSTRD>+<3*2>	; CT  5183h
-	.WORD	SCRTOP+<169.*SCRSTRD>+<3*2>	; LT  51A3h
-	.WORD	SCRTOP+<177.*SCRSTRD>+<3*2>	; AL  51C3h
-	.WORD	SCRTOP+<137.*SCRSTRD>+<24.*2>	; SP  5138h
-	.WORD	SCRTOP+<161.*SCRSTRD>+<24.*2>	; 1   5198h
-	.WORD	SCRTOP+<169.*SCRSTRD>+<24.*2>	; 2   51B8h
-	.WORD	SCRTOP+<177.*SCRSTRD>+<24.*2>	; 3   51D8h
-	.WORD	SCRTOP+<185.*SCRSTRD>+<24.*2>	; 4   51F8h
-	.WORD	SCRTOP+<145.*SCRSTRD>+<24.*2>	; RL  5158h
-	.WORD	SCRTOP+<153.*SCRSTRD>+<24.*2>	; DC  5178h
-.IIF LT SCRTOP+<137.*SCRSTRD>-140000, .error ; indicator rows must lie in UR6
+	.WORD	HUDTOP+<2.*SCRSTRD>+<3*2>	; FS  5123h
+	.WORD	HUDTOP+<10.*SCRSTRD>+<3*2>	; AS  5143h
+	.WORD	HUDTOP+<18.*SCRSTRD>+<3*2>	; FU  5163h
+	.WORD	HUDTOP+<26.*SCRSTRD>+<3*2>	; CT  5183h
+	.WORD	HUDTOP+<34.*SCRSTRD>+<3*2>	; LT  51A3h
+	.WORD	HUDTOP+<42.*SCRSTRD>+<3*2>	; AL  51C3h
+	.WORD	HUDTOP+<2.*SCRSTRD>+<24.*2>	; SP  5138h
+	.WORD	HUDTOP+<26.*SCRSTRD>+<24.*2>	; 1   5198h
+	.WORD	HUDTOP+<34.*SCRSTRD>+<24.*2>	; 2   51B8h
+	.WORD	HUDTOP+<42.*SCRSTRD>+<24.*2>	; 3   51D8h
+	.WORD	HUDTOP+<50.*SCRSTRD>+<24.*2>	; 4   51F8h
+	.WORD	HUDTOP+<10.*SCRSTRD>+<24.*2>	; RL  5158h
+	.WORD	HUDTOP+<18.*SCRSTRD>+<24.*2>	; DC  5178h
+.IIF LT HUDTOP+<2.*SCRSTRD>-140000, .error ; indicator rows must lie in UR6
 IndBytes: .BLKB	5			; one row of the indicator being drawn
 IndType: .BYTE	0			; Z80 TypeIndicator: 0 bar, 1 pointer
 	.EVEN
@@ -701,8 +700,8 @@ ZXWord:	MOV	R1, -(SP)
 ; ZX 5156h (row 145, column 22) moved by CompasPointerCrdY rows and
 
 ; CompasPointerCrdX pixels. Colour 1 (ZX attribute 07). Destroys R0-R5.
-CMPBASE = SCRTOP+<145.*SCRSTRD>+<22.*2>
-.IIF LT SCRTOP+<136.*SCRSTRD>-140000, .error ; compass rows must lie in UR6
+CMPBASE = HUDTOP+<10.*SCRSTRD>+<22.*2>
+.IIF LT HUDTOP+<1.*SCRSTRD>-140000, .error ; compass rows must lie in UR6
 RenewCompass:
 	CMPB	WhatOnScreen, #4
 	BLO	1$
@@ -720,7 +719,7 @@ RenewCompass:
 2$:	ADD	R1, R3
 3$:	MOV	R3, RCAdr
 	MOV	#DataCompass, R4	; PrnCompass
-	MOV	#<SCRTOP+<136.*SCRSTRD>+<21.*2>>, R5
+	MOV	#<HUDTOP+<1.*SCRSTRD>+<21.*2>>, R5
 	MMODE5
 	MOV	#24., R2
 4$:	CLR	R0

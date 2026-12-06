@@ -2453,7 +2453,7 @@ TunnelClear:
 	CALL	BufOn
 	MMODE5
 	MOV	#SCRTOP, R3
-	MOV	#128., R2		; view rows 0-127, x 0..255 (margins stay 0)
+	MOV	#VIEWH, R2		; view rows 0-127, x 0..255 (margins stay 0)
 1$:	.REPT	32.
 	CLR	(R3)+
 	.ENDR
@@ -2508,7 +2508,7 @@ BufOff:	TST	BufFlg
 ; the 8K boundary (with stride 80 it falls inside view row 94).
 ; Destroys R0-R2.
 CBVBEG = SCRTOP-VIEWX			; view row 0, x -32
-CBVEND = CBVBEG+<128.*SCRSTRD>		; after view row 127
+CBVEND = CBVBEG+<VIEWH*SCRSTRD>		; after the last view row
 .IIF GT CBVBEG-140000, .error ; CopyBuf2Screen: view must start in the first 8K
 .IIF LT CBVEND-140000, .error ; CopyBuf2Screen: ... and end in the second
 CopyBuf2Screen:
@@ -3793,6 +3793,10 @@ ShipLaunchMisile: .BYTE	0
 nBeepFX:	.BYTE	0
 DamageRearShield: .BYTE	0
 DamageFrontShield: .BYTE 0
+JumpCountdown:	.BYTE	0		; Z80 JumpCountdown: frames to the hyperjump, 0 = none
+JumpDocking:	.BYTE	0		; Z80 JumpDocking: 1 = hyperjump pending, 2 = galaxy
+FlgJumpDocking:	.BYTE	0		; Z80 FlgJumpDocking: 1 = arrived, tunnel next frame
+JumpKeyFlg:	.BYTE	0		; Z80 byte_7C39: 1 = H/G pressed (blocks GoDocking)
 ManualDocking:	.BYTE	0		; Z80 ManualDocking (DA15): 1 = CollisionWithObj
 					; docked; FlightMain (FMNext) then docks
 PilotFreeCargo:	.BYTE	0		; Z80 PilotFreeCargo: free hold space;
@@ -3846,6 +3850,7 @@ IntRndSeed:	.WORD	0		; Z80 word_ED35
 LenVector:	.WORD	0
 DeltaCrd:	.BLKW	3		; Z80 deltaCrdX/Y/Z: bit 15 sign + magnitude
 ObjSpawnReq:	.WORD	0		; ObjSpawn calls (debug)
+JumpCounter:	.WORD	0		; Z80 JumpCounter: jumps outside galaxy 1
 
 ; Cmd_1_Launch -- Z80 LaunchDocking / BeginLaunch (key 1 while docked,
 ; sub_8E95): state, cockpit, the launch tunnel (DockTunnel 17 + 36 frames,
@@ -3906,7 +3911,11 @@ FMKey:	TSTB	@#177560		; read every pending key (raw: a lone
 	SUB	#'1, R0
 	CALL	FMView
 	BR	FMKey
-4$:	MOV	#FMMenus, R2		; info screens
+4$:	CMP	R0, #'H			; H: hyperjump (GoJump)
+	BNE	41$
+	CALL	GoJump
+	BR	FMKey
+41$:	MOV	#FMMenus, R2		; info screens
 5$:	MOV	(R2)+, R3
 	BEQ	7$
 	MOV	(R2)+, R4		; screen id (0 = the command sets it)
@@ -3988,7 +3997,10 @@ FMHold:	CLR	R1			; ControlKeyMove bits held this frame
 	CALL	ObjMoveAll
 	CALL	DrawAllSlots
 	CALL	ProcessLaserECM
-	CALL	CopyBuf2Screen		; view done: show it, then the HUD
+	TSTB	FlgJumpDocking		; sub_79A3: arrived -> the tunnel
+	BEQ	51$
+	CALL	JumpTunnel
+51$:	CALL	CopyBuf2Screen		; view done: show it, then the HUD
 	BANKHUD				; HUD overlay (ELCOD5)
 	CALL	PrintObjScaner
 	CALL	UpdateAllIndicators
@@ -3996,7 +4008,8 @@ FMHold:	CLR	R1			; ControlKeyMove bits held this frame
 	CALL	PrintCompass		; loc_732B
 	BANK3D
 	BR	FMNext
-6$:	CALL	ObjMoveAll		; menu screen: move only
+6$:	CALL	PrnMsgOnViewScr		; menu: only the countdown (SetPrnMsgOnVS)
+	CALL	ObjMoveAll		; menu screen: move only
 	CALL	ProcessLaserECM		; (returns at once: screen >= 4)
 	CALL	Damage2Pilot		; (IndDanger <> 0; SetIndStation not ported)
 	BANKHUD
@@ -4004,11 +4017,13 @@ FMHold:	CLR	R1			; ControlKeyMove bits held this frame
 	BANK3D
 FMNext:	TSTB	PlayerGameOver		; loc_732B: the player was destroyed
 	BNE	FMGameOver
+	TSTB	JumpKeyFlg		; GoDocking: byte_7C39 <> 0 -> ret (H was
+	BNE	1$			; pressed; ManualDocking waits, as on the ZX)
 	TSTB	ManualDocking		; GoDocking (next frame in the Z80, nothing
 	BNE	FMDock			; runs in between): CollisionWithObj docked
-	JMP	FMKey
+1$:	JMP	FMKey
 FMDock:	CLRB	ManualDocking		; GoDocking: xor a, ld (ManualDocking),a,
-	BR	FMEsc			; jr loc_70FB (byte_7C39: no jump yet)
+	BR	FMEsc			; jr loc_70FB
 
 ; FMGameOver -- Z80 GameMain loc_732B with PlayerGameOver <> 0: speed 0,
 ; TypeOfPrint 0, the scanner restored (CopyScaner2Scr), SetShipwreck, the
@@ -4088,22 +4103,211 @@ FMEsc:	CMPB	WhatOnScreen, #4	; GoDocking loc_70FB: front view,
 ; after PrnSunPlanet: in a view (0-3) the title at text column 0Ah, row 1:
 ; message 60h + view ("Front", "Rear", "Left", "Right"), then AFh (" View")
 ; and CR/LF. The Z80 prints it into the back buffer with XOR (loc_BBBF);
-; PrintSymbol8x8 XORs onto the screen, the same pixels. Not ported yet:
-; SetPrnMsgOnVS (timed message line at row 0Eh, PrnCountdownJump,
-; PrintIndDanger). Destroys R0-R5.
+; PrintSymbol8x8 XORs onto the screen, the same pixels. Then SetPrnMsgOnVS:
+; only PrnCountdownJump is ported (not the timed message line at row 0Eh,
+; PrintIndDanger [GROW]). Also called on menu screens (title skipped).
+; Destroys R0-R5.
 PrnMsgOnViewScr:
 	CLRB	FlgPrnSym1
 	CLR	R0
 	BISB	WhatOnScreen, R0
 	CMP	R0, #4
-	BHIS	9$			; info screen: only SetPrnMsgOnVS [GROW]
+	BHIS	PrnCountdownJump	; info screen: only SetPrnMsgOnVS
 	MOVB	#12, CrdXPrnSymbol	; hl = 010Ah
 	MOVB	#1, CrdYPrnSymbol
 	ADD	#140, R0		; 60h + view
 	CALL	PrintMessage1_A
 	MOV	#257, R0		; AFh
 	CALL	PrnMsgACRLF
+;	JMP	PrnCountdownJump	; (falls through)
+
+; PrnCountdownJump -- Z80 PrnCountdownJump (from SetPrnMsgOnVS, every
+; flight frame): JumpCountdown - 1; at 0 HyperspaceBegin, else the old
+; value / 2 in 2 digits at text (1,1). In a view the buffer was just
+; cleared; on a menu screen the Z80 prints over the old digits (ld, no
+; XOR), the Neon printer XORs, so the two cells are cleared first.
+PrnCountdownJump:
+	CLR	R0
+	BISB	JumpCountdown, R0
+	BEQ	9$
+	DECB	JumpCountdown
+	BEQ	HyperspaceBegin
+	MOV	R0, -(SP)
+	CMPB	WhatOnScreen, #4
+	BLO	1$
+	MMODE5				; menu: clear text cells (1,1), (2,1)
+	MOV	#SCRTOP+<SCRSTRD*8.>+2, R0
+	MOV	#8., R1
+2$:	CLR	(R0)+
+	CLR	(R0)
+	ADD	#SCRSTRD-2, R0
+	SOB	R1, 2$
+	MMODE1
+1$:	MOVB	#2, DigitsInNumber
+	MOVB	#1, CrdXPrnSymbol	; hl = 0101h
+	MOVB	#1, CrdYPrnSymbol
+	MOV	(SP)+, R0
+	ASR	R0			; srl a
+	JMP	PrintNumber_A
 9$:	RETURN
+
+; HyperspaceBegin -- Z80 HyperspaceBegin + sub_D65A (JumpDocking = 1).
+; Not ported: ResetBattleMessages (no message line), the galaxy jump
+; (JumpDocking = 2, key G), the first mission (PilotMission1 is always 0),
+; byte_9237, and witchspace: the Z80 drops into free space between the
+; systems (Thargoids) when RndWord = F9h or FlagsSetUp bit 6 is set; here
+; that case arrives normally [GROW].
+HyperspaceBegin:
+	CLR	R0
+	BISB	PilotFuel, R0
+	CLR	R1
+	BISB	FuelToPlanet, R1
+	SUB	R1, R0			; fuel - FuelToPlanet (checked by GoJump)
+	MOVB	R0, PilotFuel
+	CALL	SetPilotFuel
+	CLR	R0			; srl (PilotLegalStatus)
+	BISB	PilotLegalStatus, R0
+	ASR	R0
+	MOVB	R0, PilotLegalStatus
+;	JMP	JumpArrive		; (falls through)
+
+; JumpArrive -- Z80 sub_D6B3: the new system. Its data (name, tech,
+; government, market), the sun and the planet placed from PlanetData0-2
+; (as l,h = PD0, e,d = PD1, c,b = PD2), the station slot next to the
+; planet, offset on one axis, facing it; the system coordinates; then
+; loc_D814. Not ported: PilotPlanetData (no Neon copy yet), the missions
+; (PilotMission3, PilotExtWeapon tests: the station aggression test runs
+; directly) [GROW]. Destroys R0-R5.
+JumpArrive:
+	CLRB	InFreeSpace
+	MOV	#plNameDest, R2
+	MOV	#PlanetPresent, R3
+	MOV	#8., R1
+1$:	MOVB	(R2)+, (R3)+
+	SOB	R1, 1$
+	MOVB	PlanetTechLevel, PilotPlanetTechLvl
+	MOVB	PlanetGovernment, PilotPlanetGov
+	BANKUI
+	CALL	GenerateProductPrice
+	BANK3D
+	MOV	#SunCrd, R0		; SunCrd + PlanetCrd: 12h bytes
+	MOV	#18., R1
+2$:	CLRB	(R0)+
+	SOB	R1, 2$
+	MOVB	#377, JDriveCoriolis
+	MOVB	PlanetData2+1, R0	; SunX_hi = b & 83h | 1
+	BIC	#177574, R0
+	BIS	#1, R0
+	MOVB	R0, SunCrd+2
+	MOVB	PlanetData2, R0		; SunY_hi = c & 83h | 1
+	BIC	#177574, R0
+	BIS	#1, R0
+	MOVB	R0, SunCrd+5
+	MOVB	PlanetData1+1, R0	; SunZ_hi = (d | e) & 7 + 4 | 81h
+	BISB	PlanetData1, R0
+	BIC	#177770, R0
+	ADD	#4, R0
+	BIS	#201, R0
+	MOVB	R0, SunCrd+8.
+	MOVB	PlanetData0, R0		; PlanetX_hi = l & 83h | 1
+	BIC	#177574, R0
+	BIS	#1, R0
+	MOVB	R0, PlanetCrd+2
+	MOVB	PlanetData1, R0		; PlanetY_hi = e & 83h | 1
+	BIC	#177574, R0
+	BIS	#1, R0
+	MOVB	R0, PlanetCrd+5
+	MOVB	PlanetData0+1, R0	; PlanetZ_hi = (h | l) & 7 + 3
+	BISB	PlanetData0, R0
+	BIC	#177770, R0
+	ADD	#3, R0
+	MOVB	R0, PlanetCrd+8.
+	MOV	#ZSlots, R5		; station slot (objCoriolis) = planet
+	MOV	#PlanetCrd, R0
+	MOV	R5, R1
+	MOV	#9., R2
+3$:	MOVB	(R0)+, (R1)+
+	SOB	R2, 3$
+	CLR	R2
+	BISB	PlanetData2, R2		; c
+	CLR	R0
+	BISB	PlanetCrd+8., R0	; srl c, carry: a = PlanetZ_hi, hl = +7
+	MOV	R5, R3
+	ADD	#7, R3
+	ASR	R2
+	BCS	4$
+	CLR	R0			; no carry: a = PlanetX_hi, hl = +1
+	BISB	PlanetCrd+2, R0
+	MOV	R5, R3
+	INC	R3
+4$:	BISB	#200, (R3)		; set 7,(hl): half a unit
+	MOV	R0, R1			; b = a (sign)
+	BIC	#177600, R0		; and 7Fh
+	ASR	R2			; srl c
+	BCS	6$
+	CMP	R0, #1
+	BNE	5$
+	MOV	#200, R4		; a = 1: b xor 80h (other side), a = 0
+	XOR	R4, R1
+	CLR	R0
+	BR	7$
+5$:	SUB	#2, R0			; dec a / dec a
+	BR	7$
+6$:	INC	R0
+7$:	BIC	#177600, R0		; add a,a / sla b / rr a: a & 7Fh | b & 80h
+	BIC	#177577, R1
+	BIS	R1, R0
+	MOVB	R0, 1(R3)		; inc hl / ld (hl),a: the hi byte
+	MOV	R5, R0			; clear +09..+1A
+	ADD	#9., R0
+	MOV	#18., R1
+8$:	CLRB	(R0)+
+	SOB	R1, 8$
+	MOVB	#177, 18.(R5)		; +12 = 7Fh
+	CMPB	7(R5), PlanetCrd+7	; +07 = PlanetZ_med: offset on X
+	BNE	11$
+	MOVB	#177, 26.(R5)		; +1A = +0A = 7Fh
+	MOVB	#177, 10.(R5)
+	CMPB	2(R5), PlanetCrd+2	; cp PlanetX_hi
+	BLO	10$
+	MOVB	#377, 10.(R5)		; nc: +0A = FFh
+	BR	13$
+10$:	MOVB	#377, 26.(R5)		; c: +1A = FFh
+	BR	13$
+11$:	MOV	#177, R0		; offset on Z: +0E = +16 =
+	CMPB	8.(R5), PlanetCrd+8.	; 7Fh if +08 < PlanetZ_hi, else FFh
+	BLO	12$
+	MOV	#377, R0
+12$:	MOVB	R0, 22.(R5)
+	MOVB	R0, 14.(R5)
+13$:	MOVB	Pilot_CrdXTarget, Pilot_CrdXSystem
+	MOVB	Pilot_CrdYTarget, Pilot_CrdYSystem
+	TSTB	PilotNumGalaxy
+	BEQ	JumpLand
+	BICB	#200, 38.(R5)		; res 7,(+26) (bit 7 = mission 3 [GROW])
+	INC	JumpCounter
+	CLR	R0			; loc_D802: (Gov xor FFh) & 7 >= RndWord
+	BISB	PilotPlanetGov, R0	; -> the station is not aggressive
+	COM	R0
+	BIC	#177770, R0
+	CMPB	R0, RndWord
+	BLO	JumpLand
+	BICB	#200, 29.(R5)		; res 7,(+1D)
+;	JMP	JumpLand		; (falls through)
+
+; JumpLand -- Z80 loc_D814: FlgJumpDocking = 1 (the tunnel next frame),
+; the front view (FMView: the cockpit after a menu screen, the Z80 redraws
+; it in the tunnel code), resets, altitude A0h. Missile1 is not ported.
+JumpLand:
+	MOVB	#1, FlgJumpDocking
+	CLR	R0
+	CALL	FMView
+	CLRB	Temperature
+	CLRB	FuelScoopsOn
+	CLRB	PilotMission2
+	CLRB	JumpKeyFlg
+	MOVB	#240, Altitude
+	RETURN
 
 ; CalcFlgObjNear -- Z80 MoveAllObjects (loc_DA5F / loc_DA9A): FlgObjNear
 ; <> 0 when any slot is in space (+22 <> 0), taken before the objects move.
@@ -4227,15 +4431,57 @@ LaunchState:
 	SOB	R1, 3$
 	RETURN
 
-; LaunchEnd -- end of LaunchDocking after the tunnel: InitSpeedAngle,
-; ClearKeyBuffer. Destroys nothing else.
+; LaunchEnd -- end of LaunchDocking after the tunnel: ClearKeyBuffer,
+; InitSpeedAngle. Destroys nothing else.
 LaunchEnd:
-	CLR	AngleLeftRight		; InitSpeedAngle
-	CLR	AngleUpDown
-	MOV	#6000, DeltaSpeed	; 0C00h: speed 0Ch after the launch
 	CLRB	ControlKeyMove		; ClearKeyBuffer
 	CLRB	ControlKey3
+InitSpeedAngle:
+	CLR	AngleLeftRight		; Z80 InitSpeedAngle
+	CLR	AngleUpDown
+	MOV	#6000, DeltaSpeed	; 0C00h: speed 0Ch
 	RETURN
+
+; GoJump -- Z80 GoJump for H in flight (the docked case is JumpDocked,
+; ELCOD3): byte_7C39 = 1; no new jump during a countdown; the target =
+; the system nearest the map cursor (SearchNearPlanet, ELCOD3); fuel
+; needed > 255, = 0 or > PilotFuel -> no jump (message C1h "not enough
+; fuel" not ported: no message line yet [GROW]); else JumpDocking = 1,
+; JumpCountdown = 15h (message C0h and FX_Beep not ported). G (galaxy) is
+; not ported. Destroys R0-R5.
+GoJump:
+	MOVB	#1, JumpKeyFlg
+	TSTB	JumpCountdown
+	BNE	9$
+	BANKUI
+	CALL	SearchNearPlanet
+	BANK3D
+	MOV	FuelToPlanet, R1
+	CMP	R1, #377
+	BHI	9$			; h <> 0: not enough fuel
+	TST	R1
+	BEQ	9$			; ret z
+	CLR	R0
+	BISB	PilotFuel, R0
+	CMP	R0, R1
+	BLO	9$			; fuel < needed
+	MOVB	#1, JumpDocking
+	MOVB	#25, JumpCountdown	; 15h
+9$:	RETURN
+
+; JumpTunnel -- Z80 sub_79A3 after an arrival (FlgJumpDocking = 1, view
+; path after ProcessLaserECM): InitSpeedAngle, ClearAroundObj, the tunnel
+; (HyperTunnel, ends with a clear view on the screen), FlgJumpDocking =
+; JumpDocking = 0. Not ported: the witchspace part (InFreeSpace: the
+; station slot becomes a Thargoid), CalcStarsForTonnel. Ends with a
+; cleared buffer for the caller's CopyBuf2Screen. Destroys R0-R5.
+JumpTunnel:
+	CALL	InitSpeedAngle
+	CALL	ClearAroundObj
+	CALL	HyperTunnel
+	CLRB	FlgJumpDocking
+	CLRB	JumpDocking
+	JMP	TunnelClear
 
 ; CalcCrdCoriolis -- Z80 CalcCrdCoriolis (GameMain, after CalcCrdSunPlanet):
 ; while J_Drive_Coriolis <> 0 (or once the station slot is empty, which sets
@@ -6890,84 +7136,6 @@ DivAEB:	MOV	#376, R2
 9$:	BIC	#177400, R2
 	MOV	R2, R0
 	RETURN
-
-;==============================================================================
-; HYPER JUMP - 'H' key.  Orig GoJump (Hyper Drive branch) + sub_D65A (fuel
-; deduction) + sub_D6B3 (arrival), stripped of everything flight-sim/
-; animation specific: no JumpCountdown, no docked/undocked distinction, no
-; sun/station 3D world setup.  [GROW]: 'G' Galactic Hyperdrive not ported.
-;==============================================================================
-
-Cmd_H_HyperJump:
-	CALL	SearchNearPlanet	; target = wherever the map cursor points;
-					; sets FuelToPlanet, plNameDest, and the
-					; target's Economy/Government/TechLevel
-	MOV	FuelToPlanet, R1
-	CMP	R1, #377		; > 255 -> definitely too far
-	BHI	9$
-	CLR	R0
-	BISB	PilotFuel, R0
-	CMP	R1, R0
-	BHI	9$			; needed > have -> not enough fuel
-; confirm before jumping
-	CALL	ClsAndPrintRamk		; clear + frame (cursor -> X=0, Y=1)
-	CLRB	FlgPrnSym1		; force title/caps case, ignore any inherited lower-case mode
-	MOVB	#1, FlgPrnSym2
-	MOV	#TxtHyperJumpPrompt, R3
-	CALL	PrintMessageHL
-	MOV	#3, R0			; control code 3 = print plNameDest
-	CALL	PrintMessage1_A
-	CALL	PrintSymbol_SP
-	.WORD	77			; '?'
-	MOV	#TxtYNPrompt, R3
-	CALL	PrintMessageHL
-	CALL	PrnCrd_CRLF
-	CALL	WTKEY
-	CMP	R0, #131		; 'Y'
-	BNE	8$			; anything else -> cancel, no change
-; commit: deduct fuel, arrive, refresh the market, land on Planet Info
-	CLR	R0
-	BISB	PilotFuel, R0
-	CLR	R1
-	BISB	FuelToPlanet, R1	; low byte only (already checked <= 255)
-	SUB	R1, R0
-	MOVB	R0, PilotFuel
-	CLRB	InFreeSpace
-	MOV	Pilot_CrdXTarget, Pilot_CrdXSystem ; current system <- target (word: X,Y)
-	MOV	#plNameDest, R2
-	MOV	#PlanetPresent, R3
-	MOV	#8., R1
-1$:	MOVB	(R2)+, (R3)+
-	SOB	R1, 1$
-	CLR	R0
-	BISB	PlanetTechLevel, R0
-	MOVB	R0, PilotPlanetTechLvl
-	CLR	R0
-	BISB	PlanetGovernment, R0
-	MOVB	R0, PilotPlanetGov
-	CALL	GenerateProductPrice	; fresh market for the new system
-	CALL	CLS
-	CALL	HyperTunnel		; the jump itself (Z80 sub_79A3 tunnel)
-	JMP	Cmd_P_InfoPlanet	; tail: land on Planet Info
-8$:	RETURN
-9$:	CALL	Clear2ZnkLine
-	MOVB	#1, FlgPrnSym2
-	MOV	#TxtNoFuelMsg, R3
-	CALL	PrintMessageHL
-	JMP	PrnCrd_CRLF
-
-TxtHyperJumpPrompt:
-	.ASCII	/HYPER-JUMP TO /
-	.BYTE	0
-	.EVEN
-TxtYNPrompt:
-	.ASCII	" (Y/N)"		; NB: delimiter must not be '/' -- the text itself contains one
-	.BYTE	0
-	.EVEN
-TxtNoFuelMsg:
-	.ASCII	/NOT ENOUGH FUEL/
-	.BYTE	0
-	.EVEN
 
 ;==============================================================================
 ; LINE DRAWING (port of Z80 x-elite-zx/elite.asm PrnLineInBuf_clip and family)

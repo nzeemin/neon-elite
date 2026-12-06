@@ -637,3 +637,15 @@ clears it). Breakpoint `731C`, frame k = screenshot at stop k+1. Pulse laser:
 `TempLaser` (`704E`) +8 on a shot, -2 per frame, `byte_EA50` = 1 after a shot;
 it fires every other frame. Trace adds `704C` (3), `EA50`, `FC11`, `7078`.
 
+## Hyperjump arrival (Emu80, 2026-12-06)
+
+Addresses: `SearchNearPlanet` ACB3, `FuelToPlanet` AC49, `Pilot_Fuel` A844,
+`PlanetData0-2` AC0F, `plNameDest` AC40, `Pilot_CrdXTarget`/`YTarget`
+A87D/A87E, `Pilot_CrdXSystem`/`YSystem` A85B/A859, `sub_D6B3` D6B3,
+`loc_D814` D814, `GenerateProductPrice` AE96, `J_Drive_Coriolis` 7078.
+Recipe: `ELITE128-Sun-Front.SNA` (`autorun=false`, Lave 20,173), break,
+target A87D = `1E A8` (30,168), push D6B3 as return address, PC = ACB3,
+iff 0, run to D814. Result (Zaonce, FuelToPlanet 38h, PlanetData
+`80 B9 B8 21 1D A4`): `SunCrd` `00 00 81 00 00 01 00 00 85`, `PlanetCrd`
+`00 00 81 00 00 81 00 00 04`, slot 0 `00 00 81 00 00 81 00 80 02`, +0E/+12/+16
+= 7F, +1D = C0 (galaxy 1: not touched). The Neon `JumpArrive` gives the same.

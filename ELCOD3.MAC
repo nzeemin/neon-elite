@@ -72,9 +72,9 @@ GameMain:
 	CALL	Cmd_3_SellCargo
 	BR	GameMain
 15$:
-	CMP	R0, #110		; H - hyper jump
+	CMP	R0, #110		; H: docked = JumpDocked (no jump)
 	BNE	16$
-	CALL	Cmd_H_HyperJump
+	CALL	JumpDocked
 	BR	GameMain
 16$:
 ;TODO Hyper jump on G (Galactic Hyperdrive)
@@ -557,7 +557,6 @@ PrnNameFoundedPlanet:			; also the tail of Cmd_R_FindPlanetName [GROW]
 ; we blank the UKNC screen words for rows 21-22, columns 1-30 (inside the
 ; frame).  PrintSymbol8x8 XORs, so printing spaces would not erase -- we must
 ; write zero words directly.
-; !!EXPORT!!
 Clear2ZnkLine:
 	MOV	#21., R0
 	CALL	SetPrnCrdY		; text cursor Y = 21
@@ -575,6 +574,26 @@ Clear2ZnkLine:
 	SOB	R2, 1$
 	MMODE1				; Set primary memory mode
 	RETURN
+
+; JumpDocked -- Z80 GoJump with IndDanger = 0 (H while docked): no jump,
+; byte_7C39 = 1, the frame, message CDh at text (0Bh, 7) in capitals, a
+; pause, then Pilot Info. Pause_24Int is a busy loop here (no timer):
+; ~0.72 s = 24h frames at 50 Hz, approximate; ResetPressedKeys has no
+; Neon equivalent (keys are characters).
+JumpDocked:
+	MOVB	#1, JumpKeyFlg
+	CALL	ClsAndPrintRamk
+	MOVB	#13, CrdXPrnSymbol	; hl = 070Bh
+	MOVB	#7, CrdYPrnSymbol
+	MOVB	#1, FlgPrnSym1
+	MOV	#315, R0		; CDh
+	CALL	PrintMessage2
+	CALL	FX_Beep
+	MOV	#1900., R1		; Pause_24Int (~0.38 ms per unit)
+1$:	MOV	#100., R2
+2$:	SOB	R2, 2$
+	SOB	R1, 1$
+	JMP	Cmd_L_PilotInfo
 
 ; Audible cue after the D-key search.  Orig FX_Beep (Spectrum ROM beep at 3B5h).
 ; [GROW] Sound not implemented yet.

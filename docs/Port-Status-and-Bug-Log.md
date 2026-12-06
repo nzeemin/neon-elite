@@ -10,6 +10,27 @@ algorithm notes).
 
 ## Where things stand
 
+- **2026-12-06: hyperjump from space (key H in flight).** Literal ports in
+  ELCOD2: `GoJump` (H branch; target = system nearest the map cursor via
+  `SearchNearPlanet`, ELCOD3 under `BANKUI`), `PrnCountdownJump` (from
+  `PrnMsgOnViewScr`, now also called on menu screens; digits at text
+  (1,1), cells cleared first on menus), `HyperspaceBegin` + `sub_D65A`
+  (fuel, legal status / 2), `JumpArrive` = `sub_D6B3` (system data,
+  market, sun/planet high bytes from `PlanetData0-2`, station slot next to
+  the planet, aggression test outside galaxy 1), `JumpLand` = `loc_D814`,
+  `JumpTunnel` = `sub_79A3` (view path after `ProcessLaserECM`).
+  `JumpKeyFlg` (= `byte_7C39`) blocks the collision docking until the
+  next arrival, as on the ZX. Docked H = `JumpDocked` (ELCOD3): "DOCKED"
+  message, a ~0.7 s busy pause, Pilot Info -- the old confirm-prompt
+  shortcut `Cmd_H_HyperJump` is gone. Not ported: messages C0h/C1h (no
+  message line), sound, witchspace (`RndWord` = F9h jumps normally), G,
+  missions, `CalcStarsForTonnel`, `PilotPlanetData`. Checked headless
+  (Lave -> Zaonce, 5.6 LY): countdown in a view and on a menu screen,
+  the tunnel, the new planet, fuel bar. Compared with the ZX (Emu80,
+  `Elite-Z80-Ground-Truth.md` "Hyperjump arrival"): `SunCrd`, `PlanetCrd`
+  and station slot +00..+1D identical for Zaonce (Z-offset branch). Not
+  yet covered: the X-offset branch (`PlanetData2` bit 0 = 0) and the
+  galaxy > 1 aggression test.
 - **2026-12-06: shield damage and energy.** Literal ports in ELCOD2:
   `Damage2Pilot` (Z80 A572), `DecEnergyPlayer`, `DecEnergyShieldFR`,
   `HeavyDamage`, `SetFuelZero`, `EnergyRecovery`, new `IntensityDamage`.

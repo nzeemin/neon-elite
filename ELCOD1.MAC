@@ -3,12 +3,21 @@
 
 ;------------------------------------------------------------------------------
 
-SCREEN = 120000			; Screen start (UR5/UR6 in MMODE5)
 SCRSTRD	= 68.			; stride per scan-line (272 px; ELBOOT SCRSTR)
 VIEWX	= 2			; the 256 px game picture starts 8 px into a row
 VIEWY	= 20.			; ... and VIEWY rows below the area top
-SCRTOP = SCREEN+<VIEWY*SCRSTRD>+VIEWX	; Game screen origin (row 0, x 0)
+VIEWH	= 128.			; 3D view height (game rows 0-127)
+HUDROW = VIEWY+VIEWH+7		; area row where the cockpit (HUD) picture
+				; starts: 7 rows below the view (game row 135;
+				; the scanner draws into those 7 rows)
 SCRHEI = 240.			; area rows (ELBOOT SCRHEI): 16384 / 68
+
+SCREEN = 120000			; Screen start (UR5/UR6 in MMODE5)
+SCRTOP = SCREEN+<VIEWY*SCRSTRD>+VIEWX	; Game screen origin (row 0, x 0)
+HUDTOP = SCREEN+<HUDROW*SCRSTRD>+VIEWX	; its address (row 0 of the HUD, x 0)
+
+PXCONV = 001000			; Address of the pixel-conversion table
+
 .IIF GT SCRHEI*SCRSTRD-40000, .error ; the area must fit UR5/UR6 (16K)
 
 ;------------------------------------------------------------------------------
@@ -56,8 +65,6 @@ BTVARL   = 12.		; Length in words
 	MOV	@#SCRUR5, @#161232
 	MOV	@#SCRUR6, @#161234
 .ENDM
-
-PXCONV = 001000			; Address of the pixel-conversion table
 
 ;------------------------------------------------------------------------------
 
