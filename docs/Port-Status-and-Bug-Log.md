@@ -10,6 +10,19 @@ algorithm notes).
 
 ## Where things stand
 
+- **2026-12-06: docking computer (key C), plan steps 1-2.** Key C sets
+  `ControlKey3` bit 7; `FMNext` (Z80 `GoDocking` loc_70CF) takes and clears
+  it, and docks through `FMEsc` when the station is near (`CoriolisNear`),
+  the computer is fitted, in flight, no hyperjump pending and the station
+  not hostile (slot +33. bit 2); `AutoDocking` = 1 shows "Docking
+  Computers On" in the tunnel's phase B, cleared in `LaunchState`.
+  `GoDocking` is skipped while `InFreeSpace`. Checked headless: C without
+  the computer does nothing; with it (poked) the tunnel with the blinking
+  message, then Pilot Info. Not ported: `NewJumpDockingCrdObj` (both
+  docking paths), buying the computer. Fixed on the way: Pilot Info ran
+  the equipment together ("Docking Computersfront Pulse Laser") --
+  `PrnMsgSPifNZ` returned after the name, the Z80
+  `PrintMessage_SP_ifAnotZero` falls into `sub_D1A6` (CR/LF, X = 5).
 - **2026-12-06: flight message line, core engine.** `SetPrnMsgOnVS`
   (after the view title / on menu screens), `PrnMsgOnVS`,
   `SetMsg4PrnViewScr` / `SetMsgColNum` (= `loc_D4B8`),
@@ -25,8 +38,7 @@ algorithm notes).
   "Fuel Scoops Destroyed"), GoJump C0h "Hyperspace -- <name>" (21 frames,
   col 5) and C1h "Hyperspace Range ?" (col 6). The damage print moves the
   cursor 3 columns right unless nMsgDamage = 73h (Z80 `inc (A80D)` x3;
-  A80D taken as `CrdXPrnSymbol` by meaning -- our byte count put it in
-  `AdrFunctions`, confirm in Emu80). `SetSecondaryMsg` (odd blink
+  A80D = `CrdXPrnSymbol`, confirmed in Emu80: D4D1 `ld (A80D), hl`). `SetSecondaryMsg` (odd blink
   frames): "Energy Low" (bank 4 < 9Fh, cloak off), fuel scooping (+1 fuel
   and "Fuel Scoops On" per message cycle; checked 40 -> 42 in 20 frames),
   docking computer (`AutoDocking`, never set yet), the mission timer
@@ -597,6 +609,14 @@ Spectrum `AddNormalCrd` (X,Y,Z) for the same faces: 0:(0,16,251) 1:(-7,12,255)
   cyan (ZX white), magenta (ZX red). Choices: colour 3 = yellow with green
   shown as cyan, or patterns (filled/outline) instead of colours. Missiles
   also need missile handling and a capture with their values.
+- **TODO: danger indicator in `SetPrnMsgOnVS` (message plan step 4).**
+  The Z80 calls `PrintIndDanger` every frame right after
+  `PrnCountdownJump` (views and menu screens); here it is a stub in ELCOD3
+  (UI overlay), not called in flight. Move it to core (or ELCOD5 under
+  `BANKHUD`), call it from `SetPrnMsgOnVS`, and draw it over the old
+  picture on menu screens (overwrite, not XOR). The drawing itself waits
+  for the HUD phase 3 colour choice above. Plan:
+  `docs/Flight-Message-Line-Plan.md`.
 - **TODO: real key state for flight controls.** The Neon keyboard only
   delivers characters (first auto-repeat after a pause, then repeats), not
   key up/down, while the Z80 `KeyCtrl_Move` needs "held this 50 Hz tick".

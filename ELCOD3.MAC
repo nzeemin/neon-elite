@@ -2001,7 +2001,8 @@ PrnMsgSPifNZ:				; R0 = flag; inline .WORD = msg code; print iff R0<>0
 	TST	R0
 	BEQ	1$			; flag 0 -> skip
 	MOV	R1, R0
-	JMP	PrintMessage1_A		; print message (tail)
+	CALL	PrintMessage1_A		; print message
+	JMP	subD1A6			; Z80 falls into sub_D1A6: CR/LF, X = 5
 1$:	RETURN
 
 PrintMessageA:				; R0 = msg: print ':' at X=21., then msg + CR/LF

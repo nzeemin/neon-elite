@@ -3865,7 +3865,7 @@ msgCrdX:	.BYTE	0		; text column of the message
 msgNumber:	.BYTE	0		; message number (FDh damage, E2h bounty)
 nMsgDamage:	.BYTE	365		; group-1 message: the destroyed device
 msgTimePause:	.BYTE	0		; Z80 msgTimePause: frames between mission messages
-AutoDocking:	.BYTE	0		; Z80 AutoDocking: docking computer on [GROW] never set
+AutoDocking:	.BYTE	0		; Z80 AutoDocking: 1 = docking computer on (key C)
 	.EVEN
 LastBonusCash:	.WORD	0		; bounty of the last kill (price, 0.1 Cr)
 PlayerPirate:	.BYTE	0
@@ -4008,8 +4008,12 @@ FMKey:	TSTB	@#177560		; read every pending key (raw: a lone
 	BANK3D
 	BR	FMKey
 10$:	CMP	R0, #'E			; E: ECM (ControlKey3 bit 4)
-	BNE	11$
+	BNE	101$
 	BISB	#20, ControlKey3
+	BR	FMKey
+101$:	CMP	R0, #'C			; C: docking computer (ControlKey3 bit 7)
+	BNE	11$
+	BISB	#200, ControlKey3
 	BR	FMKey
 11$:	MOV	#FMKeys, R2		; held keys: (re)start the hold
 	CLR	R3
@@ -4081,10 +4085,27 @@ FMHold:	CLR	R1			; ControlKeyMove bits held this frame
 	BANK3D
 FMNext:	TSTB	PlayerGameOver		; loc_732B: the player was destroyed
 	BNE	FMGameOver
+	TSTB	InFreeSpace		; GameMain: no GoDocking between systems
+	BNE	1$
 	TSTB	JumpKeyFlg		; GoDocking: byte_7C39 <> 0 -> ret (H was
 	BNE	1$			; pressed; ManualDocking waits, as on the ZX)
 	TSTB	ManualDocking		; GoDocking (next frame in the Z80, nothing
 	BNE	FMDock			; runs in between): CollisionWithObj docked
+	BITB	#200, ControlKey3	; loc_70CF: key C, taken and cleared
+	BEQ	1$
+	BICB	#200, ControlKey3
+	TSTB	CoriolisNear		; the station near (compass)
+	BEQ	1$
+	TSTB	PilotDocComputer	; fitted
+	BEQ	1$
+	TSTB	IndDanger		; in flight
+	BEQ	1$
+	TSTB	JumpDocking		; no hyperjump pending
+	BNE	1$
+	BITB	#4, ZSlots+33.		; byte_6069 bit 2: the station hostile
+	BNE	1$
+	MOVB	#1, AutoDocking		; "Docking Computer On" in the tunnel
+	BR	FMEsc			; loc_70FB
 1$:	JMP	FMKey
 FMDock:	CLRB	ManualDocking		; GoDocking: xor a, ld (ManualDocking),a,
 	BR	FMEsc			; jr loc_70FB
@@ -4144,8 +4165,9 @@ FMGameOver:
 FMGOCnt: .WORD	0
 FMGOScr: .BYTE	0
 	.EVEN
-; FMEsc: Esc docks at once (a shortcut until the docking computer); also
-; the docking after CollisionWithObj (FMDock).
+; FMEsc: Esc docks at once (a test shortcut); also the docking after
+; CollisionWithObj (FMDock) and the docking computer (key C, FMNext).
+; Not ported: NewJumpDockingCrdObj (docs/Docking-Computer-Plan.md).
 FMEsc:	CMPB	WhatOnScreen, #4	; GoDocking loc_70FB: front view,
 	BLO	1$			; PrnCocpit_Ifn (cockpit after a menu)
 	CLRB	WhatOnScreen
@@ -4223,8 +4245,8 @@ SetMsgColNum:				; Z80 loc_D4B8: column and number only
 ; then message FDh, E2h = the bounty LastBonusCash (price format) then
 ; message E2h. The damage branch first moves the cursor 3 columns right
 ; (Z80 inc (A80D) x3) unless nMsgDamage = 73h (the long "Docking
-; Computers"); A80D taken as CrdXPrnSymbol by meaning (our byte count of
-; elite.asm put it in AdrFunctions -- confirm in Emu80).
+; Computers"); A80D = CrdXPrnSymbol (Emu80: PrnMsgOnVS at D4D1 does
+; ld (A80D), hl with l = msgCrdX, h = 0Eh).
 PrnMsgOnVS:
 	CLR	R0
 	BISB	msgTimeLife, R0
@@ -4563,12 +4585,12 @@ FMHolds: .BYTE	0, 0, 0, 0, 0, 0, 0
 ; LaunchState -- Z80 BeginLaunch + InitVarLaunch up to the tunnel (the
 ; cockpit, the tunnel with its 11 CalcCrdSunPlanet frames, DockTunTail, and
 ; LaunchEnd = InitSpeedAngle follow in Cmd_1_Launch), minus the sound.
-; Not ported (no variables yet): BlockControl, Missile1,
-; AutoDocking, PrintMissiles.
+; Not ported (no variables yet): BlockControl, Missile1, PrintMissiles.
 ; Destroys R0-R5.
 LaunchState:
 	MOVB	#4, IndDanger
 	CLRB	ManualDocking
+	CLRB	AutoDocking		; InitVarLaunch
 	CLRB	WhatOnScreen
 	CLRB	JDriveCoriolis
 	CLRB	CloakingDeviceOn
