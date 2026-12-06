@@ -468,15 +468,7 @@ PrintSymbol8x8:
 ; Calculate R3 = screen address of the cell top scan-line
 	CLR	R3
 	BISB	CrdYPrnSymbol, R3	; R3 = CrdY (text row)
-	ASL	R3
-	ASL	R3
-	ASL	R3
-	ASL	R3
-	ASL	R3
-	ASL	R3			; * 64.
-	ASL	R3
-	ASL	R3
-	ASL	R3			; R3 = CrdY * 64. * 8.
+	MUL	#<SCRSTRD*8.>, R3	; R3 = CrdY * SCRSTRD * 8.
 	MMODE5				; Set memory mode 5
 	ADD	#SCRTOP, R3		; + game screen origin
 	MOVB	CrdXPrnSymbol, R0	; R0 = CrdX (column)
@@ -797,6 +789,7 @@ PixelWordMask:
 PIXEL:	MOV	R1, R3			; Y
 	MUL	#SCRSTRD, R3
 	ADD	#SCRTOP, R3
+	MOV	R3, PixRow		; row start (the circle engine's Z80 ld l, col)
 	MOV	R0, R1
 	BIC	#7, R1			; clear low 3 bits -> multiple of 8
 	ASR	R1
@@ -806,6 +799,7 @@ PIXEL:	MOV	R1, R3			; Y
 	ASL	R0			; *2: byte offset into word-sized table
 	MOV	PixelWordMask(R0), R0	; word mask to print
 	RETURN
+PixRow:	.WORD	0		; PIXEL: address of x 0 in the last row
 
 ;------------------------------------------------------------------------------
 ; Circle drawing procedures and variables
@@ -1190,7 +1184,7 @@ ClipBothHalf:
 	CALL	PIXEL			; R3 = right word, R0 = its pixel mask
 	MOV	R0, R1			; right mask (Z80 c)
 	MOV	R3, R2
-	BIC	#77, R2			; row start (rows are 64 bytes, aligned)
+	MOV	PixRow, R2		; row start (Z80 ld l: rows were 64-byte aligned)
 	ADD	ZC_LCol2, R2		; left word: column 1 (map: 0) (Z80 e)
 	MOV	#1, R4			; left mask: leftmost pixel (Z80 b = 80h)
 	TST	FillCircle		; CalcAddr_lrClip2 filled: c = 0, b = FFh
@@ -1691,8 +1685,7 @@ L7EE5:	CALL	SwapAF			; ZC_Cin := old AF' carry
 	SUB	CircleDeltaY, R0
 	BIC	#177400, R0
 	CALL	CalcLeftAddrCircle	; R2/R4 = left point
-	MOV	R2, R3			; PrnCircle_Clip_2: right edge x = 247
-	BIC	#77, R3
+	MOV	PixRow, R3			; PrnCircle_Clip_2: right edge x = 247
 	ADD	ZC_RCol2, R3
 	MOV	#040000, R1
 	BR	L7F3E
@@ -1705,8 +1698,7 @@ L7F30:	MOV	CircleDeltaY, R1	; x = deltaY + 80h - b
 	MOV	R1, R0
 	MOV	CircleDrawY, R1
 	CALL	CalcRightAddrCircle	; R3/R1 = right point
-	MOV	R3, R2			; PrnCircle_Clip_3: left edge x = 8
-	BIC	#77, R2
+	MOV	PixRow, R2			; PrnCircle_Clip_3: left edge x = 8
 	ADD	#2, R2
 	MOV	#1, R4
 	BIT	#2, CircleFlg
@@ -1770,8 +1762,7 @@ CalcAddrrClip:
 	BIC	#177400, R0
 	MOV	CircleCrdYprn, R1
 	CALL	CalcLeftAddrCircle
-	MOV	R2, R3
-	BIC	#77, R3
+	MOV	PixRow, R3		; row start
 	TST	FillCircle
 	BNE	1$
 	ADD	#76, R3			; filled: l = column 31 (or 1Fh, not patched), c = 0
@@ -1793,8 +1784,7 @@ CalcAddrlClip:
 	BIC	#177400, R0
 	MOV	CircleCrdYprn, R1
 	CALL	CalcRightAddrCircle
-	MOV	R3, R2
-	BIC	#77, R2
+	MOV	PixRow, R2		; row start
 	ADD	ZC_LCol2, R2
 	MOV	#1, R4
 	TST	FillCircle
@@ -2463,8 +2453,11 @@ TunnelClear:
 	CALL	BufOn
 	MMODE5
 	MOV	#SCRTOP, R3
-	MOV	#<128.*32.>, R2
-1$:	CLR	(R3)+
+	MOV	#128., R2		; view rows 0-127, x 0..255 (margins stay 0)
+1$:	.REPT	32.
+	CLR	(R3)+
+	.ENDR
+	ADD	#<SCRSTRD-64.>, R3
 	SOB	R2, 1$
 	MOV	#<SCRTOP+2>, R3		; rows 0 and 127, columns 1..30 (x 8..247)
 	MOV	#<SCRTOP+<127.*SCRSTRD>+2>, R4
@@ -2510,37 +2503,50 @@ BufOff:	TST	BufFlg
 
 ; CopyBuf2Screen -- view rows 0-127 from the buffer to the screen, then
 ; BufOff (no-op when the buffer is off). Only UR5/UR6 are free (UR4 must
-; not be remapped), so in two parts, buffer at UR5 and screen at UR6:
-; rows 0-119 lie in the first 8K (121000..), rows 120-127 at the start of
-; the second (120000..). Destroys R0-R2.
-VBROWS1 = <140000-SCRTOP>/SCRSTRD	; view rows in the first 8K (120.)
+; not be remapped), so in two parts, buffer at UR5 and screen at UR6. The
+; rows (margins included) are copied as one byte range split exactly at
+; the 8K boundary (with stride 80 it falls inside view row 94).
+; Destroys R0-R2.
+CBVBEG = SCRTOP-VIEWX			; view row 0, x -32
+CBVEND = CBVBEG+<128.*SCRSTRD>		; after view row 127
+.IIF GT CBVBEG-140000, .error ; CopyBuf2Screen: view must start in the first 8K
+.IIF LT CBVEND-140000, .error ; CopyBuf2Screen: ... and end in the second
 CopyBuf2Screen:
 	TST	BufFlg
 	BEQ	9$
 	MOV	SCR2U5, @#161232	; buffer, first 8K
 	MOV	FRNUR5, @#161234	; screen, first 8K
-	MOV	#SCRTOP, R0
-	MOV	#<SCRTOP+20000>, R1
-	MOV	#VBROWS1, R2
-	CALL	CB2SRows
+	MOV	#CBVBEG, R0
+	MOV	#<CBVBEG+20000>, R1
+	MOV	#<<140000-CBVBEG>/2>, R2
+	CALL	CB2SWords
 	MOV	SCR2U6, @#161232	; second 8K
 	MOV	FRNUR6, @#161234
 	MOV	#120000, R0
 	MOV	#140000, R1
-	MOV	#<128.-VBROWS1>, R2
-	CALL	CB2SRows
+	MOV	#<<CBVEND-140000>/2>, R2
+	CALL	CB2SWords
 	MMODE1
 	CALL	BufOff
 9$:	RETURN
 
-; CB2SRows: copy R2 rows of 64 bytes from (R0) to (R1), one row per pass.
-CB2SRows:
-1$:	.REPT	32.
+; CB2SWords: copy R2 words from (R0) to (R1), 8 per pass (R2 = 8n + r).
+CB2SWords:
+	MOV	R2, -(SP)
+	BIC	#177770, (SP)		; r
+	ASR	R2
+	ASR	R2
+	ASR	R2			; n
+	BEQ	2$
+1$:	.REPT	8.
 	MOV	(R0)+, (R1)+
 	.ENDR
-	DEC	R2
-	BNE	1$
-	RETURN
+	SOB	R2, 1$
+2$:	MOV	(SP)+, R2
+	BEQ	4$
+3$:	MOV	(R0)+, (R1)+
+	SOB	R2, 3$
+4$:	RETURN
 
 TunDepthInit:
 	.BYTE	036, 041, 043, 046, 050, 053, 055, 060
@@ -3986,6 +3992,7 @@ FMHold:	CLR	R1			; ControlKeyMove bits held this frame
 	BANKHUD				; HUD overlay (ELCOD5)
 	CALL	PrintObjScaner
 	CALL	UpdateAllIndicators
+	CALL	Damage2Pilot		; Process_MissBombEPod falls into it (core)
 	CALL	PrintCompass		; loc_732B
 	BANK3D
 	BR	FMNext
@@ -5401,10 +5408,13 @@ AddFoundCargo:
 	RETURN
 
 ;==============================================================================
-; Damage2Pilot -- Z80 Damage2Pilot (A572), called by GameMain (loc_72D2) on
-; the menu-screen path only (WhatOnScreen >= 4, IndDanger <> 0), after
-; MoveAllObjects / Process_LaserECM, as in the Z80 (the view path loc_72FD
-; has no call). Energy unit recharge, then this frame's damage bytes
+; Damage2Pilot -- Z80 Damage2Pilot (A572), run every flight frame: on the
+; menu-screen path GameMain calls it (after MoveAllObjects /
+; Process_LaserECM); on the view path Process_MissBombEPod falls into it
+; after UpdateAllIndicators (IDA lists no xref for the fall-through; Emu80,
+; Fight-Front SNA: hit in the front view, return 732B, ShieldFront -7).
+; Process_MissBombEPod itself (missiles, escape pod, energy bomb,
+; ControlKey3 and 91h) is not ported. Energy unit recharge, then this frame's damage bytes
 ; (DamageFrontShield / DamageRearShield / DamageEnergyUnit, cleared by
 ; ObjMoveAll) come off the shields and the energy banks. IndDanger = 63h
 ; while bank 4 is not full. Not ported: SetIndStation (called before it).

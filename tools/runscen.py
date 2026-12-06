@@ -15,7 +15,8 @@ from PIL import Image                # noqa: E402
 MAC = os.path.join(ROOT, 'ELCODT.MAC')
 PASS_PNG = os.path.join(HERE, 'scen_pass.png')
 # Result screen region holding the three numbers (PNG pixels): x0,y0,x1,y1
-RESULT_BOX = (320, 76, 480, 102)
+RESULT_BOX = (scencmp.NEON_X0, scencmp.NEON_Y0 - 4,
+              scencmp.NEON_X0 + 160, scencmp.NEON_Y0 + 22)
 DBG = os.path.join(ROOT, 'x-neonbtl-debugger')
 
 

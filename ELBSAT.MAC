@@ -12,10 +12,10 @@
 ; ------ PlotPixel: R1 = Y (0..191), R2 = X (0..255); colour 1 ----------
 ; Game row Y = screen area row Y+8 (as SCRTOP in ELCOD1.MAC). Clobbers R0,
 ; R3.
-SATTOP = SCREEN+<8.*64.>
+SATTOP = SCREEN+<VIEWY*SCRSTR>+VIEWX
 PlotPixel:
 	MOV	R1, R3
-	ASH	#6, R3			; Y * 64 bytes per row
+	MUL	#SCRSTR, R3		; Y * bytes per row
 	ADD	#SATTOP, R3
 	MOV	R2, R0
 	ASR	R0
@@ -31,10 +31,10 @@ SatMask: .WORD	000001,000004,000020,000100,000400,002000,010000,040000
 
 ; ELBOOT assembles with 6-character symbols: keep names unique in 6 chars.
 
-; ------ Clear the screen area (SCREEN, 208 rows) -------------
+; ------ Clear the screen area (SCREEN, SCRHEI rows) ----------
 SatClear:
 	MOV	#SCREEN, R0
-	MOV	#<SCRHEI*32.>, R1
+	MOV	#<SCRHEI*SCRSTR/2>, R1
 1$:	CLR	(R0)+
 	SOB	R1, 1$
 	RETURN

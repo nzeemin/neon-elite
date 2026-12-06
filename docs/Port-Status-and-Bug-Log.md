@@ -13,13 +13,12 @@ algorithm notes).
 - **2026-12-06: shield damage and energy.** Literal ports in ELCOD2:
   `Damage2Pilot` (Z80 A572), `DecEnergyPlayer`, `DecEnergyShieldFR`,
   `HeavyDamage`, `SetFuelZero`, `EnergyRecovery`, new `IntensityDamage`.
-  Called as in the Z80: GameMain calls `Damage2Pilot` only on the
-  menu-screen path (WhatOnScreen >= 4, after MoveAllObjects /
-  Process_LaserECM); the view path `loc_72FD` has no call (IDA xref: only
-  GameMain+61), so in a flight view the damage bytes are cleared by the next
-  `ObjMoveAll` without effect -- consistent with the ZX Fight frames (bars
-  never change), but worth an Emu80 check (breakpoint on A572 in the front
-  view under fire). `HeavyDamage` maps the Z80 save-layout index to the Neon
+  Called every flight frame as in the Z80: GameMain calls `Damage2Pilot`
+  on the menu-screen path (after MoveAllObjects / Process_LaserECM), and on
+  the view path `Process_MissBombEPod` falls into it (after
+  UpdateAllIndicators, before PrintCompass) -- IDA lists no xref for the
+  fall-through, so it first looked menu-only. Emu80, Fight-Front SNA: hit in
+  the front view (return 732B), front shield damage 7. `HeavyDamage` `HeavyDamage` maps the Z80 save-layout index to the Neon
   variables (table `HDEquip`; cargo = `PilotCargo` + n-5); no escape pod
   byte on the Neon; messages, `SetAtrCocpitDevice`, `NoFuel`, the
   `msgNumber` = FDh check and `SetIndStation` not ported. Headless:

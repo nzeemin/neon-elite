@@ -2,12 +2,18 @@
 from PIL import Image
 
 X0, Y0, X1, Y1 = 9, 1, 246, 126      # view box inside the ZX 256x192 crop
+# PNG position of game pixel (0, 0) in a debugger screenshot (832x600,
+# 2x2 PNG pixels per Neon pixel; window columns are 16 px):
+# x = 2 * (16 * WINLFT + 4 * VIEWX), y = 2 * (WINTOP + VIEWY)
+# (ELBOOT.MAC, ELCOD1.MAC).
+NEON_X0 = 2 * (16 * 5 + 4 * 2)
+NEON_Y0 = 2 * (36 + 20)
 
 
 def neon_pts(path, x0=284, y0=66, x1=794):
     im = Image.open(path).convert('RGB')
     P = set()
-    for py in range(y0, 478):
+    for py in range(y0, 600):
         for px in range(x0, x1):
             r, g, b = im.getpixel((px, py))
             if g > 100:   # ship lines are cyan/green; background pure blue
@@ -16,7 +22,7 @@ def neon_pts(path, x0=284, y0=66, x1=794):
 
 
 def neon_view(path):
-    N = {(x, y - 7) for x, y in neon_pts(path, x0=320, x1=832)}
+    N = neon_pts(path, x0=NEON_X0, y0=NEON_Y0, x1=NEON_X0 + 512)
     return {p for p in N if Y0 <= p[1] <= Y1 and X0 <= p[0] <= X1}
 
 
@@ -92,7 +98,7 @@ def hud_compare(neon_png, zx_png, rects=(), unmask=()):
             if any(in_rect((x, y), r) for r in masks):
                 continue
             a = _zx_class(zx.getpixel((x, y)))
-            b = _neon_class(ne.getpixel((320 + 2 * x, 80 + 2 * y)))
+            b = _neon_class(ne.getpixel((NEON_X0 + 2 * x, NEON_Y0 + 2 * y)))
             if a != b:
                 d.append((x, y, a, b))
     return d

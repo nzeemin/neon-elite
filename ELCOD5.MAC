@@ -8,6 +8,9 @@
 
 .INCLUDE /ELHUD.MAC/
 
+HUDPW = 64.			; HUDPIC bytes per row (256 px), screen: SCRSTRD
+.IIF NE HUDPW-64., .error ; DrawHUD copies 32 words per row
+
 ;==============================================================================
 ; SCANNER (radar) -- port of Z80 PrintObjScaner (elite.asm:9324) and
 ; CopyScaner2Scr. Drawn straight onto the screen after the view (GameMain:
@@ -184,13 +187,13 @@ CopyScaner2Scr:
 	SOB	R3, 3$
 	ADD	#SCRSTRD, R1
 	SOB	R2, 2$
-	MOV	#<HUDPIC+<9.*SCRSTRD>+<9.*2>>, R0	; picture row 144-135
+	MOV	#<HUDPIC+<9.*HUDPW>+<9.*2>>, R0	; picture row 144-135
 	MOV	#<SCRTOP+<144.*SCRSTRD>+<9.*2>>, R1
 	MOV	#48., R2
 4$:	MOV	#13., R3
 5$:	MOV	(R0)+, (R1)+
 	SOB	R3, 5$
-	ADD	#<SCRSTRD-26.>, R0
+	ADD	#<HUDPW-26.>, R0
 	ADD	#<SCRSTRD-26.>, R1
 	SOB	R2, 4$
 	MMODE1
@@ -217,8 +220,11 @@ DrawHUD:
 	MOV	@#SCRUR6, @#161234	; screen 140000-157777
 	MOV	#HUDPIC, R0
 	MOV	#HUDDST, R1
-	MOV	#<57.*32.>, R2
-1$:	MOV	(R0)+, (R1)+
+	MOV	#57., R2
+1$:	.REPT	32.			; HUDPW = 64 bytes
+	MOV	(R0)+, (R1)+
+	.ENDR
+	ADD	#<SCRSTRD-HUDPW>, R1
 	SOB	R2, 1$
 	MMODE1
 	JMP	IndForce		; redraw every indicator next update
@@ -693,6 +699,7 @@ ZXWord:	MOV	R1, -(SP)
 ; empty compass (DataCompass, 24 rows x 3 bytes at ZX 5035h = row 136,
 ; column 21) over its picture, then the 4-row pointer (2 bytes) ORed at
 ; ZX 5156h (row 145, column 22) moved by CompasPointerCrdY rows and
+
 ; CompasPointerCrdX pixels. Colour 1 (ZX attribute 07). Destroys R0-R5.
 CMPBASE = SCRTOP+<145.*SCRSTRD>+<22.*2>
 .IIF LT SCRTOP+<136.*SCRSTRD>-140000, .error ; compass rows must lie in UR6
@@ -706,7 +713,7 @@ RenewCompass:
 	MOV	R0, R1
 	BIC	#177600, R1
 	BEQ	3$
-	ASH	#6, R1			; rows * 64
+	MUL	#SCRSTRD, R1		; rows * stride
 	TSTB	R0
 	BMI	2$
 	NEG	R1			; bit 7 = 0: up

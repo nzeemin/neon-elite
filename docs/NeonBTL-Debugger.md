@@ -50,12 +50,16 @@ printf 'diskfd0 attach System.dsk\ncf1200\nscreen boot.png\nq\n' \
 
 ## Comparing a frame with the Spectrum
 
-- Neon screenshot (832x600): one Neon pixel = 2x2 PNG pixels. With
-  `WINLFT = 10` (ELBOOT.MAC) the Spectrum paper pixel (x,y) is
-  ((px-320)/2, (py-66)/2 - 7), so (0,0) is at PNG (320,80); the whole
-  256-pixel width is visible (PNG 320..831). This is the mapping the
-  intro/tunnel/circle compare scripts used. (Before WINLFT changed from 9
-  the origin was PNG x 284 and the right edge was cut off.) Line pixels have green > 100; background is pure blue.
+- Neon screenshot (832x600): one Neon pixel = 2x2 PNG pixels. Since the
+  2026-12-06 screen change (stride 68, `WINLFT = 5`, `WINTOP = 36`,
+  `VIEWX = 2`, `VIEWY = 20`) the Spectrum paper pixel (x,y) is
+  ((px-176)/2, (py-112)/2), i.e. (0,0) is at PNG (176,112) =
+  (2*(16*WINLFT+4*VIEWX), 2*(WINTOP+VIEWY)) (`NEON_X0`/`NEON_Y0` in
+  `tools/scencmp.py`). the 320-px area is
+  PNG 96..~730 (the window shows up to Neon px ~365, the last few margin
+  pixels are hidden). Before: `WINLFT = 10`, origin PNG (320,80) -- older
+  compare scripts in scratch folders still use 320. Line pixels have
+  green > 100; the background is black.
 - For numbers rather than pictures: break at `WTKEY` (`b2170U` as of 2026-12-06;
   check `ELCOD1.LST`), `memsave`, and decode with the USER map
   (UR0..UR6 = 340,400,...,640; physical = UR*256 + offset). Resolve label

@@ -1,9 +1,14 @@
 	.TITLE	ELBOOT
 	.MCALL	.SETTOP, .EXIT, .LOOKUP, .READW, .CLOSE
 
-WINTOP = 32.		; Window top row
-WINLFT = 10.		; Window left column
-SCRHEI = 208.
+WINTOP = 36.		; Window top row
+WINLFT = 5		; Window left column (16 px each; 26 = 416 px visible):
+			; 17 columns = 272 px (centre would be 4.5)
+SCRHEI = 240.		; area rows (ELCOD1 SCRHEI): 16384 / 68
+SCRSTR = 68.		; area bytes per row (ELCOD1 SCRSTRD)
+VIEWX = 2		; game picture offset in a row (ELCOD1 VIEWX)
+VIEWY = 20.		; game picture top row in the area (ELCOD1 VIEWY)
+.IIF GT SCRHEI*SCRSTR-40000, .error ; the area must fit 16K
 
 SCREEN = 100000
 
@@ -215,14 +220,14 @@ STBOOT:
 AREA:	.WORD	46		; ARCRE command
 	.WORD	SCREEN		; Window buffer address
 	.WORD	SCRHEI		; YSize
-	.WORD	64.		; XSize
+	.WORD	SCRSTR		; XSize (bytes)
 	.WORD	1+140000	; VM2 + PL3
 VIEW:	.WORD	4		; VWCRE command
 	.WORD	0		; View ID
 	.WORD	0		; Area ID
 	.WORD	4,0		; Vert/horz offset
 	.WORD	WINTOP,<WINTOP+SCRHEI-1>	; Top/bottom row
-	.WORD	WINLFT,<WINLFT+18.>		; Left/right columns
+	.WORD	WINLFT,<WINLFT+17.>		; Left/right columns
 	.BYTE	1,2		; X/Y scale
 
 BTUR4:	.WORD	0		; Original UR4 value (ELBOOT only: ARCRE maps the screen
