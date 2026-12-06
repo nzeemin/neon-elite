@@ -22,7 +22,9 @@ algorithm notes).
   in `FMEsc`): the sun relative to the station, kept for the next launch;
   Emu80 capture (dock right after launch) SunCrd 27 08 01 2A 4D 8F 86 8B
   85 + station Z 8002 -> 27 08 01 2A 4C 8F 86 88 85, the Neon gives the
-  same bytes. Not ported: buying the computer. Fixed on the way: Pilot Info ran
+  same bytes. The Esc docking shortcut is removed; refusals checked
+  headless (no computer, station far, hostile, hyperjump countdown). Not
+  ported: buying the computer. Fixed on the way: Pilot Info ran
   the equipment together ("Docking Computersfront Pulse Laser") --
   `PrnMsgSPifNZ` returned after the name, the Z80
   `PrintMessage_SP_ifAnotZero` falls into `sub_D1A6` (CR/LF, X = 5).

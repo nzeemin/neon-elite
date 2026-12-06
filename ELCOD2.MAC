@@ -3919,7 +3919,7 @@ JumpCounter:	.WORD	0		; Z80 JumpCounter: jumps outside galaxy 1
 ; Cmd_1_Launch -- Z80 LaunchDocking / BeginLaunch (key 1 while docked,
 ; sub_8E95): state, cockpit, the launch tunnel (DockTunnel 17 + 36 frames,
 ; DockTunTail 11 frames with the sun and planet), then the flight loop
-; until Esc.
+; until docking or Game Over.
 Cmd_1_Launch:
 	TSTB	InFreeSpace		; LaunchDocking: ret nz
 	BNE	9$
@@ -3939,21 +3939,22 @@ Cmd_1_Launch:
 9$:	RETURN
 
 ; FlightMain -- the in-flight branch of the Z80 GameMain (IndDanger <> 0),
-; one pass per frame until Esc:
+; one pass per frame until docking (FMEsc) or Game Over:
 ;   keys (sub_8E95 / KeyCtrl_Move, see below), CalcAngSpeed4Prn,
 ;   CalcCrdSunPlanet, CalcCrdCoriolis; in a view (WhatOnScreen 0-3):
 ;   ClearScrBuffer, PrnSunPlanet, MoveAllObjects, Process_LaserECM;
 ;   on a menu screen (4+) the objects move but nothing is drawn.
 ; Keys: N/M roll, S/X pitch, Space faster, / slower, A fire, E ECM;
 ; 1-4 front/rear/left/right view; I, O, P, K, L, Enter the info screens
-; (S/X/N/M/D/B move the cursor on the maps). Esc docks at once (test
-; convenience until GoDocking is ported): front view, the docking tunnel
-; (BeginDocking), IndDanger = 0, Pilot Info.
+; (S/X/N/M/D/B move the cursor on the maps), C docking computer, H
+; hyperjump. Docking (FMNext: GoDocking) goes through FMEsc: front view,
+; NewJumpDockingCrdObj, the docking tunnel (BeginDocking), IndDanger = 0,
+; Pilot Info.
 ; The keyboard delivers characters, not key up/down, and a held key repeats
 ; only after a pause, so each flight key counts as held for FLHOLD frames
 ; after its last character (TODO: real key state, Port-Status open items).
 ; KeyCtrl_Move runs FLTICK times per frame (the Z80 runs it at 50 Hz).
-; Not ported here: the docking computer, Use_J_Drive, messages, explosions
+; Not ported here: Use_J_Drive, explosions
 ; (collisions with the player: ObjMoveAll; Game Over: FMGameOver).
 FLTICK = 2
 FLHOLD = 6
@@ -3962,10 +3963,7 @@ FMKey:	TSTB	@#177560		; read every pending key (raw: a lone
 	BPL	FMHold			; Esc must not block)
 	MOVB	@#177562, R0
 	BIC	#177400, R0
-	CMP	R0, #33
-	BNE	1$
-	JMP	FMEsc
-1$:	CMP	R0, #140
+	CMP	R0, #140
 	BLO	2$
 	SUB	#40, R0			; lower case -> upper case
 2$:	CMP	R0, #'1			; 1-4: view
@@ -4165,8 +4163,9 @@ FMGameOver:
 FMGOCnt: .WORD	0
 FMGOScr: .BYTE	0
 	.EVEN
-; FMEsc: Esc docks at once (a test shortcut); also the docking after
-; CollisionWithObj (FMDock) and the docking computer (key C, FMNext).
+; FMEsc -- Z80 GoDocking loc_70FB: the docking after CollisionWithObj
+; (FMDock) and the docking computer (key C); both from FMNext. (The name
+; is from the old Esc test shortcut, removed 2026-12-06.)
 FMEsc:	CMPB	WhatOnScreen, #4	; GoDocking loc_70FB: front view,
 	BLO	1$			; PrnCocpit_Ifn (cockpit after a menu)
 	CLRB	WhatOnScreen
