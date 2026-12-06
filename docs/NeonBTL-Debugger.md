@@ -56,8 +56,8 @@ printf 'diskfd0 attach System.dsk\ncf1200\nscreen boot.png\nq\n' \
   256-pixel width is visible (PNG 320..831). This is the mapping the
   intro/tunnel/circle compare scripts used. (Before WINLFT changed from 9
   the origin was PNG x 284 and the right edge was cut off.) Line pixels have green > 100; background is pure blue.
-- For numbers rather than pictures: break at `WTKEY` (`b2132U`, fixed
-  address in `ELCOD1`), `memsave`, and decode with the USER map
+- For numbers rather than pictures: break at `WTKEY` (`b2170U` as of 2026-12-06;
+  check `ELCOD1.LST`), `memsave`, and decode with the USER map
   (UR0..UR6 = 340,400,...,640; physical = UR*256 + offset). Resolve label
   addresses from `ELCOD1.lst` -- they move on every rebuild.
 

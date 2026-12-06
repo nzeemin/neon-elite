@@ -10,6 +10,22 @@ algorithm notes).
 
 ## Where things stand
 
+- **2026-12-06: shield damage and energy.** Literal ports in ELCOD2:
+  `Damage2Pilot` (Z80 A572), `DecEnergyPlayer`, `DecEnergyShieldFR`,
+  `HeavyDamage`, `SetFuelZero`, `EnergyRecovery`, new `IntensityDamage`.
+  Called as in the Z80: GameMain calls `Damage2Pilot` only on the
+  menu-screen path (WhatOnScreen >= 4, after MoveAllObjects /
+  Process_LaserECM); the view path `loc_72FD` has no call (IDA xref: only
+  GameMain+61), so in a flight view the damage bytes are cleared by the next
+  `ObjMoveAll` without effect -- consistent with the ZX Fight frames (bars
+  never change), but worth an Emu80 check (breakpoint on A572 in the front
+  view under fire). `HeavyDamage` maps the Z80 save-layout index to the Neon
+  variables (table `HDEquip`; cargo = `PilotCargo` + n-5); no escape pod
+  byte on the Neon; messages, `SetAtrCocpitDevice`, `NoFuel`, the
+  `msgNumber` = FDh check and `SetIndStation` not ported. Headless:
+  WhatOnScreen poked to 5 in flight, DamageFrontShield = 30h at
+  `Damage2Pilot`: ShieldFront A0 -> 0, bank 1 A0 -> 70h, next frame 71h.
+
 - **2026-12-05: docking at the station gate.** `CollisionWithObj` sets
   `ManualDocking` (Z80 `DA15`); `FlightMain` (`FMNext`, Z80 `GoDocking`)
   clears it and runs the docking sequence (`FMDock` -> the `FMEsc` code:
@@ -55,7 +71,7 @@ algorithm notes).
   sets `PlayerGameOver` 0F (the game-over loop; else the debris at the
   player would be rammed). `runscen.py` skips pictures for frames with no
   ZX screenshot; `tools/scen_pass.png` regenerated for the new palette.
-  Not hooked up yet: shield damage (`Damage2Pilot`); `PilotFreeCargo` is 0 (the
+  Shield damage: see `Damage2Pilot` above. `PilotFreeCargo` is 0 (the
   market does not keep it), so scooping rams.
 
 - **2026-12-05: radar (scanner) works.** `PrintObjScaner` +

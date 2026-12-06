@@ -3991,6 +3991,7 @@ FMHold:	CLR	R1			; ControlKeyMove bits held this frame
 	BR	FMNext
 6$:	CALL	ObjMoveAll		; menu screen: move only
 	CALL	ProcessLaserECM		; (returns at once: screen >= 4)
+	CALL	Damage2Pilot		; (IndDanger <> 0; SetIndStation not ported)
 	BANKHUD
 	CALL	PrintCompass		; (draws nothing: screen >= 4)
 	BANK3D
@@ -5398,6 +5399,175 @@ AddFoundCargo:
 	MOV	#377, R0
 5$:	MOVB	R0, PilotLegalStatus
 	RETURN
+
+;==============================================================================
+; Damage2Pilot -- Z80 Damage2Pilot (A572), called by GameMain (loc_72D2) on
+; the menu-screen path only (WhatOnScreen >= 4, IndDanger <> 0), after
+; MoveAllObjects / Process_LaserECM, as in the Z80 (the view path loc_72FD
+; has no call). Energy unit recharge, then this frame's damage bytes
+; (DamageFrontShield / DamageRearShield / DamageEnergyUnit, cleared by
+; ObjMoveAll) come off the shields and the energy banks. IndDanger = 63h
+; while bank 4 is not full. Not ported: SetIndStation (called before it).
+; Destroys R0-R5.
+;==============================================================================
+Damage2Pilot:
+	TSTB	IndDanger
+	BNE	1$
+	RETURN
+1$:	CMPB	ShieldUnit4, #240	; A0h: bank 4 full
+	BEQ	2$
+	MOVB	#143, IndDanger		; 63h
+2$:	CALL	EnergyRecovery
+	CLR	R0
+	BISB	DamageFrontShield, R0
+	MOV	#ShieldFront, R5
+	CALL	DecEnergyShieldFR
+	CLR	R0
+	BISB	DamageRearShield, R0
+	MOV	#ShieldRear, R5
+	CALL	DecEnergyShieldFR
+	CLR	R2
+	BISB	DamageEnergyUnit, R2	; c
+	TSTB	CloakingDeviceOn
+	BEQ	3$
+	INC	R2			; Z80 inc a: 8-bit wrap
+	BIC	#177400, R2
+3$:	MOV	#4, R1			; b
+					; fall into DecEnergyPlayer
+; DecEnergyPlayer -- Z80 DecEnergyPlayer (A5A6): energy = energy - b*c.
+; Each pass takes c off the current bank (ShieldUnit1 first); a bank that
+; goes below 0 is emptied and the next one takes the same pass (b is not
+; counted down); all four empty -> PlayerGameOver = 1.
+; In: R2 = c (0..255), R1 = b (>= 1). Destroys R0, R1, R3, R4.
+DecEnergyPlayer:
+	MOV	#ShieldUnit1, R3
+	MOV	#4, R4			; d
+1$:	CLR	R0
+	BISB	(R3), R0
+	SUB	R2, R0
+	BCC	2$
+	CLRB	(R3)
+	ADD	#2, R3			; next bank (indicator pairs)
+	DEC	R4
+	BNE	1$
+	MOVB	#1, PlayerGameOver
+	RETURN
+2$:	MOVB	R0, (R3)
+	SOB	R1, 1$
+	RETURN
+
+; DecEnergyShieldFR -- Z80 DecEnergyShieldFR (A5C0): damage c to one shield.
+; c = 0: IntensityDamage counts down. c >= 46h: HeavyDamage first. Then up
+; to 5 times shield -= c; when the shield runs out, it is set to 0 and the
+; remaining b-1 passes go to the energy banks (DecEnergyPlayer);
+; IntensityDamage += 5, and at >= 0Dh HeavyDamage again (fall-through).
+; In: R0 = c (0..255), R5 = shield address. Destroys R0-R5.
+DecEnergyShieldFR:
+	MOV	R0, R2			; c
+	BNE	1$
+	TSTB	IntensityDamage
+	BEQ	9$
+	DECB	IntensityDamage
+9$:	RETURN
+1$:	CMP	R0, #106		; 46h
+	BLO	2$
+	MOV	R2, -(SP)
+	MOV	R5, -(SP)
+	CALL	HeavyDamage
+	MOV	(SP)+, R5
+	MOV	(SP)+, R2
+2$:	MOV	#5, R1			; b
+3$:	CLR	R0
+	BISB	(R5), R0
+	SUB	R2, R0
+	BCS	4$
+	MOVB	R0, (R5)
+	SOB	R1, 3$
+	RETURN
+4$:	CLRB	(R5)
+	DEC	R1
+	BEQ	9$
+	CALL	DecEnergyPlayer
+	MOVB	IntensityDamage, R0
+	ADD	#5, R0
+	MOVB	R0, IntensityDamage
+	BIC	#177400, R0
+	CMP	R0, #15			; 0Dh
+	BLO	9$
+					; fall into HeavyDamage
+; HeavyDamage -- Z80 HeavyDamage (A5F0): heavy hit, destroys equipment or
+; cargo. n = (RndWord low byte rrca rrca) & 3Fh: 0 -> SetFuelZero, >= 11h
+; nothing; n-1 = 0..5 equipment, 6..15 one unit of cargo 2..11 (one free
+; hold unit more).
+; Deviations: the Z80 indexes from PilotECMSystem / PilotCash2+1 in its own
+; save layout; here HDEquip maps the index (ECM, fuel scoops, escape pod,
+; energy bomb, energy unit, docking computer) and the cargo index is
+; PilotCargo + n-1-4 (Z80 PilotCash2+1+a = PilotCargo+a-4). The Neon has no
+; escape pod byte (entry 0: nothing to destroy). Not ported: the msgNumber
+; = FDh check, the damage message (nMsgDamage 6Ch+n / CCh+n,
+; DestDeviceCargo bit 7) and SetAtrCocpitDevice. Destroys R0, R1.
+HeavyDamage:
+	CLR	R0
+	BISB	RndWord, R0
+	ASR	R0			; rrca rrca, and 3Fh
+	ASR	R0
+	BEQ	SetFuelZero
+	CMP	R0, #21			; 11h
+	BHIS	9$
+	DEC	R0
+	CMP	R0, #6
+	BHIS	2$
+	ASL	R0
+	MOV	HDEquip(R0), R1
+	BEQ	9$
+	TSTB	(R1)
+	BEQ	9$
+	CLRB	(R1)
+9$:	RETURN
+2$:	ADD	#PilotCargo-4, R0
+	TSTB	(R0)
+	BEQ	9$
+	DECB	(R0)
+	INCB	PilotFreeCargo
+	RETURN
+HDEquip:
+	.WORD	PilotECMSystem, PilotFuelScoops, 0
+	.WORD	PilotEnergyBomb, PilotEnergyUnit, PilotDocComputer
+
+; SetFuelZero -- Z80 SetFuelZero (D862): fuel 0, then SetPilotFuel (bar).
+; Not ported: NoFuel bit 7. Destroys R0, R1.
+SetFuelZero:
+	TSTB	PilotFuel
+	BEQ	1$
+	CLRB	PilotFuel
+	JMP	SetPilotFuel
+1$:	RETURN
+
+; EnergyRecovery -- Z80 EnergyRecovery (A63A): +1 to the first not full
+; bank, ShieldUnit4 down to ShieldUnit1; all full -> +1 to each not full
+; shield. Twice with an energy unit. Destroys R1, R3.
+EnergyRecovery:
+	TSTB	PilotEnergyUnit
+	BEQ	1$
+	CALL	1$
+1$:	MOV	#ShieldUnit4, R3
+	MOV	#4, R1
+2$:	CMPB	(R3), #240		; A0h
+	BEQ	3$
+	INCB	(R3)
+	RETURN
+3$:	SUB	#2, R3
+	SOB	R1, 2$
+	MOV	#ShieldFront, R3
+	CALL	4$
+	MOV	#ShieldRear, R3
+4$:	CMPB	(R3), #240
+	BEQ	5$
+	INCB	(R3)
+5$:	RETURN
+
+IntensityDamage: .BYTE	0		; Z80 IntensityDamage (A639)
+	.EVEN
 
 ; ProcessLaserECM -- Z80 Process_LaserECM (ED3F), called by GameMain after
 ; MoveAllObjects: the crosshair and player laser in a flight view (0-3),
