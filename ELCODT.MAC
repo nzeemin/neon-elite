@@ -211,6 +211,8 @@ ScnStart:
 	BANKHUD				; routines clear only the view (0-127)
 	CALL	DrawHUD
 	BANK3D
+	MOVB	#240, ShieldUnit4	; energy bank 4 full (A0h) as in the ZX
+					; captures: no "Energy Low" message
 	MOV	#ScnInit, R5
 	CALL	ScnApply
 	MOV	#ScnData, ScnPtr

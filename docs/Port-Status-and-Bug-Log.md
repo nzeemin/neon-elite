@@ -10,6 +10,29 @@ algorithm notes).
 
 ## Where things stand
 
+- **2026-12-06: flight message line, core engine.** `SetPrnMsgOnVS`
+  (after the view title / on menu screens), `PrnMsgOnVS`,
+  `SetMsg4PrnViewScr` / `SetMsgColNum` (= `loc_D4B8`),
+  `ResetBattleMessages` (`LaunchState`, `HyperspaceBegin`), and the
+  contiguous 9-entry table `MissileJammed`..`NoFuel` (ELCOD2; the Z80's
+  8th entry is `FlgPrnNumber`/`DigitsInNumber`, here a dummy word). A
+  message shows for 11 frames (old `msgTimeLife` 14..4) then a 3-frame gap,
+  text row 0Eh, views only -- checked headless: "Incoming Missile" (78h,
+  col 7) in exactly 11 consecutive frames, "Fuel Leak!" (1Fh, col 0Ah).
+  Raised: `ShipLaunchMisile` (enemy missile), `CargoFound`, `NoFuel`
+  (`SetFuelZero`, "Fuel Leak!"), `DestDeviceCargo` (`HeavyDamage`:
+  `nMsgDamage` 6Ch+e / CCh+e, nothing while msgNumber = FDh; checked:
+  "Fuel Scoops Destroyed"), GoJump C0h "Hyperspace -- <name>" (21 frames,
+  col 5) and C1h "Hyperspace Range ?" (col 6). The damage print moves the
+  cursor 3 columns right unless nMsgDamage = 73h (Z80 `inc (A80D)` x3;
+  A80D taken as `CrdXPrnSymbol` by meaning -- our byte count put it in
+  `AdrFunctions`, confirm in Emu80). `SetSecondaryMsg` (odd blink
+  frames): "Energy Low" (bank 4 < 9Fh, cloak off), fuel scooping (+1 fuel
+  and "Fuel Scoops On" per message cycle; checked 40 -> 42 in 20 frames),
+  docking computer (`AutoDocking`, never set yet), the mission timer
+  (`msgTimePause`; no missions). Not ported yet: `SetAtrViewScr`,
+  `PrintIndDanger`, FX_Beep, `SetAtrCocpitDevice`, the missile/bounty/
+  rating setters (plan: `docs/Flight-Message-Line-Plan.md`).
 - **2026-12-06: hyperjump from space (key H in flight).** Literal ports in
   ELCOD2: `GoJump` (H branch; target = system nearest the map cursor via
   `SearchNearPlanet`, ELCOD3 under `BANKUI`), `PrnCountdownJump` (from
@@ -22,8 +45,7 @@ algorithm notes).
   `JumpKeyFlg` (= `byte_7C39`) blocks the collision docking until the
   next arrival, as on the ZX. Docked H = `JumpDocked` (ELCOD3): "DOCKED"
   message, a ~0.7 s busy pause, Pilot Info -- the old confirm-prompt
-  shortcut `Cmd_H_HyperJump` is gone. Not ported: messages C0h/C1h (no
-  message line), sound, witchspace (`RndWord` = F9h jumps normally), G,
+  shortcut `Cmd_H_HyperJump` is gone. Not ported: sound, witchspace (`RndWord` = F9h jumps normally), G,
   missions, `CalcStarsForTonnel`, `PilotPlanetData`. Checked headless
   (Lave -> Zaonce, 5.6 LY): countdown in a view and on a menu screen,
   the tunnel, the new planet, fuel bar. Compared with the ZX (Emu80,

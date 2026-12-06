@@ -3834,7 +3834,6 @@ TimeWorkECM:	.BYTE	0
 CloakingDeviceOn: .BYTE	0
 PilotMission2:	.BYTE	0
 Byte617B:	.BYTE	0		; Z80 byte_617B
-ShipLaunchMisile: .BYTE	0
 nBeepFX:	.BYTE	0
 DamageRearShield: .BYTE	0
 DamageFrontShield: .BYTE 0
@@ -3847,8 +3846,28 @@ ManualDocking:	.BYTE	0		; Z80 ManualDocking (DA15): 1 = CollisionWithObj
 PilotFreeCargo:	.BYTE	0		; Z80 PilotFreeCargo: free hold space;
 					; [GROW] not kept by the market yet: 0 = full, so
 					; a scooped container is rammed
-CargoFound:	.BYTE	13, 0		; Z80 CargoFound: bit 7 = cargo scooped, then
-					; the message number (message not ported)
+; Battle messages: Z80 MissileJammed..NoFuel, 9 two-byte entries scanned
+; by SetPrnMsgOnVS (keep them contiguous and in this order). Byte 0: bit 7 =
+; pending, bits 6-0 = text column; byte 1 = the message number.
+MissileJammed:	.BYTE	10, 311		; 8, C9h: UseMissile
+ShipLaunchMisile: .BYTE	7, 170		; 78h: ReactionObject (enemy missile)
+UntargetMissile: .BYTE	11, 310		; 9, C8h: OffTargetMissiles
+DestDeviceCargo: .BYTE	2, 375		; FDh: DecEnergyShieldFR (nMsgDamage)
+CashBonus:	.BYTE	14, 342		; 0Ch, E2h: AddCashObj (LastBonusCash)
+CargoFound:	.BYTE	13, 0		; 0Bh: AddFoundCargo (number = cargo)
+RatingRightOn:	.BYTE	6, 145		; 65h: IncBattleRating
+	.BYTE	0, 0			; Z80 FlgPrnNumber/DigitsInNumber: the
+					; scan walks over them, never pending
+NoFuel:		.BYTE	12, 37		; 0Ah, 1Fh: SetFuelZero
+msgTimeLife:	.BYTE	0		; frames left of the shown message
+msgBlink:	.BYTE	0		; odd: SetSecondaryMsg, even: the scan
+msgCrdX:	.BYTE	0		; text column of the message
+msgNumber:	.BYTE	0		; message number (FDh damage, E2h bounty)
+nMsgDamage:	.BYTE	365		; group-1 message: the destroyed device
+msgTimePause:	.BYTE	0		; Z80 msgTimePause: frames between mission messages
+AutoDocking:	.BYTE	0		; Z80 AutoDocking: docking computer on [GROW] never set
+	.EVEN
+LastBonusCash:	.WORD	0		; bounty of the last kill (price, 0.1 Cr)
 PlayerPirate:	.BYTE	0
 JDriveCoriolis:	.BYTE	0		; Z80 J_Drive_Coriolis (7078): 0 = J drive blocked
 IndDanger:	.BYTE	0		; Z80 IndDanger (7062): 0 = docked, 4 = in flight
@@ -4148,23 +4167,150 @@ FMEsc:	CMPB	WhatOnScreen, #4	; GoDocking loc_70FB: front view,
 ; after PrnSunPlanet: in a view (0-3) the title at text column 0Ah, row 1:
 ; message 60h + view ("Front", "Rear", "Left", "Right"), then AFh (" View")
 ; and CR/LF. The Z80 prints it into the back buffer with XOR (loc_BBBF);
-; PrintSymbol8x8 XORs onto the screen, the same pixels. Then SetPrnMsgOnVS:
-; only PrnCountdownJump is ported (not the timed message line at row 0Eh,
-; PrintIndDanger [GROW]). Also called on menu screens (title skipped).
-; Destroys R0-R5.
+; PrintSymbol8x8 XORs onto the screen, the same pixels. Then SetPrnMsgOnVS
+; (PrintIndDanger not ported [GROW]). Also called on menu screens (title
+; skipped). Destroys R0-R5.
 PrnMsgOnViewScr:
 	CLRB	FlgPrnSym1
 	CLR	R0
 	BISB	WhatOnScreen, R0
 	CMP	R0, #4
-	BHIS	PrnCountdownJump	; info screen: only SetPrnMsgOnVS
+	BHIS	SetPrnMsgOnVS		; info screen: only SetPrnMsgOnVS
 	MOVB	#12, CrdXPrnSymbol	; hl = 010Ah
 	MOVB	#1, CrdYPrnSymbol
 	ADD	#140, R0		; 60h + view
 	CALL	PrintMessage1_A
 	MOV	#257, R0		; AFh
 	CALL	PrnMsgACRLF
-;	JMP	PrnCountdownJump	; (falls through)
+;	JMP	SetPrnMsgOnVS		; (falls through)
+
+; SetPrnMsgOnVS -- Z80 SetPrnMsgOnVS: the countdown, then the message line.
+; A shown message (msgTimeLife <> 0): PrnMsgOnVS. Else msgBlink + 1; odd:
+; SetSecondaryMsg; even: the first pending battle
+; message (MissileJammed table) is taken: bit 7 off, SetMsg4PrnViewScr.
+; Not ported: PrintIndDanger [GROW], FX_Beep (no sound).
+SetPrnMsgOnVS:
+	CALL	PrnCountdownJump
+	TSTB	msgTimeLife
+	BNE	PrnMsgOnVS
+	INCB	msgBlink
+	BITB	#1, msgBlink
+	BNE	SetSecondaryMsg
+	MOV	#MissileJammed, R1
+	MOV	#9., R2
+1$:	TSTB	(R1)
+	BMI	2$
+	ADD	#2, R1
+	SOB	R2, 1$
+9$:	RETURN
+2$:	BICB	#200, (R1)		; res 7
+	MOVB	(R1)+, R0		; c = column
+	MOVB	(R1), R1		; b = message
+;	JMP	SetMsg4PrnViewScr	; (falls through)
+
+; SetMsg4PrnViewScr -- Z80 SetMsg4PrnViewScr: R0 = column, R1 = message;
+; shown for 0Eh frames (FX_Beep not ported: no sound).
+SetMsg4PrnViewScr:
+	MOVB	#16, msgTimeLife
+SetMsgColNum:				; Z80 loc_D4B8: column and number only
+	MOVB	R0, msgCrdX
+	MOVB	R1, msgNumber
+	RETURN
+
+; PrnMsgOnVS -- Z80 PrnMsgOnVS: msgTimeLife - 1; printed while the old
+; value is >= 4 (so the last 3 frames are a gap) and a view (0-3) is shown,
+; at text row 0Eh, column msgCrdX: FDh = the device nMsgDamage (group 1)
+; then message FDh, E2h = the bounty LastBonusCash (price format) then
+; message E2h. The damage branch first moves the cursor 3 columns right
+; (Z80 inc (A80D) x3) unless nMsgDamage = 73h (the long "Docking
+; Computers"); A80D taken as CrdXPrnSymbol by meaning (our byte count of
+; elite.asm put it in AdrFunctions -- confirm in Emu80).
+PrnMsgOnVS:
+	CLR	R0
+	BISB	msgTimeLife, R0
+	DECB	msgTimeLife
+	CMP	R0, #4
+	BLO	9$
+	CMPB	WhatOnScreen, #4
+	BHIS	9$
+	MOVB	msgCrdX, CrdXPrnSymbol
+	MOVB	#16, CrdYPrnSymbol
+	CMPB	msgNumber, #375
+	BEQ	3$
+	CMPB	msgNumber, #342
+	BEQ	4$
+1$:	CLR	R0
+	BISB	msgNumber, R0
+	JMP	PrnMsgACRLF
+3$:	CLR	R0
+	BISB	nMsgDamage, R0
+	CMP	R0, #163		; 73h
+	BEQ	31$
+	INCB	CrdXPrnSymbol
+	INCB	CrdXPrnSymbol
+	INCB	CrdXPrnSymbol
+31$:	CALL	PrintMessage1_A
+	BR	1$
+4$:	MOV	LastBonusCash, R3
+	CALL	PrintPriceHL		; scf: PrintNumber_HL as a price
+	BR	1$
+9$:	RETURN
+
+; SetSecondaryMsg -- Z80 SetSecondaryMsg (odd msgBlink frames, no message
+; up), first match wins: energy bank 4 below 9Fh: cloaking device off,
+; message 64h "Energy Low" at column 0Ah; fuel scoops working
+; (FuelScoopsOn) and fitted: PilotFuel + 1 (SetPilotFuel clamps at 7.0),
+; message A0h at column 8; AutoDocking: 7Bh at column 5; else the mission
+; messages every 46h frames (msgTimePause): PilotMission3 = 1: 0Fh at
+; column 3; PilotMission1 <> 0 and PilotMission1_1 = 0: C2h at column 2
+; (no missions yet: PilotMission1 is always 0, so that branch returns
+; [GROW]). Shown 0Eh frames (loc_D4B3, no beep). Not ported:
+; SetAtrViewScr (the view's ZX attributes, l = 7).
+SetSecondaryMsg:
+	CMPB	ShieldUnit4, #237	; 9Fh
+	BLO	5$
+	TSTB	FuelScoopsOn
+	BNE	4$
+	TSTB	AutoDocking
+	BNE	3$
+	TSTB	msgTimePause
+	BNE	2$
+	MOVB	#106, msgTimePause	; 46h
+	CMPB	PilotMission3, #1
+	BEQ	1$
+	RETURN				; PilotMission1 = 0: ret z [GROW]
+1$:	MOV	#3, R0			; bc = 0F03h
+	MOV	#17, R1
+	BR	6$
+2$:	DECB	msgTimePause
+	RETURN
+3$:	MOV	#5, R0			; bc = 7B05h
+	MOV	#173, R1
+	BR	6$
+4$:	TSTB	PilotFuelScoops
+	BEQ	9$
+	INCB	PilotFuel
+	CALL	SetPilotFuel
+	MOV	#10, R0			; bc = A008h
+	MOV	#240, R1
+	BR	6$
+5$:	CLRB	CloakingDeviceOn
+	MOV	#12, R0			; bc = 640Ah
+	MOV	#144, R1
+6$:	MOVB	#16, msgTimeLife	; loc_D4B3
+	JMP	SetMsgColNum
+9$:	RETURN
+
+; ResetBattleMessages -- Z80 ResetBattleMessages: no battle message
+; pending, msgNumber = 0 (InitVarLaunch, HyperspaceBegin).
+ResetBattleMessages:
+	MOV	#MissileJammed, R1
+	MOV	#9., R2
+1$:	BICB	#200, (R1)+
+	INC	R1
+	SOB	R2, 1$
+	CLRB	msgNumber
+	RETURN
 
 ; PrnCountdownJump -- Z80 PrnCountdownJump (from SetPrnMsgOnVS, every
 ; flight frame): JumpCountdown - 1; at 0 HyperspaceBegin, else the old
@@ -4197,12 +4343,13 @@ PrnCountdownJump:
 9$:	RETURN
 
 ; HyperspaceBegin -- Z80 HyperspaceBegin + sub_D65A (JumpDocking = 1).
-; Not ported: ResetBattleMessages (no message line), the galaxy jump
+; Not ported: the galaxy jump
 ; (JumpDocking = 2, key G), the first mission (PilotMission1 is always 0),
 ; byte_9237, and witchspace: the Z80 drops into free space between the
 ; systems (Thargoids) when RndWord = F9h or FlagsSetUp bit 6 is set; here
 ; that case arrives normally [GROW].
 HyperspaceBegin:
+	CALL	ResetBattleMessages
 	CLR	R0
 	BISB	PilotFuel, R0
 	CLR	R1
@@ -4425,7 +4572,8 @@ LaunchState:
 	CLRB	WhatOnScreen
 	CLRB	JDriveCoriolis
 	CLRB	CloakingDeviceOn
-	CLRB	TempLaser		; InitVarLaunch
+	CALL	ResetBattleMessages	; InitVarLaunch
+	CLRB	TempLaser
 	CLRB	Temperature
 	MOV	#240, R0		; A0h: shields, altitude, energy banks
 	MOVB	R0, ShieldFront
@@ -4491,9 +4639,9 @@ InitSpeedAngle:
 ; ELCOD3): byte_7C39 = 1; no new jump during a countdown; the target =
 ; the system nearest the map cursor (SearchNearPlanet, ELCOD3); fuel
 ; needed > 255, = 0 or > PilotFuel -> no jump (message C1h "not enough
-; fuel" not ported: no message line yet [GROW]); else JumpDocking = 1,
-; JumpCountdown = 15h (message C0h and FX_Beep not ported). G (galaxy) is
-; not ported. Destroys R0-R5.
+; fuel", column 6, SetMsg4PrnViewScr); else JumpDocking = 1,
+; JumpCountdown = msgTimeLife = 15h, message C0h at column 5 (loc_D4B8).
+; FX_Beep and G (galaxy) are not ported. Destroys R0-R5.
 GoJump:
 	MOVB	#1, JumpKeyFlg
 	TSTB	JumpCountdown
@@ -4503,15 +4651,22 @@ GoJump:
 	BANK3D
 	MOV	FuelToPlanet, R1
 	CMP	R1, #377
-	BHI	9$			; h <> 0: not enough fuel
+	BHI	8$			; h <> 0: not enough fuel
 	TST	R1
 	BEQ	9$			; ret z
 	CLR	R0
 	BISB	PilotFuel, R0
 	CMP	R0, R1
-	BLO	9$			; fuel < needed
+	BLO	8$			; fuel < needed
 	MOVB	#1, JumpDocking
 	MOVB	#25, JumpCountdown	; 15h
+	MOVB	#25, msgTimeLife
+	MOV	#5, R0			; bc = C005h
+	MOV	#300, R1
+	JMP	SetMsgColNum
+8$:	MOV	#6, R0			; loc_D5D0: bc = C106h
+	MOV	#301, R1
+	JMP	SetMsg4PrnViewScr
 9$:	RETURN
 
 ; JumpTunnel -- Z80 sub_79A3 after an arrival (FlgJumpDocking = 1, view
@@ -5804,10 +5959,14 @@ DecEnergyShieldFR:
 ; save layout; here HDEquip maps the index (ECM, fuel scoops, escape pod,
 ; energy bomb, energy unit, docking computer) and the cargo index is
 ; PilotCargo + n-1-4 (Z80 PilotCash2+1+a = PilotCargo+a-4). The Neon has no
-; escape pod byte (entry 0: nothing to destroy). Not ported: the msgNumber
-; = FDh check, the damage message (nMsgDamage 6Ch+n / CCh+n,
-; DestDeviceCargo bit 7) and SetAtrCocpitDevice. Destroys R0, R1.
+; escape pod byte (entry 0: nothing to destroy). Nothing while the last
+; message is FDh (msgNumber keeps it until the next message). A destroyed
+; item: nMsgDamage = 6Ch+e (equipment, e = Z80 offset 0, 3..7) or CCh+e
+; (cargo, e = n-1), DestDeviceCargo bit 7. Not ported: SetAtrCocpitDevice.
+; Destroys R0-R2.
 HeavyDamage:
+	CMPB	msgNumber, #375		; FDh: a damage message is up
+	BEQ	9$
 	CLR	R0
 	BISB	RndWord, R0
 	ASR	R0			; rrca rrca, and 3Fh
@@ -5818,28 +5977,38 @@ HeavyDamage:
 	DEC	R0
 	CMP	R0, #6
 	BHIS	2$
-	ASL	R0
+	MOV	R0, R2			; e = a, or a+2 when a <> 0
+	BEQ	1$
+	ADD	#2, R2
+1$:	ASL	R0
 	MOV	HDEquip(R0), R1
 	BEQ	9$
 	TSTB	(R1)
 	BEQ	9$
 	CLRB	(R1)
+	ADD	#154, R2		; 6Ch + e
+	BR	3$
 9$:	RETURN
-2$:	ADD	#PilotCargo-4, R0
+2$:	MOV	R0, R2			; e = a
+	ADD	#PilotCargo-4, R0
 	TSTB	(R0)
 	BEQ	9$
 	DECB	(R0)
 	INCB	PilotFreeCargo
+	ADD	#314, R2		; CCh + e
+3$:	MOVB	R2, nMsgDamage		; loc_A61A
+	BISB	#200, DestDeviceCargo
 	RETURN
 HDEquip:
 	.WORD	PilotECMSystem, PilotFuelScoops, 0
 	.WORD	PilotEnergyBomb, PilotEnergyUnit, PilotDocComputer
 
-; SetFuelZero -- Z80 SetFuelZero (D862): fuel 0, then SetPilotFuel (bar).
-; Not ported: NoFuel bit 7. Destroys R0, R1.
+; SetFuelZero -- Z80 SetFuelZero (D862): fuel 0 ("Fuel Leak!", NoFuel
+; bit 7), then SetPilotFuel (bar). Destroys R0, R1.
 SetFuelZero:
 	TSTB	PilotFuel
 	BEQ	1$
+	BISB	#200, NoFuel
 	CLRB	PilotFuel
 	JMP	SetPilotFuel
 1$:	RETURN
