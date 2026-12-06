@@ -649,3 +649,17 @@ iff 0, run to D814. Result (Zaonce, FuelToPlanet 38h, PlanetData
 `80 B9 B8 21 1D A4`): `SunCrd` `00 00 81 00 00 01 00 00 85`, `PlanetCrd`
 `00 00 81 00 00 81 00 00 04`, slot 0 `00 00 81 00 00 81 00 80 02`, +0E/+12/+16
 = 7F, +1D = C0 (galaxy 1: not touched). The Neon `JumpArrive` gives the same.
+
+## Docking: NewJumpDockingCrdObj (2026-12-06)
+
+Fresh game, launched (key 1), in flight a few seconds; `ManualDocking`
+(DA15) = 1 docks on the next frame via `GoDocking` loc_70FB. Breakpoints
+7108 (entry, `ld iy, 7065`) and 7105 (after it, `jp 7AF8` =
+`LaunchDocking`). Note: an exec breakpoint at the current PC keeps
+stopping there -- clear it before running on.
+
+- SunCrd (7065, 9 bytes) before: `27 08 01 2A 4D 8F 86 8B 85`
+- station slot (6048, 9 bytes): `00 00 00 00 00 00 D4 02 80`
+- SunCrd after: `27 08 01 2A 4C 8F 86 88 85`
+
+`A80D` = `CrdXPrnSymbol` (PrnMsgOnVS D4D1: `ld (A80D), hl`).
