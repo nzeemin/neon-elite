@@ -5,10 +5,51 @@
 
 ;------------------------------------------------------------------------------
 
-START2:	BANK3D
+START2:	CALL	TitleSigns		; signs on the loading picture (ELBOOT's Saturn)
+	CALL	WTKEY			; the picture stays until a key
+NewGame:	BANK3D				; (Game Over comes here, no key wait)
 	CALL	IntroMain		; title screen (ELCOD4.MAC, 3D overlay)
 	BANKUI
 	JMP	BeginGame		; Commander info, then GameMain (ELCOD3.MAC, UI overlay)
+
+; TitleSigns -- "E L I T E / N E O N" top right and the credits bottom left
+; on the Saturn loading picture (as the UKNC title screen), in colour 3
+; (cyan, the ELBOOT palette). The Saturn picture starts at area row 8, the
+; text grid at VIEWY (row 20), so the signs sit 4 rows lower in the
+; Saturn's own 8-row grid. Table: column - 1 (the printer advances
+; first; 377 = column 0), row, text; 376 = end. Destroys R0-R5.
+TitleSigns:
+	MOVB	#377, TextHi
+	MOVB	#1, FlgPrnSym1		; all caps
+	MOV	#TitleTxt, R5
+1$:	MOVB	(R5)+, R0
+	CMP	R0, #-2
+	BEQ	9$
+	MOVB	R0, CrdXPrnSymbol
+	MOVB	(R5)+, CrdYPrnSymbol
+	MOV	R5, R3
+	MOV	R5, -(SP)
+	CALL	PrintMessageHL
+	MOV	(SP)+, R5
+2$:	TSTB	(R5)+			; past the text
+	BNE	2$
+	BR	1$
+9$:	CLRB	TextHi
+	CLRB	FlgPrnSym1
+	RETURN
+TitleTxt:
+	.BYTE	20., 0
+	.ASCIZ	/E L I T E/
+	.BYTE	21., 2
+	.ASCIZ	/N E O N/
+	.BYTE	377, 23.
+	.ASCIZ	/BASED ON GAME/
+	.BYTE	377, 24.
+	.ASCIZ	/BY DAVID BRABEN/
+	.BYTE	377, 25.
+	.ASCIZ	/AND IAN BELL/
+	.BYTE	376
+	.EVEN
 
 
 CrdXPrnSymbol:	.BYTE	0		; Print cursor column (X)
@@ -29,7 +70,8 @@ FlgPrnSym2:	.BYTE	1		; 1 = next letter starts a word (after space/CR-LF)
 FlgPrnSym3:	.BYTE	0		; 1 = next letter is first of message (force caps)
 FlgPrnPrice:	.BYTE	0		; decimal printer: 1 = price mode (decimal point)
 FlgPrnDescr:	.BYTE	0		; 1 = buffer description text for justified word-wrap
-TextHi:		.BYTE	0		; <>0 = highlight: print glyph in plane 2 (SWAB)
+TextHi:		.BYTE	0		; 1 = highlight, colour 3 (cyan); 377 = the same, the
+					; cell overwritten, not XORed (title signs)
 	.EVEN
 DESCRW	=	30.			; justified description line width (columns)
 DescrPtr:	.WORD	0		; description-buffer write pointer
@@ -482,12 +524,15 @@ PrintSymbol8x8:
 	MOV	PXCONV(R0), R0
 	TSTB	TextHi
 	BEQ	11$
-	; MOV	R0, R3			; BOLD text
-	; ASL	R3
-	; BIS	R3, R0
-	ASL	R0			; highlight: move pixels to plane 1 (high byte)
+	MOV	R0, -(SP)		; highlight: colour 3 (cyan, both planes)
+	ASL	R0
+	BIS	(SP)+, R0
+	TSTB	TextHi
+	BPL	11$
+	MOV	R0, (R3)		; TextHi < 0: the cell overwritten (dots go)
+	BR	13$
 11$:	XOR	R0, (R3)		; write 8 pixels to the screen word
-	ADD	#SCRSTRD, R3		; next scan-line down
+13$:	ADD	#SCRSTRD, R3		; next scan-line down
 	SOB	R2, 10$
 	MMODE1				; Set primary memory mode
 	RETURN
@@ -4076,7 +4121,7 @@ FMGameOver:
 4$:	CLRB	(R0)+
 	SOB	R1, 4$
 	MOV	#1000, SP		; NewGame: a fresh stack, the title screen
-	JMP	START2
+	JMP	NewGame
 FMGOCnt: .WORD	0
 FMGOScr: .BYTE	0
 	.EVEN

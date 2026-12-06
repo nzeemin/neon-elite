@@ -5,14 +5,16 @@
 ; screen blocks are mapped at SCREEN (100000, UR4/UR5); the picture stays
 ; up while ELCODE.LZS loads, and the game's CLS clears it.
 ; Written for the UKNC first; Neon changes: PlotPixel below, the row clip
-; (192 game rows), the ring overflow check.
-; CPU with EIS (MUL); screen 256x192 pixels, PAR=1 (no aspect correction).
+; (224 rows, 8-row margins), the ring overflow check.
+; CPU with EIS (MUL); picture 256x224 pixels, PAR=1 (no aspect correction).
 ; ===========================================================
 
-; ------ PlotPixel: R1 = Y (0..191), R2 = X (0..255); colour 1 ----------
-; Game row Y = screen area row Y+8 (as SCRTOP in ELCOD1.MAC). Clobbers R0,
+; ------ PlotPixel: R1 = Y (0..223), R2 = X (0..255); colour 1 ----------
+; The picture is 256 x 224: area rows 8..231 (8-row margins top and bottom
+; of the 240-row area), columns as the game picture (VIEWX). Clobbers R0,
 ; R3.
-SATTOP = SCREEN+<VIEWY*SCRSTR>+VIEWX
+SATTOP = SCREEN+<8.*SCRSTR>+VIEWX
+SATCY = 112.				; centre row of the picture
 PlotPixel:
 	MOV	R1, R3
 	MUL	#SCRSTR, R3		; Y * bytes per row
@@ -41,11 +43,11 @@ SatClear:
 
 ; ------ Screen clipping limits -----------------------------
 SATYMN = 0                           ; top clip (pixels above screen top)
-SATYMX = 192.                        ; bottom clip (first off-screen row)
+SATYMX = 224.                        ; bottom clip (first off-screen row)
 
 ; ------ Dot counts -----------------------------------------
 SATNDK  = 1200.                  ; Stage 1: planet disc
-SATNST = 380.              	; Stage 2: background stars
+SATNST = 443.              	; Stage 2: background stars (380 for 192 rows)
 SATNRG = 1080.                  ; Stage 3: rings
 
 ; ------ PRNG state -----------------------------------------
@@ -117,7 +119,7 @@ Draw_Saturn:
 ;   filter: r1^2 + r2^2 < 128^2  (point inside unit disc)
 ;   x  = sqrt(16384 - r1^2 - r2^2)   (gives lit-hemisphere shading)
 ;   screen_x = x/2 + 128              (right-of-centre; light from right)
-;   screen_y = r2/2 + 96              (PAR=1: no correction)
+;   screen_y = r2/2 + SATCY              (PAR=1: no correction)
 ; -----------------------------------------------------------
 	MOV	#SATNDK, R5	; R5 = accepted-dot counter
 
@@ -152,11 +154,11 @@ Disk_Loop:
 	ADD	#128., R0
 	MOV	R0, R2			; R2 = screen X (128..192)
 
-	; --- screen Y = r2/2 + 96 ---
+	; --- screen Y = r2/2 + SATCY ---
 	MOV	R4, R0			; R0 = r2
 	ASR	R0			; r2/2  (-64..63)
-	ADD	#96., R0
-	MOV	R0, R1			; R1 = screen Y (32..159)
+	ADD	#SATCY, R0
+	MOV	R0, R1			; R1 = screen Y (48..175)
 
 	CALL	PlotPixel		; R1=Y, R2=X
 
@@ -170,7 +172,7 @@ Disk_Loop:
 ;   x, y   = signed random byte (-128..127)
 ;   filter: x^2 + y^2 > 4352 (= 17*256) -> outside planet
 ;   screen_x = x + 128              (always 0..255)
-;   screen_y = y + 96               (PAR=1; clip 0..191)
+;   screen_y = y + SATCY               (PAR=1; clip 0..223)
 ; Off-screen dots are discarded without counting toward target.
 ; -----------------------------------------------------------
 	MOV	#SATNST, R5
@@ -198,7 +200,7 @@ Stars_Loop:
 
 	; --- screen Y (clip) ---
 	MOV	R4, R0
-	ADD	#96., R0		; screen Y candidate
+	ADD	#SATCY, R0		; screen Y candidate
 	CMP	R0, #SATYMN
 	BLT	Stars_Loop		; above the screen
 	CMP	R0, #SATYMX
@@ -232,7 +234,7 @@ Stars_Loop:
 ;     x^2+y^2 < 4096 -> plot only if r5 < 0  (front-facing ring arc)
 ;
 ;   screen_x = x + 128          (clip to 0..255)
-;   screen_y = y + 96           (PAR=1; clip to 0..191)
+;   screen_y = y + SATCY           (PAR=1; clip to 0..223)
 ; -----------------------------------------------------------
 	MOV	#SATNRG, R5
 
@@ -307,9 +309,9 @@ Ring_Plot:
 	CMP	R3, #256.
 	BHIS	Ring_Loop		; x + 128 >= 256
 
-	; screen Y = y + 96  (PAR=1; clip to 0..191)
+	; screen Y = y + SATCY  (PAR=1; clip to 0..223)
 	MOV	R4, R0
-	ADD	#96., R0
+	ADD	#SATCY, R0
 	CMP	R0, #SATYMN
 	BLT	Ring_Loop		; off top
 	CMP	R0, #SATYMX

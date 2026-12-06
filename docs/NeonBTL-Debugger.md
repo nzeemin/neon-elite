@@ -32,7 +32,9 @@ printf 'diskfd0 attach System.dsk\ncf1200\nscreen boot.png\nq\n' \
   (2026-12-03) -- a debugger-side difference, not a game bug.
 - Output is UTF-16LE when piped; pipe through `iconv`.
 - `System.dsk` autostarts `ELITE` (startup script ends with `.ELITE`). After
-  `cf1200` the first test screen is drawn and the game is idle in `WTKEY`.
+  `cf1200` the game is loaded and idle in `WTKEY` (`START2`) on the Saturn
+  loading picture; one key (`k SPACE`, `cf300`) starts the title screen.
+  Scenario builds (`runscen.py`) run their test before `START2`, no key.
 - `statesave booted.st` right after boot; later runs: attach disk +
   `stateload booted.st` to skip the ~24 s boot. **A saved state holds the
   old code in RAM** — after every rebuild, boot fresh (`cf1200`) again.

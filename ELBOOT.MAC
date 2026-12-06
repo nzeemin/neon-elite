@@ -1,5 +1,5 @@
 	.TITLE	ELBOOT
-	.MCALL	.SETTOP, .EXIT, .LOOKUP, .READW, .CLOSE
+	.MCALL	.SETTOP, .EXIT, .LOOKUP, .READW, .CLOSE, .TTYOUT
 
 WINTOP = 36.		; Window top row
 WINLFT = 5		; Window left column (16 px each; 26 = 416 px visible):
@@ -17,6 +17,7 @@ ELLZST = 140000 - <<ELLZSZ+1>/2 * 2>	; Address to load the compressed code from
 ;------------------------------------------------------------------------------
 
 ; Add these lines so the version is visible in the finished file
+BTBEG:				; the program section starts at 001000 (ELBOOT.MAP)
 	.ASCII	|ELITE PK-11/16 |
 .INCLUDE /VERSIO.MAC/
 	.EVEN
@@ -131,6 +132,7 @@ UNLZSA:
 ;------------------------------------------------------------------------------
 
 STBOOT:
+	CALL	CLRCON			; clear the console (above START)
 	MTPS	#340			; disable all interruptions
 	MOV	@#161230, @#BTUR4	; Save the original UR4 value
 	MOV	@#161230, @#UR4BAK	; (also for the game: it maps the overlays there)
@@ -232,7 +234,7 @@ VIEW:	.WORD	4		; VWCRE command
 
 BTUR4:	.WORD	0		; Original UR4 value (ELBOOT only: ARCRE maps the screen
 				; into UR4/UR5 at 100000, the game into UR5/UR6)
-	.BLKW	4.	;!!! Chosen so that VARS = 001750, START = 002000 (see ELBOOT.MAP)
+	.BLKW	2.	;!!! Chosen so that VARS = 001750, START = 002000 (see ELBOOT.MAP)
 
 ;------------------------------------------------------------------------------
 ; These variables will be available to the main program
@@ -269,8 +271,9 @@ FINISH:
 PALCOM:	.WORD	15.		; PLCRE command
 	.WORD	1+140000	; VM2 + PL3
 	.BYTE	000,000,000,000,000,377,000,377	; colour bytes GGGRRRBB; colour 0
-	.BYTE	000,000,377,377,000,266,024,377	; (background) = 000 black,
-					; 1 = 266 grey ~71% (G5 R5 B2), 2 = 024 red ~71%
+	.BYTE	000,000,377,377,000,266,024,303	; (background) = 000 black,
+					; 1 = 266 grey ~71% (G5 R5 B2), 2 = 024 red ~71%,
+					; 3 = 303 cyan ~86% (G6 R0 B3): highlighted text
 	.BYTE	000,000,000,000,000,000,000,000
 	.BYTE	377,377,377,377,377,377,377,377
 
@@ -281,6 +284,23 @@ PALCOM:	.WORD	15.		; PLCRE command
 ; (ELC3LZ.MAC) and the 3D overlay (ELC4LZ.MAC) into them, each mapped at
 ; 100000 through UR4 (the caller then maps the screen blocks there). Lives here, above START, because it runs only before the
 ; code is unpacked over this area (the overlay data included).
+; Subroutine: clear the console window: ESC [Pf;Pb X sets the text and
+; background colours (decimal palette bytes GGGRRRBB, Neon terminal),
+; ESC [Pc Y the border colour, then
+; VT-100 clear ESC [2J and cursor home ESC [H;
+; a form feed 014 only moves the cursor down a line).
+CLRCON:	MOV	#CLRSTR, R1
+1$:	MOVB	(R1)+, R0
+	BEQ	9$
+	.TTYOUT
+	BR	1$
+9$:	RETURN
+CLRSTR:	.ASCII	<33>/[0;195X/		; colours (first = background here): black,
+					; cyan text (195. = 303, as palette colour 3)
+	.ASCII	<33>/[0Y/			; border colour: black
+	.BYTE	33, '[, '2, 'J, 33, '[, 'H, 0
+	.EVEN
+
 SETHUD:
 	MOV	@#SCRUR6, R0
 	ADD	#000040, R0
@@ -348,5 +368,7 @@ FAREA:	.BLKW	10
 
 BTEND:				; START = 002000; ELBOOT must end below ELLZST
 .IIF GT <BTEND-START>-<ELLZST-2000>, .ERROR ; ELBOOT overlaps the load area
+.IIF NE <VARS-BTBEG>-<1750-1000>, .ERROR ; VARS must be 001750: adjust the .BLKW padding
+.IIF NE <START-BTBEG>-<2000-1000>, .ERROR ; START must be 002000: adjust the .BLKW padding
 
 	.END	STBOOT
